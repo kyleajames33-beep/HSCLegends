@@ -1,12 +1,15 @@
 // Canvas 2D renderer for Reactor Clash, shared by practice, student and projector views.
 // The observatory uses an overhead map with upright, foot-anchored operatives.
-import { terminalLocked, BASES, BOSS_HP, MAX_ENERGY, PLAYER_R, REACTOR_R, TILE, WALLS, WORLD_H, WORLD_W, type ClashState, type Player, type Team } from '@/lib/clash/sim';
+import { terminalLocked, BASES, BOSS_HP, MAX_ENERGY, PLAYER_R, REACTOR_R, TILE, WALLS, WORLD_H, WORLD_W, type Boss, type ClashState, type Minion, type Orb, type Player, type Rect, type Team } from '@/lib/clash/sim';
 
 export const TEAM_COLOR: Record<Team, string> = { blue: '#2f7bea', orange: '#ff6a2b' };
 export type Fx = { x: number; y: number; r: number; life: number; color: string; kind?: 'ring' | 'spark' | 'pulse' };
 export type Cam = { x: number; y: number; scale: number };
 type Sprites = Record<string, HTMLImageElement>;
 const staticLayers = new WeakMap<Sprites, { layer: HTMLCanvasElement; loaded: number }>();
+const isBorder = (w: Rect) => w.w === WORLD_W || w.h === WORLD_H;
+const PLANTERS = WALLS.filter(w => !isBorder(w));
+const PLANTER_RISE = 28; // Raised leaves overhang the north edge of the collision footprint.
 const INK = '#0e1020';
 // Each frame in the two-team atlas has its hip centre at mid-width and boots at the bottom.
 const FRAME_W = 144, FRAME_H = 160;
@@ -76,10 +79,9 @@ function drawRotated(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: nu
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.drawImage(img, -size / 2, -size / 2, size, size); ctx.restore();
 }
 
-/** Floor, bases and walls never change: render them once into an offscreen layer. */
+/** Cache the courtyard, perimeter and ground shadows. Raised cover is drawn with the actors. */
 function staticLayer(img: Sprites): HTMLCanvasElement {
-  const loaded = Number(ready(img.court)) + Number(ready(img.parapet))
-    + Number(ready(img.planterWide)) + Number(ready(img.planterTall));
+  const loaded = Number(ready(img.court)) + Number(ready(img.parapet));
   const cached = staticLayers.get(img);
   if (cached && cached.loaded === loaded) return cached.layer;
   const layer = document.createElement('canvas');
@@ -106,9 +108,9 @@ function staticLayer(img: Sprites): HTMLCanvasElement {
 
   for (const w of WALLS) {
     const horizontal = w.w > w.h;
-    const border = w.w === WORLD_W || w.h === WORLD_H;
     c.fillStyle = '#5f392c40'; c.fillRect(w.x + 3, w.y + 5, w.w, w.h);
-    if (border && ready(img.parapet)) {
+    if (!isBorder(w)) continue;
+    if (ready(img.parapet)) {
       c.save();
       c.translate(w.x + w.w / 2, w.y + w.h / 2);
       // Turn the detailed face towards the court on all four sides.
@@ -119,9 +121,7 @@ function staticLayer(img: Sprites): HTMLCanvasElement {
       }
       c.restore();
     } else {
-      const planter = horizontal ? img.planterWide : img.planterTall;
-      if (!border && ready(planter)) c.drawImage(planter, w.x, w.y - 5, w.w, w.h + 5);
-      else { c.fillStyle = border ? '#a45938' : '#2e6253'; c.fillRect(w.x, w.y, w.w, w.h); }
+      c.fillStyle = '#a45938'; c.fillRect(w.x, w.y, w.w, w.h);
     }
   }
   staticLayers.set(img, { layer, loaded });
@@ -176,15 +176,21 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
     if (near) { ctx.fillStyle = '#ffffff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.strokeText('E', term.x, term.y - 49); ctx.fillText('E', term.x, term.y - 49); }
   }
 
+  function drawPlanter(w: Rect) {
+    const sprite = w.w > w.h ? img.planterWide : img.planterTall;
+    if (ready(sprite)) ctx.drawImage(sprite, w.x, w.y - PLANTER_RISE, w.w, w.h + PLANTER_RISE);
+    else { ctx.fillStyle = '#2e6253'; ctx.fillRect(w.x, w.y, w.w, w.h); }
+  }
+
   // Energy orbs
-  for (const o of g.orbs) {
+  function drawOrb(o: Orb) {
     const bob = Math.sin(now / 200 + o.id) * 3;
     if (ready(img.orb)) ctx.drawImage(img.orb, o.x - 16, o.y - 16 + bob, 32, 32);
     else { ctx.fillStyle = '#f2b530'; ctx.beginPath(); ctx.arc(o.x, o.y + bob, 8, 0, Math.PI * 2); ctx.fill(); }
   }
 
   // Minions (face the reactor they are heading for)
-  for (const m of g.minions) {
+  function drawMinion(m: Minion) {
     const target = g.reactors.filter(r => r.owner).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0] ?? g.reactors[1];
     const angle = Math.atan2(target.y - m.y, target.x - m.x) + Math.PI / 2;
     if (ready(img.minion)) drawRotated(ctx, img.minion, m.x, m.y, 44, angle);
@@ -193,8 +199,8 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   }
 
   // Boss
-  if (g.boss) {
-    const b = g.boss, hurt = b.hp < BOSS_HP / 2;
+  function drawBoss(b: Boss) {
+    const hurt = b.hp < BOSS_HP / 2;
     const pic = hurt ? img.bossHurt : img.boss;
     const mb = track('__boss', b.x, b.y, dt);
     ctx.save();
@@ -208,27 +214,7 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
     ctx.beginPath(); ctx.arc(b.x, b.y, 110, 0, Math.PI * 2); ctx.stroke();
   }
 
-  // Shots
-  for (const sh of g.shots) {
-    const angle = Math.atan2(sh.vy, sh.vx) + Math.PI / 2;
-    ctx.save(); ctx.shadowColor = TEAM_COLOR[sh.team]; ctx.shadowBlur = 14;
-    if (ready(img.shot)) drawRotated(ctx, img.shot, sh.x, sh.y, 34, angle);
-    else { ctx.strokeStyle = TEAM_COLOR[sh.team]; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x - sh.vx * 0.03, sh.y - sh.vy * 0.03); ctx.stroke(); }
-    ctx.restore();
-  }
-
-  // Effects
-  for (const e of effects) {
-    e.life -= dt * 1.6; e.r += dt * 120;
-    ctx.globalAlpha = Math.max(0, e.life);
-    const sprite = e.kind === 'spark' ? img.spark : e.kind === 'pulse' ? img.pulse : undefined;
-    if (ready(sprite)) { const sz = e.kind === 'pulse' ? e.r * 2 + 40 : 56; ctx.drawImage(sprite, e.x - sz / 2, e.y - sz / 2, sz, sz); }
-    else { ctx.strokeStyle = e.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.stroke(); }
-  }
-  ctx.globalAlpha = 1;
-
-  function drawPlayer(p: Player, mine: boolean) {
-    if (!p.alive) return;
+  function drawPlayer(p: Player) {
     const feet = p.y + PLAYER_R;
     const terminal = p.answering ? g.terminals.find(t => t.id === p.answering) : undefined;
     const aim = terminal ? Math.atan2(terminal.y - p.y, terminal.x - p.x) : p.aim;
@@ -269,6 +255,10 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
       ctx.fillStyle = TEAM_COLOR[p.team]; ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke();
       ctx.restore();
     }
+  }
+
+  function drawLabel(p: Player, mine: boolean) {
+    const feet = p.y + PLAYER_R;
     ctx.textAlign = 'center';
     if (mine) {
       const label = p.answering ? 'YOU · ANSWERING' : 'YOU';
@@ -290,9 +280,44 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
       ctx.fillStyle = '#ffffff'; ctx.fillText(name, p.x, feet - FIGURE_H - 4);
     }
   }
-  for (const p of Object.values(g.players).sort((a, b) => a.y - b.y)) {
-    if (p.id !== meId) drawPlayer(p, false);
+  // Paint the court back to front, using each object's point of contact with the floor.
+  const grounded = PLANTERS.map(w => ({ depth: w.y + w.h, paint: () => drawPlanter(w) }));
+  for (const o of g.orbs) grounded.push({ depth: o.y, paint: () => drawOrb(o) });
+  for (const m of g.minions) grounded.push({ depth: m.y + 12, paint: () => drawMinion(m) });
+  const boss = g.boss;
+  if (boss) grounded.push({ depth: boss.y, paint: () => drawBoss(boss) });
+
+  const players = Object.values(g.players).filter(p => p.alive);
+  // Stable sorting draws the local body last only when two operatives have the same depth.
+  for (const p of players) {
+    if (p.id !== meId) grounded.push({ depth: p.y + PLAYER_R, paint: () => drawPlayer(p) });
   }
-  if (me) drawPlayer(me, true);
+  if (me?.alive) grounded.push({ depth: me.y + PLAYER_R, paint: () => drawPlayer(me) });
+  grounded.sort((a, b) => a.depth - b.depth);
+  for (const item of grounded) item.paint();
+
+  // Shots
+  for (const sh of g.shots) {
+    const angle = Math.atan2(sh.vy, sh.vx) + Math.PI / 2;
+    ctx.save(); ctx.shadowColor = TEAM_COLOR[sh.team]; ctx.shadowBlur = 14;
+    if (ready(img.shot)) drawRotated(ctx, img.shot, sh.x, sh.y, 34, angle);
+    else { ctx.strokeStyle = TEAM_COLOR[sh.team]; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x - sh.vx * 0.03, sh.y - sh.vy * 0.03); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // Effects
+  for (const e of effects) {
+    e.life -= dt * 1.6; e.r += dt * 120;
+    ctx.globalAlpha = Math.max(0, e.life);
+    const sprite = e.kind === 'spark' ? img.spark : e.kind === 'pulse' ? img.pulse : undefined;
+    if (ready(sprite)) { const sz = e.kind === 'pulse' ? e.r * 2 + 40 : 56; ctx.drawImage(sprite, e.x - sz / 2, e.y - sz / 2, sz, sz); }
+    else { ctx.strokeStyle = e.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1;
+
+  for (const p of players) {
+    if (p.id !== meId) drawLabel(p, false);
+  }
+  if (me?.alive) drawLabel(me, true);
   for (let i = effects.length - 1; i >= 0; i--) if (effects[i].life <= 0) effects.splice(i, 1);
 }

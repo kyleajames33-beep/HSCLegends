@@ -1,5 +1,9 @@
 # Art asset provenance
 
+## Playable observatory cover · 18 November 2026
+
+The shared Reactor Clash renderer anchors each planter at the front edge of its stone base. The agave tops extend 28 world pixels beyond the north edge of the wall. Operatives, pickups, minions and the boss draw in ground-depth order. Names and the local YOU marker draw above the foliage. The [practice lap](../art/review/arena/facing-and-cover/in-game-planter-lap.webp) follows a keyboard-controlled operative around the northern planter at laptop gameplay scale.
+
 ## North and south operative walk cycles · 18 November 2026
 
 The [gameplay-scale loop](../art/review/arena/facing-and-cover/vertical-walk.webp) shows the blue and orange operatives walking and backpedalling while aiming in opposite directions. Its frames use the shared game simulation and renderer. Each facing has an idle frame and four walking frames, registered at the hips and boot baseline. The renderer advances the cycle with distance travelled and plays it backwards when the player retreats.
