@@ -87,9 +87,9 @@ Check that text contrast meets WCAG AA (4.5:1) when the tokens are implemented.
 
 ### Reactor Clash arena
 
-At projector scale, walkable ground should be the quietest part of the map. Use cool slate (`#93A7B2`) with fine seams (`#859BA7`) on broad panels. Give solid cover a charcoal footprint (`#30394D`). Each spawn gets one muted blue (`#7698B8`) or orange (`#B69B87`) pad with a saturated team stripe.
+The arena is a sunlit solar observatory. Use honey limestone (`#E7BF84`), terracotta (`#A45938`), warm brass and peacock enamel. Keep the playing surface mostly open. The compass in the stone locates the core, and raised agave planters mark cover. Use carved stone at the perimeter and reserve the saturated team colours for operatives, base inlays and capture indicators.
 
-Keep the cel-shaded navy operatives and their team accents. Use a dark-edged team ring under each character and reserve the white, ink-outlined **YOU** pointer for the player's own screen.
+Paint operatives as upright, full-body Style 1 figures. At laptop and projector scale, a player should be able to distinguish a face, a team jacket, two boots and the instrument in the operative's hands. Give running and tablet-reading distinct silhouettes. Put the team and energy marks at the feet, with the white **YOU** pointer clear of the local player's head.
 
 ## Asset list, in priority order
 

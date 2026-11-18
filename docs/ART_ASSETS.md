@@ -1,5 +1,48 @@
 # Art asset provenance
 
+## Reactor Clash solar observatory · 18 November 2026
+
+The arena is a sunlit observatory courtyard. The original PNG paintings are in `art/masters/arena/observatory/`. The built-in image generator produced all five masters. Its model identifier was unavailable. The browser loads the seven WebP exports in `public/art/arena/observatory/`. Run `python art/review/arena/export-observatory.py` with Pillow to reproduce the crops, registration and compression.
+
+The operative sheet has a row for each team and four poses per row. Each pose shares its team's hip and boot anchors. Horizontal mirroring keeps the character upright while the scanner sight shows the direction of aim. The floor compass centres on the core. The two planter orientations and the perimeter wall occupy the existing collision rectangles.
+
+[Practice screenshot at 1366 × 768](../art/review/arena/solar-observatory.webp)
+
+<details>
+<summary>Original generation prompts</summary>
+
+**Field operatives** (`crew.png`)
+
+```text
+Stylised hero game art for a mature teen audience (16-18). Cel-shaded, crisp dark outlines, sharp angular silhouette, deep navy/charcoal forms with a single team accent, light painterly texture, dramatic rim light, readable at card size. Original design. Create a usable character animation atlas for a solar observatory game, on genuine transparent alpha. A regular grid of exactly FOUR columns by TWO rows (8 full-body drawings, generous transparent gutters, all feet on same baseline within row). Landscape 3:2. No writing, lines, swatches, shadows, floor, stage or decorations. Each figure is a complete standing human seen from moderately above, three-quarter side profile looking RIGHT. Show the face, hair, jacket, both legs and boots distinctly. Keep adult anatomy with a clean expressive silhouette, bold large colour shapes, readable at 55px high. Upper row is one woman with a dark brown ponytail, cobalt blue cropped field jacket, ivory shoulder yoke, navy trousers and a bright cyan hand scanner. Lower row is one man with brown skin, short dark curly hair, vermilion-orange field jacket, cream collar, dark trousers and an amber hand scanner. Preserve the exact costumes and scale in each row. In each row columns from left to right: 1 ready neutral stance holding small scanner outward to right, 2 forward running stride front leg extended, 3 opposite stride other leg extended, 4 stationary head bowed reading a handheld illuminated tablet. Sprite sheet only. Maximum leg and head separation. Organic human form, avoid helmets, guns, armour blobs or chibi anatomy.
+```
+
+**Courtyard** (`ground.png`)
+
+```text
+Stylised hero game art for a mature teen audience (16-18). Cel-shaded, crisp silhouettes, light painterly texture. Original design. Landscape 8:5 top-down orthographic videogame environment painting: the WALKABLE GROUND ONLY of a sunlit coastal solar observatory courtyard. This is a single arena-wide background plate, fills entire image all the way to all four edges. Spatial design: warm honey limestone and cream-colored sandstone pavers laid with wide irregular art-directed joints, broad shallow painted bands of sunbleached terracotta around the outside edges; a large faint engraved brass sun compass on the ground exactly halfway across the image; very restrained thin weathered turquoise enamel inlays run toward it from east and west. Beautiful warm real colour, hand-painted broad brushwork, overhead afternoon light, occasional little imperfections. Make a few large shapes and quiet open playing lanes, faint wear and slightly uneven pale stone through the middle. Absolutely flat walkable surface, consistent overhead camera, NO walls, structures, raised objects, plants, players, benches, obstacles, shadows of buildings, numbers, labels, writing, interface, logos, steampunk gears, perspective or horizon. Avoid a regular grid, grey metal or dense mosaic. The camera will crop into this at 1:1 so use well-defined artisan stone detailing.
+```
+
+**Planted cover** (`cover.png`)
+
+```text
+Stylised hero game art for a mature teen audience (16-18). Cel-shaded, crisp dark outlines, sharp angular silhouette, light painterly texture, dramatic rim light, readable at card size. Original design. Transparent game environment prop sheet showing exactly TWO separate pieces in separate cells side by side, generous clear gap, no floor or baked shadow, trim each silhouette neatly. Show the same waist-high coastal observatory garden parapet in two orientations, straight down orthographic playfield with a little visible front face, sun from upper left. LEFT half: one long horizontal rectangular masonry planter bed spanning nearly the whole left cell, 3:1 length to width. RIGHT half: one long vertical rectangular planter with precisely the same materials and rectangular 1:3 footprint, stretching from top to bottom within the right cell. Long clean solid adobe and copper-brown brick foundations, chamfered end cap stones in sunlit terracotta and warm cream, a deep teal enamel rim and dense sculptural rows of emerald agaves and a few golden blade tips inside. Distinct illustrated leaves in big readable clusters, succulent blue green colours, mature stylized game environment, good contrast, capstones clearly showing physical blocking surfaces. Look like beautiful botanical barricades in a solar research garden, avoid cartoons or UI symbols. Single sheet on real alpha. No base plate, text, horizon, casts of shadows, or anything outside the two prop silhouettes.
+```
+
+**Perimeter wall** (`parapet.png`)
+
+```text
+Stylised hero game art for a mature teen audience (16-18). Cel-shaded, crisp dark outlines, sharp angular silhouette, light painterly texture, dramatic rim light. Original design. A single seamless horizontal 4:1 videogame environment sprite: a raised perimeter parapet along the roof edge of a solar observatory. Orthographic overhead camera with a sliver of sun-facing vertical face at bottom. A row of art deco ivory limestone capstones, warm terracotta carved fascia and a thin deep peacock-turquoise brass-trimmed channel, containing one small inset golden metallic sunburst medallion in the middle. Strong beautifully carved material, long low architecture in broad blocks, no foliage. Rectangular strip, LEFT AND RIGHT EDGES square-cut, matching flush so the wall repeats horizontally. Full object within canvas on genuine transparent alpha, generous space above and below. Parallel horizontal sides, end points perfectly level, no perspective vanishing or diagonal direction. No floor, shadows outside the object, text, labels, letters, people, sky or additional assets.
+```
+
+**Reactor and terminal** (`instruments.png`)
+
+```text
+Stylised hero game art for a mature teen audience (16-18). Cel-shaded, crisp dark outlines, sharp angular silhouette, light painterly texture, dramatic rim light. Original design. Two isolated matching props for a sunlit science observatory, with clean transparent alpha, presented side by side, equal spacing, generous clear separation. Orthographic elevated three-quarter camera looking down from the south as in a top-down RPG, upright objects with softly foreshortened height and visible vertical fronts. LEFT: a central solar reactor, an eye-catching scientific orrery. Large luminous honey-gold sun sphere suspended inside two intersecting concentric bronze gimbal bands tilted in different planes, on a sturdy dark peacock enamel and warm ivory tripod plinth. Big clear shapes and strong silhouette at 65 pixels high. RIGHT: a much smaller height-adjustable field research console, a single tilted rectangular turquoise luminous glass display with one simple bright cream waveform, an ivory metal bezel and thick brass hinges, a deep green pedestal and two feet, like an outdoor information kiosk that a standing student could use. Same lighting from upper left, same dark teal patina and sun-warmed bronze as the reactor. Both objects fully in frame with whitespace all around, separate, no floor or ground shadow, no attached platforms beyond feet, no third object, no text or numbers, absolutely no writing, no UI borders. Wide landscape sprite sheet.
+```
+
+</details>
+
 ## Reactor Clash arena readability · 18 November 2026
 
 The floor panels, spawn pads and local-player pointer are drawn in Canvas 2D. Their source is `components/clash/render.ts`. The renderer uses the existing wall art and cel-shaded idle, walking and answering sprites in `public/art/arena/`. All operative poses draw at 78 world pixels. The teacher's overview identifies players by name and team colour.

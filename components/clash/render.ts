@@ -1,25 +1,24 @@
 // Canvas 2D renderer for Reactor Clash, shared by practice, student and projector views.
-// Uses the locked-style top-down art in /public/art/arena (all sprites face north),
-// falling back to simple shapes while images load.
+// The observatory uses an overhead map with upright, foot-anchored operatives.
 import { terminalLocked, BASES, BOSS_HP, MAX_ENERGY, PLAYER_R, REACTOR_R, TILE, WALLS, WORLD_H, WORLD_W, type ClashState, type Player, type Team } from '@/lib/clash/sim';
 
 export const TEAM_COLOR: Record<Team, string> = { blue: '#2f7bea', orange: '#ff6a2b' };
 export type Fx = { x: number; y: number; r: number; life: number; color: string; kind?: 'ring' | 'spark' | 'pulse' };
 export type Cam = { x: number; y: number; scale: number };
 type Sprites = Record<string, HTMLImageElement>;
-const staticLayers = new WeakMap<Sprites, { layer: HTMLCanvasElement; wallArtReady: boolean }>();
+const staticLayers = new WeakMap<Sprites, { layer: HTMLCanvasElement; loaded: number }>();
 const INK = '#0e1020';
-const OPERATIVE_SIZE = 78;
+// Each frame in the two-team atlas has its hip centre at mid-width and boots at the bottom.
+const FRAME_W = 144, FRAME_H = 160;
+const FIGURE_H = 74, FIGURE_W = FIGURE_H * FRAME_W / FRAME_H;
 
 const A = '/art/arena';
 const SPRITES: Record<string, string> = {
-  wall: `${A}/tiles/wall-straight.webp`, corner: `${A}/tiles/wall-corner.webp`,
-  termIdle: `${A}/objects/question-terminal-idle.webp`, termActive: `${A}/objects/question-terminal-active.webp`,
-  reactorNeutral: `${A}/objects/reactor-neutral.webp`, reactorBlue: `${A}/objects/reactor-blue.webp`, reactorOrange: `${A}/objects/reactor-orange.webp`,
+  court: `${A}/observatory/courtyard.webp`, parapet: `${A}/observatory/parapet.webp`,
+  planterWide: `${A}/observatory/planter-wide.webp`, planterTall: `${A}/observatory/planter-tall.webp`,
+  crew: `${A}/observatory/operatives.webp`,
+  console: `${A}/observatory/console.webp`, orrery: `${A}/observatory/orrery.webp`,
   orb: `${A}/objects/energy-pickup.webp`,
-  blue: `${A}/players/operative-blue.webp`, orange: `${A}/players/operative-orange.webp`,
-  blueAnswer: `${A}/players/operative-blue-answering.webp`, orangeAnswer: `${A}/players/operative-orange-answering.webp`,
-  ...Object.fromEntries((['blue', 'orange'] as const).flatMap(t => [1, 2, 3, 4].map(i => [`${t}Walk${i}`, `${A}/players/operative-${t}-walk-${i}.webp`]))),
   shot: `${A}/fx/neutraliser-projectile.webp`, spark: `${A}/fx/hit-spark.webp`, pulse: `${A}/fx/capture-pulse-ring.webp`,
 };
 
@@ -73,57 +72,53 @@ function drawRotated(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: nu
 
 /** Floor, bases and walls never change: render them once into an offscreen layer. */
 function staticLayer(img: Sprites): HTMLCanvasElement {
-  const wallArtReady = ready(img.wall) && ready(img.corner);
+  const loaded = Number(ready(img.court)) + Number(ready(img.parapet))
+    + Number(ready(img.planterWide)) + Number(ready(img.planterTall));
   const cached = staticLayers.get(img);
-  if (cached && cached.wallArtReady === wallArtReady) return cached.layer;
+  if (cached && cached.loaded === loaded) return cached.layer;
   const layer = document.createElement('canvas');
   layer.width = WORLD_W; layer.height = WORLD_H;
   const c = layer.getContext('2d')!;
-  c.fillStyle = '#93a7b2';
+  c.fillStyle = '#e7bf84';
   c.fillRect(0, 0, WORLD_W, WORLD_H);
-  // Wide staggered plates leave a quiet field behind moving pieces.
-  const width = 4 * TILE, height = 2 * TILE;
-  c.strokeStyle = '#859ba7';
-  c.lineWidth = 1;
-  c.beginPath();
-  for (let y = 0, row = 0; y < WORLD_H; y += height, row++) {
-    c.moveTo(0, y); c.lineTo(WORLD_W, y);
-    for (let x = (row % 2) * width / 2; x < WORLD_W; x += width) {
-      c.moveTo(x, y); c.lineTo(x, y + height);
-    }
-  }
-  c.stroke();
-  // One team-coloured launch pad per spawn, facing into the arena.
+  // Register the painted compass with the core, which sits at the centre of its map cell.
+  if (ready(img.court)) c.drawImage(img.court, TILE / 2, TILE / 2, WORLD_W, WORLD_H);
+
+  // Team-coloured enamel inlays follow the stonework into the two arrival bays.
   for (const team of ['blue', 'orange'] as const) {
-    const b = BASES[team];
-    const blue = team === 'blue';
+    const b = BASES[team], blue = team === 'blue';
     c.save();
-    c.translate(blue ? b.x : b.x + b.w, b.y);
+    c.translate(blue ? b.x : b.x + b.w, b.y + b.h / 2);
     c.scale(blue ? 1 : -1, 1);
-    c.fillStyle = blue ? '#7698b8' : '#b69b87';
-    c.beginPath(); c.moveTo(0, 0); c.lineTo(b.w - 18, 0); c.lineTo(b.w, 18);
-    c.lineTo(b.w, b.h - 18); c.lineTo(b.w - 18, b.h); c.lineTo(0, b.h); c.closePath(); c.fill();
-    c.fillStyle = TEAM_COLOR[team]; c.fillRect(0, 0, 7, b.h);
-    c.strokeStyle = blue ? '#527697' : '#916f58'; c.lineWidth = 5;
-    c.beginPath(); c.moveTo(b.w - 28, b.h / 2 - 12); c.lineTo(b.w - 16, b.h / 2);
-    c.lineTo(b.w - 28, b.h / 2 + 12); c.stroke();
+    c.beginPath(); c.ellipse(0, 0, b.w, b.h / 2, 0, -Math.PI / 2, Math.PI / 2);
+    c.closePath(); c.fillStyle = blue ? '#2459a824' : '#bc411b28'; c.fill();
+    c.strokeStyle = blue ? '#30699a' : '#a94724'; c.lineWidth = 4; c.stroke();
+    c.beginPath(); c.ellipse(0, 0, b.w - 7, b.h / 2 - 6, 0, -Math.PI / 2, Math.PI / 2);
+    c.strokeStyle = '#ffe3ab'; c.lineWidth = 2; c.stroke();
     c.restore();
   }
+
   for (const w of WALLS) {
-    c.fillStyle = '#30394d'; c.fillRect(w.x, w.y, w.w, w.h);
-    if (!wallArtReady) continue;
     const horizontal = w.w > w.h;
-    for (let y = w.y; y < w.y + w.h; y += TILE) for (let x = w.x; x < w.x + w.w; x += TILE) {
-      const corner = (x === 0 || x === WORLD_W - TILE) && (y === 0 || y === WORLD_H - TILE);
-      if (corner) {
-        const angle = x === 0 ? (y === 0 ? 0 : -Math.PI / 2) : (y === 0 ? Math.PI / 2 : Math.PI);
-        c.save(); c.translate(x + TILE / 2, y + TILE / 2); c.rotate(angle); c.drawImage(img.corner, -TILE / 2, -TILE / 2, TILE, TILE); c.restore();
-      } else if (horizontal) {
-        c.save(); c.translate(x + TILE / 2, y + TILE / 2); c.rotate(Math.PI / 2); c.drawImage(img.wall, -TILE / 2, -TILE / 2, TILE, TILE); c.restore();
-      } else c.drawImage(img.wall, x, y, TILE, TILE);
+    const border = w.w === WORLD_W || w.h === WORLD_H;
+    c.fillStyle = '#5f392c40'; c.fillRect(w.x + 3, w.y + 5, w.w, w.h);
+    if (border && ready(img.parapet)) {
+      c.save();
+      c.translate(w.x + w.w / 2, w.y + w.h / 2);
+      // Turn the detailed face towards the court on all four sides.
+      c.rotate(horizontal ? (w.y === 0 ? 0 : Math.PI) : (w.x === 0 ? -Math.PI / 2 : Math.PI / 2));
+      const length = Math.max(w.w, w.h), pieces = Math.round(length / (6 * TILE));
+      for (let i = 0; i < pieces; i++) {
+        c.drawImage(img.parapet, -length / 2 + i * length / pieces, -TILE / 2, length / pieces, TILE);
+      }
+      c.restore();
+    } else {
+      const planter = horizontal ? img.planterWide : img.planterTall;
+      if (!border && ready(planter)) c.drawImage(planter, w.x, w.y - 5, w.w, w.h + 5);
+      else { c.fillStyle = border ? '#a45938' : '#2e6253'; c.fillRect(w.x, w.y, w.w, w.h); }
     }
   }
-  staticLayers.set(img, { layer, wallArtReady });
+  staticLayers.set(img, { layer, loaded });
   return layer;
 }
 
@@ -138,7 +133,7 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   // Floor, bases, walls
   ctx.drawImage(staticLayer(img), 0, 0);
 
-  // Reactors: sprite by owner + capture progress ring
+  // Solar reactors and their capture progress.
   for (const r of g.reactors) {
     ctx.fillStyle = r.owner ? (r.owner === 'blue' ? 'rgba(47,123,234,.14)' : 'rgba(255,106,43,.14)') : 'rgba(154,156,192,.06)';
     ctx.beginPath(); ctx.arc(r.x, r.y, REACTOR_R, 0, Math.PI * 2); ctx.fill();
@@ -148,13 +143,16 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
       ctx.lineWidth = 6;
       ctx.beginPath(); ctx.arc(r.x, r.y, REACTOR_R - 4, -Math.PI / 2, -Math.PI / 2 + Math.abs(r.control) * Math.PI * 2); ctx.stroke();
     }
-    const sprite = r.owner === 'blue' ? img.reactorBlue : r.owner === 'orange' ? img.reactorOrange : img.reactorNeutral;
-    const pulse = r.owner ? 1 + 0.04 * Math.sin(now / 250) : 1;
-    if (ready(sprite)) { const sz = 96 * pulse; ctx.drawImage(sprite, r.x - sz / 2, r.y - sz / 2, sz, sz); }
+    const pulse = r.owner ? 1 + 0.025 * Math.sin(now / 250) : 1;
+    if (ready(img.orrery)) {
+      const h = 91 * pulse, w = h * img.orrery.naturalWidth / img.orrery.naturalHeight;
+      ctx.drawImage(img.orrery, r.x - w / 2, r.y + 26 - h, w, h);
+    }
     else { ctx.fillStyle = r.owner ? TEAM_COLOR[r.owner] : '#9a9cc0'; ctx.beginPath(); ctx.arc(r.x, r.y, 20, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = INK; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center';
     const labelY = r.y + REACTOR_R + 16;
-    ctx.fillText(r.id.toUpperCase(), r.x, labelY > WORLD_H - TILE ? r.y - REACTOR_R - 5 : labelY);
+    const title = r.owner ? `${r.id} · ${r.owner}` : r.id;
+    ctx.fillText(title.toUpperCase(), r.x, labelY > WORLD_H - TILE ? r.y - REACTOR_R - 8 : labelY);
   }
 
   // Terminals
@@ -162,14 +160,14 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   for (const term of g.terminals) {
     const locked = !!me && terminalLocked(g, me, term.id);
     const near = !!me && !locked && Math.hypot(me.x - term.x, me.y - term.y) < 56;
-    const sprite = locked ? img.termIdle : img.termActive;
+    const sprite = img.console;
     ctx.save();
-    if (near) { ctx.shadowColor = '#6e5bff'; ctx.shadowBlur = 24; }
+    if (near) { ctx.shadowColor = '#20dbce'; ctx.shadowBlur = 24; }
     if (locked) ctx.globalAlpha = 0.5;
-    if (ready(sprite)) ctx.drawImage(sprite, term.x - 36, term.y - 36, 72, 72);
+    if (ready(sprite)) ctx.drawImage(sprite, term.x - 18, term.y - 45, 36, 61);
     else { ctx.fillStyle = locked ? '#3a3d5c' : '#6e5bff'; ctx.fillRect(term.x - 17, term.y - 17, 34, 34); }
     ctx.restore();
-    if (near) { ctx.fillStyle = '#ffffff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.strokeText('E', term.x, term.y - 30); ctx.fillText('E', term.x, term.y - 30); }
+    if (near) { ctx.fillStyle = '#ffffff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.strokeText('E', term.x, term.y - 49); ctx.fillText('E', term.x, term.y - 49); }
   }
 
   // Energy orbs
@@ -225,28 +223,37 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
 
   function drawPlayer(p: Player, mine: boolean) {
     if (!p.alive) return;
-    const ring = PLAYER_R + 10;
-    ctx.beginPath(); ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
-    ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.stroke();
-    ctx.strokeStyle = TEAM_COLOR[p.team]; ctx.lineWidth = 3; ctx.stroke();
+    const feet = p.y + PLAYER_R;
+    const motion = track(p.id, p.x, p.y, dt);
+    const terminal = p.answering ? g.terminals.find(t => t.id === p.answering) : undefined;
+    const aim = terminal ? Math.atan2(terminal.y - p.y, terminal.x - p.x) : p.aim;
+    const pose = p.answering ? 3 : motion.moving > 0 ? 1 + Math.floor(motion.stride / 22) % 2 : 0;
+
+    // The shoe shadow grounds the upright figure. Keep the energy meter below the boots.
+    ctx.beginPath(); ctx.ellipse(p.x, feet - 2, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#36241f65'; ctx.fill();
+    ctx.strokeStyle = TEAM_COLOR[p.team]; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(p.x, feet, 21, 8, 0, 0, Math.PI);
+    ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.stroke();
     if (p.energy > 0) {
-      ctx.beginPath(); ctx.arc(p.x, p.y, ring + 5, -Math.PI / 2, -Math.PI / 2 + (p.energy / MAX_ENERGY) * Math.PI * 2);
-      ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
-      ctx.strokeStyle = '#f2b530'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(p.x, feet, 21, 8, 0, 0, Math.PI * p.energy / MAX_ENERGY);
+      ctx.strokeStyle = '#ffcb4b'; ctx.lineWidth = 2; ctx.stroke();
     }
-    const m = track(p.id, p.x, p.y, dt);
-    const term = p.answering ? g.terminals.find(t => t.id === p.answering) : undefined;
-    let sprite = img[p.team], facing = p.aim + Math.PI / 2;
-    if (p.answering) {
-      sprite = img[`${p.team}Answer`] ?? sprite;
-      if (term) facing = Math.atan2(term.y - p.y, term.x - p.x) + Math.PI / 2;
-    } else if (m.moving > 0) { const frame = 1 + (Math.floor(m.stride / 14) % 4); sprite = img[`${p.team}Walk${frame}`] ?? sprite; }
-    if (!ready(sprite)) sprite = img[p.team];
-    if (ready(sprite)) drawRotated(ctx, sprite, p.x, p.y, OPERATIVE_SIZE, facing);
-    else { ctx.fillStyle = TEAM_COLOR[p.team]; ctx.beginPath(); ctx.arc(p.x, p.y, PLAYER_R, 0, Math.PI * 2); ctx.fill(); }
-    if (p.answering) {
-      ctx.strokeStyle = '#6e5bff'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
-      ctx.beginPath(); ctx.arc(p.x, p.y, ring + 9, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+
+    if (ready(img.crew)) {
+      ctx.save(); ctx.translate(p.x, feet); ctx.scale(Math.cos(aim) < 0 ? -1 : 1, 1);
+      ctx.drawImage(img.crew, pose * FRAME_W, p.team === 'blue' ? 0 : FRAME_H, FRAME_W, FRAME_H,
+        -FIGURE_W / 2, -FIGURE_H, FIGURE_W, FIGURE_H);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = TEAM_COLOR[p.team]; ctx.beginPath(); ctx.arc(p.x, p.y, PLAYER_R, 0, Math.PI * 2); ctx.fill();
+    }
+    // The scanner sight shows the actual shot direction even when aiming straight up or down.
+    if (!p.answering) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(aim);
+      ctx.beginPath(); ctx.moveTo(28, -2.5); ctx.lineTo(34, 0); ctx.lineTo(28, 2.5); ctx.closePath();
+      ctx.fillStyle = TEAM_COLOR[p.team]; ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke();
+      ctx.restore();
     }
     ctx.textAlign = 'center';
     if (mine) {
@@ -255,7 +262,8 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
       const half = Math.ceil(ctx.measureText(label).width / 2) + 8;
       // At the north edge, put the pointer below the player, clear of the scoreboard.
       const side = p.y < 3 * TILE ? 1 : -1;
-      const edge = p.y + side * (ring + 16), back = edge + side * 17;
+      const edge = side > 0 ? feet + 18 : feet - FIGURE_H - 8;
+      const back = edge + side * 17;
       ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(p.x - half, back); ctx.lineTo(p.x + half, back);
       ctx.lineTo(p.x + half, edge); ctx.lineTo(p.x + 6, edge); ctx.lineTo(p.x, edge - side * 8);
@@ -264,11 +272,13 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
     } else {
       const name = p.answering ? `${p.name} · answering` : p.name;
       ctx.font = '700 15px system-ui'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeText(name, p.x, p.y - ring - 12);
-      ctx.fillStyle = '#ffffff'; ctx.fillText(name, p.x, p.y - ring - 12);
+      ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeText(name, p.x, feet - FIGURE_H - 4);
+      ctx.fillStyle = '#ffffff'; ctx.fillText(name, p.x, feet - FIGURE_H - 4);
     }
   }
-  for (const p of Object.values(g.players)) if (p.id !== meId) drawPlayer(p, false);
+  for (const p of Object.values(g.players).sort((a, b) => a.y - b.y)) {
+    if (p.id !== meId) drawPlayer(p, false);
+  }
   if (me) drawPlayer(me, true);
   for (let i = effects.length - 1; i >= 0; i--) if (effects[i].life <= 0) effects.splice(i, 1);
 }

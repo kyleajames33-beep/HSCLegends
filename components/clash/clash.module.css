@@ -34,7 +34,7 @@
 .feed li { padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: .9rem; background: var(--surface); border-left: 4px solid var(--dim); animation: slide .25s ease-out; }
 .feedBlue { border-left-color: var(--blue) !important; } .feedOrange { border-left-color: var(--orange) !important; } .feedInfo { border-left-color: var(--gold) !important; }
 @keyframes slide { from { transform: translateX(20px); opacity: 0; } }
-.sound { position: absolute; right: 16px; bottom: 16px; color: var(--dim); text-decoration: underline; font-size: .85rem; cursor: pointer; }
+.sound { position: absolute; right: 16px; bottom: 16px; padding: 4px 9px; border-radius: 6px; background: var(--surface); color: var(--text); text-decoration: underline; font-size: .85rem; cursor: pointer; }
 
 .qWrap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(7,8,15,.55); padding: 16px; }
 .qCard { width: min(760px, 100%); background: var(--surface); border: 2px solid var(--brand); border-radius: 16px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: pop .18s ease-out; }
