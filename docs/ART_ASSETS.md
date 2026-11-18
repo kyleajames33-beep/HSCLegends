@@ -1,5 +1,20 @@
 # Art asset provenance
 
+## Blue operative facing and cover study · 18 November 2026
+
+The [still comparison](../art/review/arena/facing-and-cover/comparison.webp) and [motion loop](../art/review/arena/facing-and-cover/planter-pass.webp) show one blue operative in the sunlit observatory. Each panel is a native-scale crop of the 1366 × 768 laptop view. The current panels use the game renderer at `4091c08`. The trial uses the same camera, floor, route, collision footprint and local marker.
+
+The built-in image generator used the blue idle pose from `art/masters/arena/observatory/crew.png` as its reference for the [front and back master](../art/masters/arena/observatory/blue-turnaround.png). East and west use the existing profile art. The trial registers the new idle poses at the boots. It lifts the rear foliage of one planter 23 additional world pixels and draws its leaves over the far-side figure. The near-side figure and the local pointer draw in front. The loop uses the existing lateral running poses and holds the two new idle silhouettes during vertical travel.
+
+<details>
+<summary>Turnaround generation prompt</summary>
+
+```text
+Stylised hero game art for a mature teen audience (16–18). Cel-shaded, crisp dark outlines, sharp angular silhouette, navy clothing with a cobalt team accent, light painterly texture. Original design. Reference image is the exact BLUE observatory operative. Draw a two-view turnaround on genuine transparent alpha: LEFT one complete full-body BACK view looking due north/up the game map, and RIGHT one complete full-body FRONT view looking due south/down the map. Same upright woman in both cells. Use a slightly elevated orthographic three-quarter game camera about 22 degrees above horizontal, showing top surfaces of shoulders and boots, planted feet apart. Left view: back of jacket, broad ivory shoulder yoke, ponytail and heels clearly visible, no face. Right view: face and fringe visible, partly open blue cropped jacket, black top, belt buckle, boot toes and small cyan scanner in her right hand. Preserve her complexion, high brown ponytail, athletic adult proportions, loose navy cargo trousers, team-blue jacket with cream yoke, boots, fingerless gloves and the compact scanner exactly as in reference. Keep her fit proportions and use broad colour masses readable when the whole person is reduced to 90 pixels in height. Each full figure is centred in its own half with matching scale and soles aligned. No typography, arrows, UI, cast shadows, props except her handheld scanner, ground or backdrop. Exactly two clean full-body views, with generous margins and separated by a transparent gutter.
+```
+
+</details>
+
 ## Reactor Clash solar observatory · 18 November 2026
 
 The arena is a sunlit observatory courtyard. The original PNG paintings are in `art/masters/arena/observatory/`. The built-in image generator produced all five masters. Its model identifier was unavailable. The browser loads the seven WebP exports in `public/art/arena/observatory/`. Run `python art/review/arena/export-observatory.py` with Pillow to reproduce the crops, registration and compression.
