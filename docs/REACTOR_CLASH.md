@@ -37,6 +37,7 @@ The Supabase free plan allows about **100 Realtime messages per second** per pro
 
 ## Tests
 
+- `tests/browser/clash-walk.smoke.mjs` checks the actual canvas frames for walking, backpedalling and stopping for both teams and both vertical facings. It uses the same dev server and Playwright settings as the practice smoke test.
 - `tests/offline/clash-sim.test.mjs`: game rules, full bot matches, protocol round-trip, remote-move limits.
 - `node prototypes/classroom-v2/test/clash.mjs`: 24 SQL rules (in-memory Postgres).
 - `tests/browser/clash-staging.e2e.mjs`: projector plus two students against real staging. Add `HSC_TEST_TAB_VISIBILITY=1` and use a display (on Linux, `xvfb-run -a node tests/browser/clash-staging.e2e.mjs`) for the foreground, background and interrupted-clock checks. This mode uses the Playwright 1.48.2 installation from the handoff.

@@ -11,12 +11,13 @@ const INK = '#0e1020';
 // Each frame in the two-team atlas has its hip centre at mid-width and boots at the bottom.
 const FRAME_W = 144, FRAME_H = 160;
 const FIGURE_H = 74, FIGURE_W = FIGURE_H * FRAME_W / FRAME_H;
+const WALK_CYCLE_DISTANCE = 88; // World pixels per complete left/right stride.
 
 const A = '/art/arena';
 const SPRITES: Record<string, string> = {
   court: `${A}/observatory/courtyard.webp`, parapet: `${A}/observatory/parapet.webp`,
   planterWide: `${A}/observatory/planter-wide.webp`, planterTall: `${A}/observatory/planter-tall.webp`,
-  crew: `${A}/observatory/operatives.webp`,
+  crew: `${A}/observatory/operatives.webp`, crewVertical: `${A}/observatory/operatives-vertical.webp`,
   console: `${A}/observatory/console.webp`, orrery: `${A}/observatory/orrery.webp`,
   orb: `${A}/objects/energy-pickup.webp`,
   shot: `${A}/fx/neutraliser-projectile.webp`, spark: `${A}/fx/hit-spark.webp`, pulse: `${A}/fx/capture-pulse-ring.webp`,
@@ -56,12 +57,17 @@ export function followCam(cam: Cam, canvas: HTMLCanvasElement, focus: { x: numbe
 
 // Per-entity motion memory for walk cycles and facing (renderer-only, not game state).
 const motion = new Map<string, { x: number; y: number; stride: number; moving: number; heading: number }>();
-function track(id: string, x: number, y: number, dt: number) {
+function track(id: string, x: number, y: number, dt: number, aim = 0) {
   const m = motion.get(id);
   if (!m) { const fresh = { x, y, stride: 0, moving: 0, heading: 0 }; motion.set(id, fresh); return fresh; }
-  const d = Math.hypot(x - m.x, y - m.y);
-  if (d > 0.25 && d < 80) { m.stride += d; m.moving = 0.15; m.heading = Math.atan2(y - m.y, x - m.x); }
-  else m.moving = Math.max(0, m.moving - dt);
+  const dx = x - m.x, dy = y - m.y;
+  const d = Math.hypot(dx, dy);
+  if (d > 0.25 && d < 80) {
+    // Rewind the current phase when retreating. A sideways strafe keeps stepping forward.
+    const retreating = dx * Math.cos(aim) + dy * Math.sin(aim) < -0.5 * d;
+    m.stride = (m.stride + WALK_CYCLE_DISTANCE + (retreating ? -d : d)) % WALK_CYCLE_DISTANCE;
+    m.moving = 0.15; m.heading = Math.atan2(dy, dx);
+  } else m.moving = Math.max(0, m.moving - dt);
   m.x = x; m.y = y;
   return m;
 }
@@ -224,10 +230,9 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   function drawPlayer(p: Player, mine: boolean) {
     if (!p.alive) return;
     const feet = p.y + PLAYER_R;
-    const motion = track(p.id, p.x, p.y, dt);
     const terminal = p.answering ? g.terminals.find(t => t.id === p.answering) : undefined;
     const aim = terminal ? Math.atan2(terminal.y - p.y, terminal.x - p.x) : p.aim;
-    const pose = p.answering ? 3 : motion.moving > 0 ? 1 + Math.floor(motion.stride / 22) % 2 : 0;
+    const motion = track(p.id, p.x, p.y, dt, aim);
 
     // The shoe shadow grounds the upright figure. Keep the energy meter below the boots.
     ctx.beginPath(); ctx.ellipse(p.x, feet - 2, 18, 6, 0, 0, Math.PI * 2);
@@ -240,9 +245,18 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
       ctx.strokeStyle = '#ffcb4b'; ctx.lineWidth = 2; ctx.stroke();
     }
 
-    if (ready(img.crew)) {
-      ctx.save(); ctx.translate(p.x, feet); ctx.scale(Math.cos(aim) < 0 ? -1 : 1, 1);
-      ctx.drawImage(img.crew, pose * FRAME_W, p.team === 'blue' ? 0 : FRAME_H, FRAME_W, FRAME_H,
+    const vertical = !p.answering && Math.abs(Math.sin(aim)) > Math.SQRT1_2 && ready(img.crewVertical);
+    const atlas = vertical ? img.crewVertical : img.crew;
+    if (ready(atlas)) {
+      const beat = Math.floor(4 * motion.stride / WALK_CYCLE_DISTANCE);
+      let frame = 0;
+      if (p.answering) frame = 3; // The profile atlas includes the tablet pose.
+      else if (motion.moving > 0) frame = 1 + (vertical ? beat : beat % 2);
+      const team = p.team === 'blue' ? 0 : 1;
+      const row = vertical ? team * 2 + Number(Math.sin(aim) > 0) : team;
+      ctx.save(); ctx.translate(p.x, feet);
+      if (!vertical && Math.cos(aim) < 0) ctx.scale(-1, 1);
+      ctx.drawImage(atlas, frame * FRAME_W, row * FRAME_H, FRAME_W, FRAME_H,
         -FIGURE_W / 2, -FIGURE_H, FIGURE_W, FIGURE_H);
       ctx.restore();
     } else {

@@ -1,5 +1,24 @@
 # Art asset provenance
 
+## North and south operative walk cycles · 18 November 2026
+
+The [gameplay-scale loop](../art/review/arena/facing-and-cover/vertical-walk.webp) shows the blue and orange operatives walking and backpedalling while aiming in opposite directions. Its frames use the shared game simulation and renderer. Each facing has an idle frame and four walking frames, registered at the hips and boot baseline. The renderer advances the cycle with distance travelled and plays it backwards when the player retreats.
+
+The built-in image generator produced the [blue master](../art/masters/arena/observatory/blue-vertical-walk.png) from the blue turnaround and the [orange master](../art/masters/arena/observatory/orange-vertical-walk.png) from the original orange idle pose. Its model identifier was unavailable. The [export script](../art/review/arena/export-observatory.py) packs the two sheets into [the vertical atlas](../public/art/arena/observatory/operatives-vertical.webp).
+
+<details>
+<summary>Generation and footfall correction prompts</summary>
+
+```text
+Stylised hero game art for a mature teen audience (16–18). Cel-shaded, crisp dark outlines, sharp angular silhouette, saturated team field jacket, navy trousers, readable at 90 pixels high. Original design. Reference is the exact character, identity, clothing and scanner. Deliver a transparent production sprite sheet with exactly TEN full-body figures in a regular FIVE-COLUMN, TWO-ROW grid. Same character in every frame, arms counter-swing, scanner held consistently. Same modest overhead orthographic camera, looking down 22 degrees. Upper row ALL FIVE are viewed from directly BEHIND walking AWAY/NORTH: show back of head, jacket yoke and heels, never a face. Lower row ALL FIVE are viewed from directly IN FRONT walking TOWARD us/SOUTH: show face, belt buckle and boot toes. Neither row turns or changes camera. For each row: column 1 standing neutral with both feet side by side. Column 2 LEFT FOOT forward in full heel-strike stride with opposite arm forward and right boot trailing. Column 3 passing position: weight on left leg, RIGHT KNEE LIFTED, right boot swinging under body. Column 4 RIGHT FOOT forward in opposite full heel-strike with opposite arm forward and left boot trailing. Column 5 weight on right leg, LEFT KNEE LIFTED and left boot swinging under body. Make the screen-left boot visibly lift and plant, then the screen-right boot visibly lift and plant. A brisk purposeful walk, sturdy boots, distinct silhouettes, no duplicated leg poses. Upper-left light and the same costume proportions across all frames. Heads and ground baselines consistent across each row. Ten cells fully separated by ample alpha gutters, full head to sole in every cell. Clear transparent alpha background. No captions, text, ground, circles, ground shadows, grid lines, or embellishments.
+```
+
+```text
+Edit this exact 5 column × 2 row animation sheet on transparent alpha. Keep its character, framing, anatomy, team colours, scanner hand, head positions, cell spacing, and first three columns. Repair the last TWO COLUMNS only: in column 4, for both rows, the SCREEN-LEFT BOOT must extend straight DOWN to the bottom baseline toward the viewer and the SCREEN-RIGHT boot must be higher, trailing in space. In column 5, for both rows, the SCREEN-LEFT knee must be LIFTED high over the ground and bent, with the screen-right leg straight and planted squarely. Treat “screen left” as the left of each image even for the rear view. A left/right reflected version of column 2's LEGS in column 4 and of column 3's LEGS in column 5 will do precisely this. Keep all torsos and scanner hands in place. Exactly ten complete separate bodies, upper row from behind, lower row from the front, generous gutters and transparent background. No lettering or guides.
+```
+
+</details>
+
 ## Blue operative facing and cover study · 18 November 2026
 
 The [still comparison](../art/review/arena/facing-and-cover/comparison.webp) and [motion loop](../art/review/arena/facing-and-cover/planter-pass.webp) show one blue operative in the sunlit observatory. Each panel is a native-scale crop of the 1366 × 768 laptop view. The current panels use the game renderer at `4091c08`. The trial uses the same camera, floor, route, collision footprint and local marker.
