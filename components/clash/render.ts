@@ -1,6 +1,6 @@
 // Canvas 2D renderer for Reactor Clash, shared by practice, student and projector views.
 // The observatory uses an overhead map with upright, foot-anchored operatives.
-import { terminalLocked, BASES, BOSS_HP, MAX_ENERGY, PLAYER_R, REACTOR_R, TILE, WALLS, WORLD_H, WORLD_W, type Boss, type ClashState, type Minion, type Orb, type Player, type Rect, type Team } from '@/lib/clash/sim';
+import { terminalLocked, BASES, BOSS_HP, MAX_ENERGY, PLAYER_R, REACTOR_R, TERMINAL_RANGE, TILE, WALLS, WORLD_H, WORLD_W, type Boss, type ClashState, type Minion, type Orb, type Player, type Rect, type Team, type Terminal } from '@/lib/clash/sim';
 
 export const TEAM_COLOR: Record<Team, string> = { blue: '#2f7bea', orange: '#ff6a2b' };
 export type Fx = { x: number; y: number; r: number; life: number; color: string; kind?: 'ring' | 'spark' | 'pulse' };
@@ -139,7 +139,8 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   // Floor, bases, walls
   ctx.drawImage(staticLayer(img), 0, 0);
 
-  // Solar reactors and their capture progress.
+  // Capture rings stay on the floor. Fixture bodies share the actors' depth order.
+  const grounded = PLANTERS.map(w => ({ depth: w.y + w.h, paint: () => drawPlanter(w) }));
   for (const r of g.reactors) {
     ctx.fillStyle = r.owner ? (r.owner === 'blue' ? 'rgba(47,123,234,.14)' : 'rgba(255,106,43,.14)') : 'rgba(154,156,192,.06)';
     ctx.beginPath(); ctx.arc(r.x, r.y, REACTOR_R, 0, Math.PI * 2); ctx.fill();
@@ -149,31 +150,33 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
       ctx.lineWidth = 6;
       ctx.beginPath(); ctx.arc(r.x, r.y, REACTOR_R - 4, -Math.PI / 2, -Math.PI / 2 + Math.abs(r.control) * Math.PI * 2); ctx.stroke();
     }
-    const pulse = r.owner ? 1 + 0.025 * Math.sin(now / 250) : 1;
-    if (ready(img.orrery)) {
-      const h = 91 * pulse, w = h * img.orrery.naturalWidth / img.orrery.naturalHeight;
-      ctx.drawImage(img.orrery, r.x - w / 2, r.y + 26 - h, w, h);
-    }
-    else { ctx.fillStyle = r.owner ? TEAM_COLOR[r.owner] : '#9a9cc0'; ctx.beginPath(); ctx.arc(r.x, r.y, 20, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = INK; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center';
-    const labelY = r.y + REACTOR_R + 16;
-    const title = r.owner ? `${r.id} · ${r.owner}` : r.id;
-    ctx.fillText(title.toUpperCase(), r.x, labelY > WORLD_H - TILE ? r.y - REACTOR_R - 8 : labelY);
+    const baseY = r.y + 26;
+    grounded.push({ depth: baseY, paint: () => {
+      const pulse = r.owner ? 1 + 0.025 * Math.sin(now / 250) : 1;
+      if (ready(img.orrery)) {
+        const h = 91 * pulse, w = h * img.orrery.naturalWidth / img.orrery.naturalHeight;
+        ctx.drawImage(img.orrery, r.x - w / 2, baseY - h, w, h);
+      } else { ctx.fillStyle = r.owner ? TEAM_COLOR[r.owner] : '#9a9cc0'; ctx.beginPath(); ctx.arc(r.x, r.y, 20, 0, Math.PI * 2); ctx.fill(); }
+    } });
   }
 
   // Terminals
   const me = meId ? g.players[meId] : undefined;
+  let prompt: Terminal | undefined;
   for (const term of g.terminals) {
     const locked = !!me && terminalLocked(g, me, term.id);
-    const near = !!me && !locked && Math.hypot(me.x - term.x, me.y - term.y) < 56;
-    const sprite = img.console;
-    ctx.save();
-    if (near) { ctx.shadowColor = '#20dbce'; ctx.shadowBlur = 24; }
-    if (locked) ctx.globalAlpha = 0.5;
-    if (ready(sprite)) ctx.drawImage(sprite, term.x - 18, term.y - 45, 36, 61);
-    else { ctx.fillStyle = locked ? '#3a3d5c' : '#6e5bff'; ctx.fillRect(term.x - 17, term.y - 17, 34, 34); }
-    ctx.restore();
-    if (near) { ctx.fillStyle = '#ffffff'; ctx.font = '900 13px system-ui'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.strokeText('E', term.x, term.y - 49); ctx.fillText('E', term.x, term.y - 49); }
+    const near = me?.alive && !locked && Math.hypot(me.x - term.x, me.y - term.y) <= TERMINAL_RANGE;
+    if (near && !me.answering) prompt = term;
+    const baseY = term.y + 16;
+    grounded.push({ depth: baseY, paint: () => {
+      const sprite = img.console;
+      ctx.save();
+      if (near) { ctx.shadowColor = '#20dbce'; ctx.shadowBlur = 24; }
+      if (locked) ctx.globalAlpha = 0.5;
+      if (ready(sprite)) ctx.drawImage(sprite, term.x - 18, baseY - 61, 36, 61);
+      else { ctx.fillStyle = locked ? '#3a3d5c' : '#6e5bff'; ctx.fillRect(term.x - 17, term.y - 17, 34, 34); }
+      ctx.restore();
+    } });
   }
 
   function drawPlanter(w: Rect) {
@@ -280,8 +283,6 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
       ctx.fillStyle = '#ffffff'; ctx.fillText(name, p.x, feet - FIGURE_H - 4);
     }
   }
-  // Paint the court back to front, using each object's point of contact with the floor.
-  const grounded = PLANTERS.map(w => ({ depth: w.y + w.h, paint: () => drawPlanter(w) }));
   for (const o of g.orbs) grounded.push({ depth: o.y, paint: () => drawOrb(o) });
   for (const m of g.minions) grounded.push({ depth: m.y + 12, paint: () => drawMinion(m) });
   const boss = g.boss;
@@ -315,6 +316,19 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   }
   ctx.globalAlpha = 1;
 
+  for (const r of g.reactors) {
+    ctx.fillStyle = INK; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center';
+    const labelY = r.y + REACTOR_R + 16;
+    const title = r.owner ? `${r.id} · ${r.owner}` : r.id;
+    ctx.fillText(title.toUpperCase(), r.x, labelY > WORLD_H - TILE ? r.y - REACTOR_R - 8 : labelY);
+  }
+  if (prompt && me) {
+    // Put the key on the open side of the console, clear of the local pointer.
+    const x = prompt.x + (me.x < prompt.x ? 30 : -30);
+    ctx.font = '900 13px system-ui'; ctx.textAlign = 'center';
+    ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.strokeText('E', x, prompt.y - 30);
+    ctx.fillStyle = '#fff'; ctx.fillText('E', x, prompt.y - 30);
+  }
   for (const p of players) {
     if (p.id !== meId) drawLabel(p, false);
   }

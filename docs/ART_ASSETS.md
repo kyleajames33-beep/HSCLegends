@@ -1,5 +1,9 @@
 # Art asset provenance
 
+## Observatory terminals and reactors · 18 November 2026
+
+The console pedestal and the reactor tripod now draw at their ground-contact lines alongside the operatives and planters. Capture rings stay on the paving. The terminal interaction key appears beside the console, on the side away from the approaching player. The [practice comparison](../art/review/arena/facing-and-cover/terminal-reactor-depth.webp) shows a blue operative on each side of both fixtures at laptop gameplay scale.
+
 ## Playable observatory cover · 18 November 2026
 
 The shared Reactor Clash renderer anchors each planter at the front edge of its stone base. The agave tops extend 28 world pixels beyond the north edge of the wall. Operatives, pickups, minions and the boss draw in ground-depth order. Names and the local YOU marker draw above the foliage. The [practice lap](../art/review/arena/facing-and-cover/in-game-planter-lap.webp) follows a keyboard-controlled operative around the northern planter at laptop gameplay scale.

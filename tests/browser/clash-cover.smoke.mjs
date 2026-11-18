@@ -1,4 +1,4 @@
-// Check the depth order painted by the practice canvas at both kinds of cover.
+// Check how the practice canvas layers operatives, raised scenery and labels.
 import assert from 'node:assert/strict';
 
 const { chromium } = await import(process.env.HSC_PLAYWRIGHT_MODULE ?? 'playwright');
@@ -23,13 +23,18 @@ try {
       if (image instanceof HTMLCanvasElement) frame = []; // Cached courtyard starts a frame.
       const src = image.src ?? '';
       if (src.endsWith('/operatives.webp')) frame.push(args[1] === 0 ? 'blue' : 'orange');
+      if (src.endsWith('/operatives-vertical.webp')) frame.push(args[1] < 2 * args[3] ? 'blue' : 'orange');
       if (src.endsWith('/planter-wide.webp') || src.endsWith('/planter-tall.webp')) {
         if (args[0] === window.cover.x && args[1] < window.cover.y &&
             args[1] + args[3] === window.cover.y + window.cover.h) frame.push('cover');
       }
+      const fixture = window.fixture;
+      if (fixture && src.endsWith(fixture.sprite) && Math.abs(args[0] + args[2] / 2 - fixture.x) < 0.01 &&
+          Math.abs(args[1] + args[3] - fixture.baseY) < 0.01) frame.push('fixture');
       drawImage(image, ...args);
     };
     ctx.fillText = (...args) => {
+      if (window.fixture && args[0].split(' · ')[0] === window.fixture.label) frame.push('fixture label');
       if (args[0] === 'Partner') frame.push('name');
       if (args[0] === 'YOU') window.coverFrame = [...frame, 'YOU'];
       fillText(...args);
@@ -58,6 +63,28 @@ try {
     }
     console.log('ok  ', cover.w > cover.h ? 'wide planter' : 'tall planter', 'occludes the far operative, clears the near one and preserves labels and collision');
   }
+  for (const kind of ['terminal', 'reactor']) {
+    for (const localBehind of [true, false]) {
+      await page.evaluate(([kind, localBehind]) => {
+        const g = window.__clash, term = kind === 'terminal';
+        const fixture = term ? g.terminals[0] : g.reactors[1];
+        window.fixture = { x: fixture.x, baseY: fixture.y + (term ? 16 : 26),
+          sprite: term ? '/console.webp' : '/orrery.webp', label: term ? 'E' : fixture.id.toUpperCase() };
+        // Place the two players one pixel either side of the fixture's contact line.
+        const p = g.players.me, partner = Object.values(g.players).find(p => p.name === 'Partner');
+        const centreY = window.fixture.baseY - 16;
+        Object.assign(p, { x: fixture.x, y: centreY + (localBehind ? -1 : 1) });
+        Object.assign(partner, { x: fixture.x, y: centreY + (localBehind ? 1 : -1) });
+        window.coverFrame = null;
+      }, [kind, localBehind]);
+      await page.waitForFunction(() => window.coverFrame?.includes('fixture'));
+      const frame = (await page.evaluate(() => window.coverFrame)).filter(item => item !== 'cover');
+      assert.deepEqual(frame, [localBehind ? 'blue' : 'orange', 'fixture', localBehind ? 'orange' : 'blue',
+        'fixture label', 'name', 'YOU'], kind + ' should separate far and near bodies and keep labels visible');
+    }
+    console.log('ok  ', kind, 'separates near and far operatives and preserves labels');
+  }
+  await page.evaluate(() => { delete window.fixture; });
   // Stack a full lobby along the far rim. Bodies yield to foliage, the marker stays on top.
   await page.evaluate(() => {
     window.place(window.cover, true);
