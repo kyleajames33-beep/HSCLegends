@@ -1,7 +1,7 @@
 // Reactor Clash solo practice smoke test (no backend needed).
 // Plays briefly: walks, answers at a terminal, fires, fast-forwards to the boss.
 //   HSC_PLAYWRIGHT_MODULE=<playwright/index.mjs> [HSC_SCREENSHOT_DIR=dir] node tests/browser/clash-practice.smoke.mjs
-import { answerEmergency } from './clash-emergency.mjs';
+import { answerEmergency, answerFixtureQuestion } from './clash-emergency.mjs';
 
 const { chromium } = await import(process.env.HSC_PLAYWRIGHT_MODULE ?? 'playwright');
 const BASE = process.env.HSC_BASE_URL ?? 'http://localhost:3000';
@@ -19,6 +19,9 @@ try {
   await page.waitForFunction(() => !!window.__clash, null, { timeout: 15000 });
   const me = () => page.evaluate(() => { const p = window.__clash.players.me; return { x: p.x, y: p.y, energy: p.energy, answering: p.answering, answered: p.stats.answered }; });
 
+  await page.getByText('Drone launch open').waitFor();
+  // Keep the launch race deterministic while the human answers both question types.
+  await page.evaluate(() => { for (const p of Object.values(window.__clash.players)) p.bot = false; });
   const a = await me();
   await page.keyboard.down('d'); await page.waitForTimeout(1200);
   await shot(page, 'walking');
@@ -40,20 +43,25 @@ try {
   const refuelled = await me();
   ok(refuelled.energy === 15 && refuelled.answered === 2 && refuelled.y === empty.y, 'a wrong emergency retries, a correct answer refuels in place');
 
-  await page.evaluate(() => { const g = window.__clash, p = g.players.me, t = g.terminals[4]; p.x = t.x + 20; p.y = t.y; });
+  await page.evaluate(() => { const g = window.__clash, p = g.players.me, t = g.terminals[0]; p.x = t.x + 20; p.y = t.y; });
   await page.waitForTimeout(300);
   await page.keyboard.press('e');
   await page.getByRole('dialog').waitFor({ timeout: 5000 });
   ok(!!(await me()).answering, 'answering freezes you at the terminal');
   await shot(page, 'answering');
-  await page.keyboard.press('2');
+  await answerFixtureQuestion(page.getByRole('dialog'), true);
   await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 });
   ok((await me()).answered === refuelled.answered + 1, 'terminal answer counted');
 
+  await page.getByText('Escort your drone').waitFor();
+  const sprite = await page.evaluate(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/survey-drone.webp') && e.decodedBodySize > 0));
+  ok(sprite, 'correct launch answer sends a visible survey drone');
+  await shot(page, 'drone');
   await page.evaluate(() => { window.__clash.players.me.energy = 50; });
   await page.mouse.move(900, 300); await page.mouse.down(); await page.waitForTimeout(500); await page.mouse.up();
   ok((await me()).energy < 50, 'firing spends energy');
-  await page.waitForTimeout(4000);
+  await page.getByText('Blue drone delivered · +12').waitFor({ timeout: 20000 });
+  await page.evaluate(() => { for (const p of Object.values(window.__clash.players)) p.bot = p.id !== 'me'; });
   await shot(page, 'play');
 
   await page.evaluate(() => { window.__clash.t = window.__clash.duration - 58; });

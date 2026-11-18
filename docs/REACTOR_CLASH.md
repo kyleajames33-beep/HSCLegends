@@ -18,6 +18,7 @@ The multiplayer routes need the `CLASSROOM_STAGING_*` settings (see `docs/LIVE_G
 - **Tags:** tagging an enemy scores 2. They respawn at base after 4 seconds and lose 25% of their energy.
 - **Energy.** Walking costs 3 energy per second at full walking speed, sprinting costs 12, and shots cost 8 each. Movement costs scale with distance travelled. At zero, the player stops in place and gets an emergency question. A correct answer restores 15 energy. A wrong answer gives another question after a short pause.
 - **Terminals.** A correct terminal answer gives 25 energy plus a streak bonus. A wrong answer locks that terminal for 6 seconds. Emergency answers earn the flat refuel and do not build a terminal streak.
+- **Survey drone.** The first correct answer at either gold-marked north corner console launches a team drone toward the North reactor. Teammates can shield it or tag pursuers. Three enemy shots intercept it. Arrival awards 12 points and neutralises an enemy-owned destination. After either outcome, the opposite pair of corner consoles opens 22 seconds later. Both sides still receive their ordinary question rewards.
 - **Minions:** they drain reactors. Shooting one drops an energy orb.
 - **Boss:** Reactor Prime arrives for the final minute. The team that deals the most damage gets +60.
 - **Bot matches.** Three seeded four-minute matches with eight bots averaged 37–42 answers per bot, counting terminal and emergency questions.

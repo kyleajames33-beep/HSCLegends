@@ -7,13 +7,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addPlayer, answerResult, beginAnswer, cancelAnswer, createClash, step, terminalLocked, terminalNear,
   BOSS_HP, EMERGENCY, EMERGENCY_REWARD, MATCH_SECONDS, MAX_ENERGY,
-  type ClashEvent, type ClashState, type Input, type Team,
+  type ClashEvent, type ClashState, type Input, type DroneRun, type Team,
 } from '@/lib/clash/sim';
 import { draw, followCam, loadSprites, CLASH_SUBJECTS, TEAM_COLOR, type Cam, type ClashSubject, type Fx } from './render';
 import { BOSSES } from '../live/boss';
 import { botInputs, type BotBrain } from '@/lib/clash/bots';
 import { PRACTICE_BANK } from '@/lib/clash/questions';
 import { useSound } from '@/lib/live-sound';
+import { DroneStatus } from './drone-status';
 import s from './clash.module.css';
 
 type Q = { stem: string; options: string[]; answer: number; explanation?: string };
@@ -21,7 +22,7 @@ const BANK: Q[] = PRACTICE_BANK.map(q => ({ stem: q.stem, options: q.options, an
 const ME = 'me';
 
 type PracticeQuestion = { q: Q; picked: number | null; emergency: boolean };
-type Hud = { t: number; score: Record<Team, number>; energy: number; streak: number; alive: boolean; respawnIn: number; near: 'ready' | 'locked' | null; lockIn: number; bossHp: number | null };
+type Hud = { t: number; droneRun: DroneRun | null; score: Record<Team, number>; energy: number; streak: number; alive: boolean; respawnIn: number; near: 'ready' | 'locked' | null; lockIn: number; bossHp: number | null };
 type Feed = { id: number; text: string; tone: Team | 'info' };
 
 function shuffle<T>(a: T[]): T[] { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
@@ -194,7 +195,7 @@ export default function ClashGame() {
         hudAt = now;
         const term = me.alive ? terminalNear(g, me) : null;
         setHud({
-          t: g.t, score: { ...g.score }, energy: me.energy, streak: me.streak, alive: me.alive,
+          t: g.t, droneRun: g.droneRun, score: { ...g.score }, energy: me.energy, streak: me.streak, alive: me.alive,
           respawnIn: Math.max(0, me.respawnAt - g.t),
           near: term && !me.answering ? (terminalLocked(g, me, term.id) ? 'locked' : 'ready') : null,
           lockIn: term ? Math.max(0, (me.locks[term.id] ?? 0) - g.t) : 0,
@@ -229,6 +230,7 @@ export default function ClashGame() {
           </div>
           <ul className={s.rules}>
             <li>Stand on a reactor to capture it. Each one you hold scores 1 point a second.</li>
+            <li>Answer at a marked corner console to launch a survey drone. Escort it for 12 points and to neutralise an enemy reactor. Three enemy hits stop it.</li>
             <li>Tagging an enemy scores 2 and sends them back to base.</li>
             <li>Minions drain reactors. Shoot them for energy orbs.</li>
             <li>With a minute left, {bossName} arrives. The team that deals the most damage gets +60.</li>
@@ -250,6 +252,7 @@ export default function ClashGame() {
       <canvas ref={canvasRef} className={s.canvas} />
       {hud && (
         <>
+          <DroneStatus run={hud.droneRun} time={hud.t} team="blue" />
           <div className={s.top}>
             <span className={`${s.team} ${s.blue}`}>Your team {Math.floor(hud.score.blue)}</span>
             <span className={s.clock}>{mmss(MATCH_SECONDS - hud.t)}</span>

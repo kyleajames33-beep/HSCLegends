@@ -8,11 +8,14 @@ const { PRACTICE_BANK } = loadSourceModule('lib/clash/questions.ts', {
 });
 
 export async function answerEmergency(page, correct) {
-  const dialog = page.getByRole('dialog', { name: 'Out of energy' });
+  return answerFixtureQuestion(page.getByRole('dialog', { name: 'Out of energy' }), correct);
+}
+
+export async function answerFixtureQuestion(dialog, correct) {
   await dialog.locator('button:enabled').first().waitFor({ timeout: 10000 });
   const text = await dialog.innerText();
   const question = PRACTICE_BANK.find(q => text.includes(q.stem));
-  if (!question) throw Error('Emergency question is missing from the practice fixture');
+  if (!question) throw Error('Question is missing from the practice fixture');
   const choice = correct ? question.correct_index : (question.correct_index + 1) % question.options.length;
   await dialog.getByRole('button').nth(choice).click();
 }

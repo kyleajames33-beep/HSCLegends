@@ -314,3 +314,53 @@ test('an idle heartbeat at the wire-rounded position cannot spend a fresh refuel
   sim.applyRemotePosition(g, p.id, 400, 331, 0.4);
   assert.deepEqual([p.x, p.y, p.energy], [400.4, 330.5, sim.EMERGENCY_REWARD]);
 });
+
+test('only the first correct launch-pad answer dispatches a drone, including when two answers arrive together', () => {
+  const g = createClash(), p = addPlayer(g, 'a', 'A', 'blue'), enemy = addPlayer(g, 'b', 'B', 'orange');
+  const answerAt = (player, index, correct) => {
+    const pad = g.terminals[index];
+    Object.assign(player, { x: pad.x, y: pad.y });
+    assert.ok(beginAnswer(g, player.id, pad.id));
+    answerResult(g, player.id, correct);
+  };
+  p.energy = 0;
+  answerResult(g, p.id, true);
+  answerAt(p, 1, true); // South is closed.
+  answerAt(enemy, 2, false);
+  assert.equal(g.droneRun.phase, 'ready');
+  tick(g, 6.1);
+  answerAt(p, 0, true);
+  answerAt(enemy, 2, true);
+  assert.equal(g.droneRun.team, 'blue');
+  const wire = protocol.encodeSnapshot(g, []);
+  tick(g, 1);
+  const view = protocol.decodeSnapshot(wire, new Map());
+  assert.ok(view.droneRun.x < g.droneRun.x);
+  assert.ok(protocol.lerpState(view, g, 0.5).droneRun.x > view.droneRun.x);
+  delete wire.dr;
+  assert.equal(protocol.decodeSnapshot(wire, new Map()).droneRun, null);
+  const target = g.reactors[0];
+  target.owner = 'orange'; target.control = 1;
+  tick(g, 12);
+  assert.equal(g.droneRun.phase, 'delivered');
+  assert.equal(g.score.blue, sim.DRONE_REWARD);
+  assert.equal(target.owner, null);
+  tick(g, 23);
+  assert.deepEqual({ ...g.droneRun }, { phase: 'ready', lane: 'south' });
+  assert.equal(g.score.blue, sim.DRONE_REWARD);
+});
+
+test('three hostile hits intercept a drone before delivery and friendly fire passes through', () => {
+  const g = createClash(), target = g.reactors[2];
+  const d = g.droneRun = { phase: 'flight', lane: 'south', team: 'orange', x: target.x - 1, y: target.y, hp: sim.DRONE_HP };
+  for (const team of ['orange', 'blue', 'blue', 'blue']) {
+    g.shots.push({ id: g.nextId++, owner: team, team, x: d.x, y: d.y, vx: 0, vy: 0, ttl: 1 });
+  }
+  step(g, 0.1, {});
+  assert.equal(g.droneRun.phase, 'intercepted');
+  assert.equal(g.shots.length, 1);
+  assert.equal(g.shots[0].team, 'orange');
+  assert.equal(g.score.orange, 0);
+  tick(g, 23);
+  assert.deepEqual({ ...g.droneRun }, { phase: 'ready', lane: 'north' });
+});

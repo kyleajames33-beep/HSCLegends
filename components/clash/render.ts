@@ -1,6 +1,6 @@
 // Canvas 2D renderer for Reactor Clash, shared by practice, student and projector views.
 // The observatory uses an overhead map with upright, foot-anchored operatives.
-import { terminalLocked, BASES, BOSS_HP, MAX_ENERGY, PLAYER_R, REACTOR_R, TERMINAL_RANGE, TILE, WALLS, WORLD_H, WORLD_W, type Boss, type ClashState, type Minion, type Orb, type Player, type Rect, type Team, type Terminal } from '@/lib/clash/sim';
+import { isLaunchTerminal, DRONE_HP, terminalLocked, BASES, BOSS_HP, MAX_ENERGY, PLAYER_R, REACTOR_R, TERMINAL_RANGE, TILE, WALLS, WORLD_H, WORLD_W, type Boss, type ClashState, type Minion, type Orb, type Player, type Rect, type Team, type Terminal } from '@/lib/clash/sim';
 
 export const TEAM_COLOR: Record<Team, string> = { blue: '#2f7bea', orange: '#ff6a2b' };
 export type Fx = { x: number; y: number; r: number; life: number; color: string; kind?: 'ring' | 'spark' | 'pulse' };
@@ -22,6 +22,7 @@ const SPRITES: Record<string, string> = {
   planterWide: `${A}/observatory/planter-wide.webp`, planterTall: `${A}/observatory/planter-tall.webp`,
   crew: `${A}/observatory/operatives.webp`, crewVertical: `${A}/observatory/operatives-vertical.webp`,
   console: `${A}/observatory/console.webp`, orrery: `${A}/observatory/orrery.webp`,
+  drone: `${A}/observatory/survey-drone.webp`,
   orb: `${A}/objects/energy-pickup.webp`,
   shot: `${A}/fx/neutraliser-projectile.webp`, spark: `${A}/fx/hit-spark.webp`, pulse: `${A}/fx/capture-pulse-ring.webp`,
 };
@@ -164,6 +165,16 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   const me = meId ? g.players[meId] : undefined;
   let prompt: Terminal | undefined;
   for (const term of g.terminals) {
+    if (isLaunchTerminal(g.droneRun, term.id)) {
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(term.x, term.y + 8, 36, 18, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = '#543218'; ctx.lineWidth = 6; ctx.stroke();
+      ctx.strokeStyle = '#ffd569'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.textAlign = 'center'; ctx.font = 'bold 12px system-ui';
+      ctx.fillStyle = INK; ctx.fillRect(term.x - 29, term.y + 27, 58, 17);
+      ctx.fillStyle = '#ffe69e'; ctx.fillText('LAUNCH', term.x, term.y + 40);
+      ctx.restore();
+    }
     const locked = !!me && terminalLocked(g, me, term.id);
     const near = me?.alive && !locked && Math.hypot(me.x - term.x, me.y - term.y) <= TERMINAL_RANGE;
     if (near && !me.answering) prompt = term;
@@ -316,6 +327,24 @@ export function draw(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g
   }
   ctx.globalAlpha = 1;
 
+  // The drone flies over cover. The rotor centre matches the shot hit area.
+  const drone = g.droneRun;
+  if (drone?.phase === 'flight') {
+    ctx.save();
+    const { x, y } = drone;
+    ctx.fillStyle = 'rgba(35,27,25,.26)';
+    ctx.beginPath(); ctx.ellipse(x, y + 18, 19, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = TEAM_COLOR[drone.team]; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y, 28, 21, 0, 0, Math.PI * 2); ctx.stroke();
+    if (ready(img.drone)) ctx.drawImage(img.drone, x - 26, y - 22, 52, 44);
+    else { ctx.fillStyle = '#ffe598'; ctx.fillRect(x - 12, y - 8, 24, 16); }
+    for (let i = 0; i < DRONE_HP; i++) {
+      const left = x - 16 + i * 11;
+      ctx.fillStyle = INK; ctx.fillRect(left, y - 32, 10, 6);
+      if (i < drone.hp) { ctx.fillStyle = TEAM_COLOR[drone.team]; ctx.fillRect(left + 1, y - 31, 8, 4); }
+    }
+    ctx.restore();
+  }
   for (const r of g.reactors) {
     ctx.fillStyle = INK; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center';
     const labelY = r.y + REACTOR_R + 16;

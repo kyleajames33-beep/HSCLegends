@@ -2,9 +2,11 @@
 
 ## Next playtests
 
-Keep the reactor lab in its sunlit observatory courtyard. The owner has played and approved the arena and its upright operatives. The next art decision concerns the roster. Compare the Scout, Engineer and Warden from the front and back in both team palettes. A uses field jackets and a long lab coat, B uses rescue gear and a shoulder cape, and C uses a hood, an instrument apron and a flared coat. [Three costume directions](../art/review/arena/roster/directions.webp)
+Keep the reactor lab in its sunlit observatory courtyard. The owner has played and approved the arena and its upright operatives. The owner picked A’s Scout (ponytail and satchel), B’s Engineer (twin tanks) and C’s Warden (flared coat). [Approved costume references](../art/review/arena/roster/directions.webp)
 
-After the owner picks a direction, take three operatives through four-way facing, walking and backpedalling. Start with cosmetic differences and shared movement rules. Play one round with 4–6 people on laptops. Ask them to identify a teammate moving away and to find themselves after several players cross. Before a full-class pilot, measure multiplayer capacity and agree on hosting with the owner.
+The next gameplay playtest combines #11 and #36. A correct launch-console answer dispatches a survey drone that the other team can shoot down. Watch whether anyone leaves a capture point to escort or intercept it. Hold the core-cell relay for later feedback.
+
+For the playable roster, take the approved trio through four-way facing, walking and backpedalling. Start with cosmetic differences and shared movement rules. Play one round with 4–6 people on laptops. Ask them to identify a teammate moving away and to find themselves after several players cross. Before a full-class pilot, measure multiplayer capacity and agree on hosting with the owner.
 
 Prototype the following one at a time, stopping after each for a playtest.
 

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import type { StagingConfig } from '@/lib/classroom-v2/staging-config';
 import { LiveError, liveClient, readTab, rpc, useSession, writeTab } from '@/lib/live-game';
-import { addPlayer, answerResult, applyRemotePosition, beginAnswer, cancelAnswer, createClash, EMERGENCY, step, type ClashEvent, type ClashState, type Input, type Team } from '@/lib/clash/sim';
+import { addPlayer, answerResult, applyRemotePosition, beginAnswer, cancelAnswer, createClash, EMERGENCY, step, type ClashEvent, type ClashState, type Input, type DroneRun, type Team } from '@/lib/clash/sim';
 import { botInputs, type BotBrain } from '@/lib/clash/bots';
 import { encodeRoster, encodeSnapshot, inputFromMsg, PROJECTOR_TIMEOUT_MS, type InputMsg, type TerminalMsg } from '@/lib/clash/protocol';
 import { openClashChannel, type ClashNet } from '@/lib/clash/net';
@@ -16,6 +16,7 @@ import { PRACTICE_BANK } from '@/lib/clash/questions';
 import { useSound } from '@/lib/live-sound';
 import { draw, followCam, loadSprites, isClashSubject, CLASH_SUBJECTS, TEAM_COLOR, type Cam, type ClashSubject, type Fx } from './render';
 import { BOSSES } from '../live/boss';
+import { DroneStatus } from './drone-status';
 import s from './clash.module.css';
 
 const ROOM_KEY = 'hsc-clash-host-room';
@@ -55,7 +56,7 @@ export default function ClashHost({ config }: { config: StagingConfig }) {
   const [subject, setSubject] = useState<ClashSubject>('chemistry');
   const bossName = BOSSES[subject].name;
   const [origin, setOrigin] = useState('');
-  const [hud, setHud] = useState<{ t: number; score: Record<Team, number>; answering: number; exhausted: number; boss: number | null } | null>(null);
+  const [hud, setHud] = useState<{ t: number; droneRun: DroneRun | null; score: Record<Team, number>; answering: number; exhausted: number; boss: number | null } | null>(null);
   const [paused, setPaused] = useState(false);
   const [feed, setFeed] = useState<Feed[]>([]);
   const [results, setResults] = useState<Results | null>(null);
@@ -268,7 +269,7 @@ export default function ClashHost({ config }: { config: StagingConfig }) {
       lastFrame = now;
       if (now - hudAt > 150) {
         hudAt = now;
-        setHud({ t: g.t, score: { ...g.score }, answering: Object.values(g.players).filter(p => p.answering).length, exhausted: Object.values(g.players).filter(p => p.answering === EMERGENCY).length, boss: g.boss ? g.boss.hp : null });
+        setHud({ t: g.t, droneRun: g.droneRun, score: { ...g.score }, answering: Object.values(g.players).filter(p => p.answering).length, exhausted: Object.values(g.players).filter(p => p.answering === EMERGENCY).length, boss: g.boss ? g.boss.hp : null });
       }
       if (!g.ended) raf = requestAnimationFrame(frame);
     };
@@ -411,6 +412,7 @@ export default function ClashHost({ config }: { config: StagingConfig }) {
       {paused && !results && view.state === 'active' && <p className={s.connection} role="status">Projector paused. Keep this tab in front.</p>}
       {hud && !results && (
         <>
+          <DroneStatus run={hud.droneRun} time={hud.t} />
           <div className={s.top}>
             <span className={`${s.team} ${s.blue}`}>Blue {Math.floor(hud.score.blue)}</span>
             <span className={s.clock}>{mmss(view.seconds - hud.t)}</span>

@@ -7,13 +7,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StagingConfig } from '@/lib/classroom-v2/staging-config';
 import { LiveError, liveClient, readTab, rpc, useSession, writeTab } from '@/lib/live-game';
-import { moveCircle, terminalLocked, terminalNear, BOSS_HP, EMERGENCY, EMERGENCY_REWARD, MAX_ENERGY, PLAYER_R, SPEED, SPRINT_SPEED, type Team } from '@/lib/clash/sim';
+import { moveCircle, terminalLocked, terminalNear, BOSS_HP, EMERGENCY, EMERGENCY_REWARD, MAX_ENERGY, PLAYER_R, SPEED, SPRINT_SPEED, type DroneRun, type Team } from '@/lib/clash/sim';
 import { decodeSnapshot, SnapshotBuffer, PROJECTOR_TIMEOUT_MS, type Roster, type Snapshot } from '@/lib/clash/protocol';
 import { PositionCorrection } from '@/lib/clash/prediction';
 import { openClashChannel, type ClashNet } from '@/lib/clash/net';
 import { useSound } from '@/lib/live-sound';
 import { draw, followCam, loadSprites, isClashSubject, TEAM_COLOR, type Cam, type ClashSubject, type Fx } from './render';
 import { BOSSES } from '../live/boss';
+import { DroneStatus } from './drone-status';
 import s from './clash.module.css';
 
 const SEAT_KEY = 'hsc-clash-seat';
@@ -35,7 +36,7 @@ export default function ClashPlay({ config }: { config: StagingConfig }) {
   const [me, setMe] = useState<Me | null>(null);
   const [roster, setRoster] = useState<Roster>([]);
   const [question, renderQuestion] = useState<Question | null>(null);
-  const [hud, setHud] = useState<{ t: number; score: Record<Team, number>; energy: number; streak: number; alive: boolean; respawnIn: number; near: 'ready' | 'locked' | null; lockIn: number; boss: number | null } | null>(null);
+  const [hud, setHud] = useState<{ t: number; droneRun: DroneRun | null; score: Record<Team, number>; energy: number; streak: number; alive: boolean; respawnIn: number; near: 'ready' | 'locked' | null; lockIn: number; boss: number | null } | null>(null);
   const [feed, setFeed] = useState<Feed[]>([]);
   const [live, setLive] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -270,7 +271,7 @@ export default function ClashPlay({ config }: { config: StagingConfig }) {
           hudAt = now;
           const world = latest.g;
           const term = host.alive ? terminalNear(world, { ...host, x: local.current.x, y: local.current.y }) : null;
-          setHud({ t: world.t, score: world.score, energy: host.energy, streak: host.streak, alive: host.alive, respawnIn: Math.max(0, host.respawnAt - world.t),
+          setHud({ t: world.t, droneRun: world.droneRun, score: world.score, energy: host.energy, streak: host.streak, alive: host.alive, respawnIn: Math.max(0, host.respawnAt - world.t),
             near: term && !host.answering ? (terminalLocked(world, host, term.id) ? 'locked' : 'ready') : null,
             lockIn: term ? Math.max(0, (host.locks[term.id] ?? 0) - world.t) : 0, boss: world.boss ? world.boss.hp : null });
           const q = questionRef.current;
@@ -341,6 +342,7 @@ export default function ClashPlay({ config }: { config: StagingConfig }) {
         <div className={s.controls}>
           <div><kbd>W A S D</kbd> move · <kbd>Shift</kbd> sprint</div>
           <div><kbd>Mouse</kbd> aim · <kbd>Click</kbd> / <kbd>Space</kbd> fire</div>
+          <div>Launch a survey drone from a marked corner console. Escort yours or land three hits on theirs.</div>
           <div><kbd>E</kbd> at a terminal to answer for energy · <kbd>1</kbd>–<kbd>4</kbd> to pick</div>
         </div>
         <p className={s.small}>Walking, sprinting and firing spend energy. At zero, answer a question where you stand. Terminals give a larger refuel.</p>
@@ -356,6 +358,7 @@ export default function ClashPlay({ config }: { config: StagingConfig }) {
       {waiting && <p className={s.connection} role="status">Waiting for the projector…</p>}
       {hud && (
         <>
+          <DroneStatus run={hud.droneRun} time={hud.t} team={myTeam} />
           <div className={s.top}>
             <span className={`${s.team} ${s.blue}`}>{myTeam === 'blue' ? 'Your team' : 'Blue'} {Math.floor(hud.score.blue)}</span>
             <span className={s.clock}>{mmss(seconds - hud.t)}</span>

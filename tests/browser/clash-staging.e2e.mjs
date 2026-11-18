@@ -4,7 +4,7 @@
 // file for an account in classroom_v2_private.hosts:
 //   HSC_PLAYWRIGHT_MODULE=<playwright/index.mjs> HSC_HOST_SESSION=<file> node tests/browser/clash-staging.e2e.mjs
 import fs from 'node:fs';
-import { answerEmergency } from './clash-emergency.mjs';
+import { answerEmergency, answerFixtureQuestion } from './clash-emergency.mjs';
 
 const { chromium } = await import(process.env.HSC_PLAYWRIGHT_MODULE ?? 'playwright');
 const BASE = process.env.HSC_BASE_URL ?? 'http://localhost:3000';
@@ -168,7 +168,7 @@ try {
   await ada.getByRole('dialog').waitFor({ timeout: 10000 });
   ok(await until(async () => !!(await hostPlayer('Ada')).answering, 5000), 'projector froze Ada at the terminal');
   await shot(ada, 'question');
-  await ada.keyboard.press('1');
+  await answerFixtureQuestion(ada.getByRole('dialog'), true);
   if (process.env.HSC_DEBUG) {
     ada.on('console', m => console.log('[ada]', m.type(), m.text().slice(0, 200)));
     ada.on('response', r => { if (r.url().includes('/rpc/clash_')) console.log('[ada rpc]', r.status(), r.url().split('/rpc/')[1]); });
@@ -179,6 +179,13 @@ try {
   ok(await until(async () => (await hostPlayer('Ada')).answered === 1, 8000), 'the database-recorded answer reached the projector');
   const a2 = await hostPlayer('Ada');
   ok(a2.answering === null, 'Ada unfrozen after answering');
+
+  if (realTabs) { // This fixture uses two humans with bot fill off.
+    await host.getByText('Blue drone airborne').waitFor();
+    await ada.getByText('Escort your drone').waitFor();
+    await ben.getByText('Intercept their drone').waitFor();
+    ok(true, 'a recorded launch answer gives the projector and both teams their drone objective');
+  }
 
   // Shooting from a student laptop spends energy on the projector.
   await host.evaluate(n => { const g = window.__clashHost; const p = Object.values(g.players).find(x => x.name === n); p.energy = 60; }, 'Ada');

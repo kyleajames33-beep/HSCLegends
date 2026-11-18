@@ -3283,4 +3283,9 @@ Stylised hero game art for a mature teen audience (16-18). Cel-shaded, crisp dar
 
 ### Three-operative costume review
 
-The [roster comparison](../art/review/arena/roster/directions.webp) shows three costume directions for Scout, Engineer and Warden against the approved sunlit courtyard. The blue front and orange rear views show each role's team panels and outline. Generated as concept art using the existing [practice screenshot](../art/review/arena/solar-observatory.webp) as a reference. The owner's pick will guide the playable sprites.
+The [roster comparison](../art/review/arena/roster/directions.webp) shows three costume directions for Scout, Engineer and Warden against the approved sunlit courtyard. The blue front and orange rear views show each role's team panels and outline. Generated as concept art using the existing [practice screenshot](../art/review/arena/solar-observatory.webp) as a reference. The approved lineup uses A’s Scout, B’s Engineer and C’s Warden.
+
+
+### Survey drone
+
+The [survey drone](../public/art/arena/observatory/survey-drone.webp) has four brass rotors and an ivory chassis. Generated with transparency for the sunlit court. The renderer adds the owning team's ring and three hull segments during flight.

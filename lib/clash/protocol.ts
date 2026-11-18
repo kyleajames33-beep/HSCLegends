@@ -5,7 +5,7 @@
 // Every student message carries the player's secret token; the host ignores
 // messages whose token does not match the server roster.
 
-import { createClash, EMERGENCY, moveCircle, PLAYER_R, SPRINT_SPEED, type Vec, type ClashEvent, type ClashState, type Input, type Player, type Team } from './sim';
+import { createClash, EMERGENCY, moveCircle, PLAYER_R, SPRINT_SPEED, type Vec, type DroneRun, type ClashEvent, type ClashState, type Input, type Player, type Team } from './sim';
 
 const TEAMS: Team[] = ['blue', 'orange'];
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -20,6 +20,7 @@ export type Snapshot = {
   m: [id: number, x: number, y: number, hp: number][];
   o: [id: number, x: number, y: number][];
   b: [x: number, y: number, hp: number, pulseAt: number] | null;
+  dr?: DroneRun | null;
   ev: ClashEvent[];
 };
 export const PROJECTOR_TIMEOUT_MS = 1500;
@@ -42,6 +43,7 @@ export function encodeSnapshot(g: ClashState, events: ClashEvent[]): Snapshot {
     m: g.minions.map(m => [m.id, r0(m.x), r0(m.y), m.hp]),
     o: g.orbs.map(o => [o.id, r0(o.x), r0(o.y)]),
     b: g.boss ? [r0(g.boss.x), r0(g.boss.y), g.boss.hp, r1(g.boss.pulseAt)] : null,
+    dr: g.droneRun && { ...g.droneRun },
     ev: events.filter(e => e.type !== 'answer' && e.type !== 'pickup'),
   };
 }
@@ -54,6 +56,7 @@ export function encodeRoster(g: ClashState): Roster {
 export function decodeSnapshot(s: Snapshot, names: Map<string, string>): ClashState {
   const g = createClash(0);
   const terms = g.terminals;
+  g.droneRun = s.dr ? { ...s.dr } : null;
   g.t = s.t; g.ended = s.e === 1;
   g.score = { blue: s.sc[0], orange: s.sc[1] };
   for (const [id, x, y, aim, team, alive, answering, energy, streak, respawnAt, locks, reportSeq] of s.p) {
@@ -99,6 +102,10 @@ export function lerpState(a: ClashState, b: ClashState, k: number): ClashState {
         && Math.hypot(from.x - to.x, from.y - to.y) < 120) {
       out.players[p.id] = { ...p, ...movingPosition(from, to, k, seconds, PLAYER_R) };
     }
+  }
+  const first = a.droneRun, last = b.droneRun;
+  if (first?.phase === 'flight' && last?.phase === 'flight' && first.team === last.team && first.lane === last.lane && !projecting) {
+    out.droneRun = { ...first, x: first.x + (last.x - first.x) * k, y: first.y + (last.y - first.y) * k };
   }
   const others = new Map((projecting ? a : b).minions.map(m => [m.id, m]));
   out.minions = base.minions.map(m => {

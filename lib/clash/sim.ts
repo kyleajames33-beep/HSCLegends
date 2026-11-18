@@ -36,6 +36,10 @@ export const REACTOR_R = 64;
 export const CAPTURE_RATE = 0.34; // control per second per player (max 3 counted)
 export const MINION_EVERY = 11;
 export const ORB_ENERGY = 8;
+export const DRONE_HP = 3;
+export const DRONE_REWARD = 12;
+const DRONE_SPEED = 48;
+const DRONE_COOLDOWN = 22;
 export const BOSS_HP = 80;
 export const BOSS_BONUS = 60;
 
@@ -58,6 +62,17 @@ export type Minion = { id: number; x: number; y: number; hp: number };
 export type Orb = { id: number; x: number; y: number };
 export type Boss = { x: number; y: number; hp: number; target: number; pulseAt: number; damage: Record<Team, number> };
 
+type DroneLane = 'north' | 'south';
+export type DroneRun =
+  | { phase: 'ready'; lane: DroneLane }
+  | { phase: 'flight'; lane: DroneLane; team: Team; x: number; y: number; hp: number }
+  | { phase: 'delivered' | 'intercepted'; lane: DroneLane; team: Team; until: number };
+
+export function isLaunchTerminal(run: DroneRun | null, id: string) {
+  if (run?.phase !== 'ready') return false;
+  return run.lane === 'north' ? id === 't1' || id === 't3' : id === 't2' || id === 't4';
+}
+
 export type ClashEvent =
   | { type: 'tag'; by: string; victim: string }
   | { type: 'capture'; reactor: string; team: Team }
@@ -75,6 +90,7 @@ export type ClashState = {
   players: Record<string, Player>;
   reactors: Reactor[]; terminals: Terminal[];
   shots: Shot[]; minions: Minion[]; orbs: Orb[];
+  droneRun: DroneRun | null;
   boss: Boss | null; bossDone: boolean; nextMinionAt: number;
   score: Record<Team, number>;
 };
@@ -144,6 +160,7 @@ export function createClash(seed = 1, duration = MATCH_SECONDS): ClashState {
     reactors: REACTOR_CELLS.map(([id, c, r]) => ({ id, ...cell(c, r), control: 0, owner: null })),
     terminals: TERMINAL_CELLS.map(([id, c, r]) => ({ id, ...cell(c, r) })),
     shots: [], minions: [], orbs: [],
+    droneRun: { phase: 'ready', lane: 'north' },
     boss: null, bossDone: false, nextMinionAt: 8,
     score: { blue: 0, orange: 0 },
   };
@@ -191,6 +208,11 @@ export function answerResult(state: ClashState, playerId: string, correct: boole
     gained = emergency ? EMERGENCY_REWARD : ANSWER_REWARD + STREAK_BONUS * Math.min(p.streak, STREAK_CAP);
     if (!emergency) p.streak++;
     p.stats.correct++;
+    const run = state.droneRun;
+    if (run?.phase === 'ready' && isLaunchTerminal(run, term)) {
+      const pad = state.terminals.find(t => t.id === term)!;
+      state.droneRun = { phase: 'flight', lane: run.lane, team: p.team, x: pad.x, y: pad.y, hp: DRONE_HP };
+    }
     p.energy = Math.min(MAX_ENERGY, p.energy + gained);
   } else {
     p.streak = 0;
@@ -312,6 +334,11 @@ export function step(state: ClashState, dt: number, inputs: Record<string, Input
       state.score[s.team] += 2;
       events.push({ type: 'tag', by: s.owner, victim: p.id });
     }
+    const drone = state.droneRun;
+    if (s.ttl > 0 && drone?.phase === 'flight' && drone.team !== s.team && dist(s, drone) <= 27) {
+      s.ttl = 0;
+      if (--drone.hp === 0) state.droneRun = { phase: 'intercepted', team: drone.team, lane: drone.lane, until: state.t + DRONE_COOLDOWN };
+    }
     for (const m of state.minions) {
       if (s.ttl <= 0 || m.hp <= 0 || dist(s, m) > 18) continue;
       s.ttl = 0;
@@ -329,6 +356,27 @@ export function step(state: ClashState, dt: number, inputs: Record<string, Input
   }
   state.shots = state.shots.filter(s => s.ttl > 0);
   state.minions = state.minions.filter(m => m.hp > 0);
+
+  const run = state.droneRun;
+  if (run?.phase === 'flight') {
+    const target = state.reactors.find(r => r.id === run.lane)!;
+    const distance = dist(run, target);
+    const travel = DRONE_SPEED * dt;
+    if (distance <= travel) {
+      state.score[run.team] += DRONE_REWARD;
+      if (target.owner && target.owner !== run.team) {
+        events.push({ type: 'lost', reactor: target.id, team: target.owner });
+        target.owner = null;
+        target.control = 0;
+      }
+      state.droneRun = { phase: 'delivered', team: run.team, lane: run.lane, until: state.t + DRONE_COOLDOWN };
+    } else {
+      run.x += (target.x - run.x) * travel / distance;
+      run.y += (target.y - run.y) * travel / distance;
+    }
+  } else if (run && run.phase !== 'ready' && state.t >= run.until) {
+    state.droneRun = { phase: 'ready', lane: run.lane === 'north' ? 'south' : 'north' };
+  }
 
   // Reactors: capture by presence, drained by minions and the boss
   for (const r of state.reactors) {

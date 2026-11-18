@@ -3,7 +3,7 @@
 // defend reactors under attack, and shoot whatever enemy is in range.
 
 import {
-  answerResult, beginAnswer, dist, terminalLocked, IDLE, SHOT_COST, TERMINAL_RANGE, COLS, ROWS, TILE, WALLS, PLAYER_R,
+  answerResult, beginAnswer, isLaunchTerminal, dist, terminalLocked, IDLE, SHOT_COST, TERMINAL_RANGE, COLS, ROWS, TILE, WALLS, PLAYER_R,
   type ClashEvent, type ClashState, type Input, type Player, type Vec,
 } from './sim';
 
@@ -69,6 +69,18 @@ function steer(p: Player, goal: Vec, sprint = false, mem?: Memory, t = 0): Input
 export function botInputs(state: ClashState, brain: BotBrain, events: ClashEvent[], rng: () => number = Math.random): Record<string, Input> {
   const out: Record<string, Input> = {};
   const players = Object.values(state.players);
+  const pads = state.terminals.filter(t => isLaunchTerminal(state.droneRun, t.id));
+  const drone = state.droneRun?.phase === 'flight' ? state.droneRun : null;
+  // One operator per side. Other bots can keep contesting reactors or intercept a flight.
+  const escort = drone && players.filter(p => p.bot && p.alive && p.team === drone.team)
+    .sort((a, b) => dist(a, drone) - dist(b, drone))[0];
+  const operators = new Map<string, Player>();
+  for (const bot of players.filter(p => p.bot && p.alive)) {
+    const pad = pads.find(t => bot.team === 'blue' ? t.x < COLS * TILE / 2 : t.x > COLS * TILE / 2);
+    if (!pad || terminalLocked(state, bot, pad.id)) continue;
+    const current = operators.get(bot.team);
+    if (!current || dist(bot, pad) < dist(current, pad)) operators.set(bot.team, bot);
+  }
   for (const p of players) {
     if (!p.bot) continue;
     const mem = (brain[p.id] ??= { answerAt: 0, skill: 0.6 + rng() * 0.25, wander: null, path: [], goalKey: '', planAt: 0 });
@@ -91,12 +103,15 @@ export function botInputs(state: ClashState, brain: BotBrain, events: ClashEvent
       ...state.minions,
       ...(state.boss ? [state.boss] : []),
     ];
-    const threat = targets.reduce<Vec | null>((best, o) => (dist(p, o) < 320 && (!best || dist(p, o) < dist(p, best)) ? o : best), null);
+    const hostileDrone = drone && drone.team !== p.team ? drone : null;
+    const threat = hostileDrone && dist(p, hostileDrone) < 320 ? hostileDrone : targets.reduce<Vec | null>((best, o) => (dist(p, o) < 320 && (!best || dist(p, o) < dist(p, best)) ? o : best), null);
 
     let input: Input;
-    if (p.energy < SHOT_COST * 2) {
+    const launch = state.t >= 8 && operators.get(p.team) === p;
+    const terminals = (launch ? pads : state.terminals).filter(t => !terminalLocked(state, p, t.id));
+    if ((launch || p.energy < SHOT_COST * 2) && terminals.length) {
       // Refuel: nearest unlocked terminal
-      const term = state.terminals.filter(t => !terminalLocked(state, p, t.id)).reduce((a, b) => (dist(p, a) <= dist(p, b) ? a : b));
+      const term = terminals.reduce((a, b) => (dist(p, a) <= dist(p, b) ? a : b));
       if (dist(p, term) <= TERMINAL_RANGE - 8 && beginAnswer(state, p.id, term.id)) {
         mem.answerAt = state.t + 2 + rng() * 3;
         out[p.id] = IDLE;
@@ -106,7 +121,7 @@ export function botInputs(state: ClashState, brain: BotBrain, events: ClashEvent
     } else {
       const attacked = state.reactors.find(r => r.owner === p.team && (state.minions.some(m => dist(m, r) < 120) || players.some(o => o.alive && o.team !== p.team && dist(o, r) < 120)));
       const wanted = state.reactors.filter(r => r.owner !== p.team);
-      const goal = state.boss ?? attacked ?? (wanted.length ? wanted.reduce((a, b) => (dist(p, a) <= dist(p, b) ? a : b)) : null);
+      const goal = (hostileDrone && dist(p, hostileDrone) < 420 ? hostileDrone : null) ?? (p === escort ? drone : null) ?? state.boss ?? attacked ?? (wanted.length ? wanted.reduce((a, b) => (dist(p, a) <= dist(p, b) ? a : b)) : null);
       if (goal) input = steer(p, goal, dist(p, goal) > 260 && p.energy > 40, mem, state.t);
       else {
         if (!mem.wander || dist(p, mem.wander) < 30) mem.wander = { x: 200 + rng() * 1100, y: 120 + rng() * 700 };
@@ -114,7 +129,7 @@ export function botInputs(state: ClashState, brain: BotBrain, events: ClashEvent
       }
       // Hold position on a reactor while capturing.
       const onReactor = state.reactors.find(r => r.owner !== p.team && dist(p, r) < 40);
-      if (onReactor) { input.mx *= 0.1; input.my *= 0.1; }
+      if (onReactor && goal !== drone) { input.mx *= 0.1; input.my *= 0.1; }
     }
     if (threat) { input.aim = angle(p, threat) + (rng() - 0.5) * 0.25; input.fire = p.energy >= SHOT_COST; }
     out[p.id] = input;
