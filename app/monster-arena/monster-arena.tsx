@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPainter } from './draw';
+import ResearchCard, { arenaButton } from './research-card';
+import type { ResearchQuestion } from '@/lib/monster-roster';
 import {
-  direction, ENEMIES, HEIGHT, MAX_HEALTH, newArena, stepArena, WAVE_COUNT, WIDTH,
-  type Arena, type Phase, type Point,
+  COMPANIONS, completeResearch, direction, ENEMIES, HEIGHT, MAX_HEALTH,
+  newArena, stepArena, UPGRADES, WAVE_COUNT, WIDTH,
+  type Arena, type Companion, type Phase, type Point, type Upgrade,
 } from './game';
 
 const MOVEMENT = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd']);
@@ -30,13 +33,26 @@ function readStatus(arena: Arena) {
   };
 }
 
-export default function MonsterArena() {
+export type ArenaResult = { won: boolean; wave: number; defeated: number; seconds: number };
+
+export default function MonsterArena({
+  questions, companion = 'spore', autoStart = false, allowReplay = true, suspended = false, resultAction, onPhaseChange,
+}: {
+  questions: readonly [ResearchQuestion, ResearchQuestion];
+  companion?: Companion;
+  autoStart?: boolean;
+  allowReplay?: boolean;
+  suspended?: boolean;
+  onPhaseChange?: (phase: Phase) => void;
+  resultAction?: (result: ArenaResult) => React.ReactNode;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const arena = useRef<Arena | null>(null);
   const keys = useRef(new Set<string>());
   const pointer = useRef<{ id: number; target: Point } | null>(null);
-  const [status, setStatus] = useState(() => readStatus(newArena()));
+  const [activeQuestions, setActiveQuestions] = useState(questions);
+  const [status, setStatus] = useState(() => readStatus(newArena(autoStart ? 'playing' : 'ready', companion)));
 
   const clearInput = useCallback(() => {
     keys.current.clear();
@@ -47,8 +63,10 @@ export default function MonsterArena() {
     const game = arena.current;
     if (!game) return;
     clearInput();
-    if (restart) arena.current = newArena(phase);
-    else game.phase = phase;
+    if (restart) {
+      arena.current = newArena(phase, companion);
+      setActiveQuestions(questions);
+    } else game.phase = phase;
     setStatus(readStatus(arena.current ?? game));
     if (phase === 'playing') canvas.current?.focus({ preventScroll: true });
   }
@@ -56,7 +74,8 @@ export default function MonsterArena() {
   useEffect(() => {
     const context = canvas.current?.getContext('2d');
     if (!context) return;
-    arena.current = newArena();
+    arena.current = newArena(autoStart ? 'playing' : 'ready', companion);
+    if (autoStart) canvas.current?.focus({ preventScroll: true });
     const paint = createPainter(context);
     let frame = 0;
     let previousTime = 0;
@@ -75,7 +94,8 @@ export default function MonsterArena() {
       const dt = previousTime ? Math.min(0.033, (now - previousTime) / 1000) : 0;
       previousTime = now;
       stepArena(game, dt, movementFor(game, keys.current, pointer.current?.target ?? null));
-      paint(game);
+      if (game.phase !== 'research') paint(game);
+      if (game.phase === 'research' && previousStatus.phase !== 'research') clearInput();
 
       const next = readStatus(game);
       if (next.phase !== previousStatus.phase || next.time !== previousStatus.time ||
@@ -96,13 +116,29 @@ export default function MonsterArena() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInput();
     };
-  }, [clearInput]);
+  }, [autoStart, clearInput, companion]);
 
   useEffect(() => {
     if (status.phase === 'paused' || status.phase === 'won' || status.phase === 'lost') {
       action.current?.focus({ preventScroll: true });
     }
   }, [status.phase]);
+
+  useEffect(() => {
+    if (suspended && arena.current?.phase === 'playing') {
+      clearInput();
+      arena.current.phase = 'paused';
+    }
+  }, [clearInput, suspended]);
+
+  useEffect(() => { onPhaseChange?.(status.phase); }, [onPhaseChange, status.phase]);
+
+  function resumeFromResearch(upgrade: Upgrade) {
+    const game = arena.current;
+    if (!game || !completeResearch(game, upgrade)) return;
+    setStatus(readStatus(game));
+    requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true }));
+  }
 
   function onKeyDown(event: KeyboardEvent<HTMLCanvasElement>) {
     if (arena.current?.phase !== 'playing') return;
@@ -142,6 +178,7 @@ export default function MonsterArena() {
 
   const inBoss = status.wave > WAVE_COUNT;
   const ended = status.phase === 'won' || status.phase === 'lost';
+  const research = status.phase === 'research';
   const clock = `${Math.floor(status.time / 60)}:${String(status.time % 60).padStart(2, '0')}`;
 
   return (
@@ -162,7 +199,7 @@ export default function MonsterArena() {
         >Pause</button>
       </div>
 
-      <div className="relative overflow-hidden border-x border-[#365951] bg-[#10232c]">
+      <div hidden={research} className="relative overflow-hidden border-x border-[#365951] bg-[#10232c]">
         <canvas
           ref={canvas} width={WIDTH} height={HEIGHT} tabIndex={status.phase === 'playing' ? 0 : -1}
           aria-label="Microscope arena" aria-describedby="arena-controls"
@@ -186,23 +223,40 @@ export default function MonsterArena() {
                 {status.phase === 'won' ? 'Colony cleared' : status.phase === 'lost' ? 'Run over' : status.phase === 'paused' ? 'Paused' : 'Enter the arena'}
               </h2>
               <p className="my-2 text-sm text-[#b4d3c9] sm:my-3">
-                {ended ? `${status.defeated} defeated · ${clock}` : 'Keep moving. Your companion fires at nearby enemies.'}
+                {ended ? `${status.defeated} defeated · ${clock}` : COMPANIONS[companion].description}
               </p>
-              <button
-                ref={action} type="button" onClick={() => changePhase('playing', status.phase !== 'paused')}
-                className="min-h-11 w-full rounded-xl bg-[#aff0ba] px-4 py-2 font-extrabold text-[#11271d] hover:bg-[#d0ffda] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-              >
-                {ended ? 'Play again' : status.phase === 'paused' ? 'Resume' : 'Start run'}
-              </button>
+              {(!ended || allowReplay) && (
+                <button ref={action} type="button" onClick={() => changePhase('playing', status.phase !== 'paused')}
+                  className={`${arenaButton} w-full`}>
+                  {ended ? 'Play again' : status.phase === 'paused' ? 'Resume' : 'Start run'}
+                </button>
+              )}
             </div>
           </div>
         )}
       </div>
 
+      {research && (
+        <ResearchCard key={status.wave} title="Research break" question={activeQuestions[status.wave - 1]} showPicture>
+          {(correct) => (
+            <div className="flex flex-wrap gap-2">
+              {(correct ? (['spread', 'quicken', 'recover'] as const) : (['recover'] as const)).map((upgrade) => (
+                <button key={upgrade} className={arenaButton} type="button" onClick={() => resumeFromResearch(upgrade)}>
+                  {UPGRADES[upgrade].name}
+                  <span className="block text-xs font-semibold">{UPGRADES[upgrade].description}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </ResearchCard>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-b-2xl border border-[#365951] bg-[#152c2e] px-3 py-2 text-xs text-[#b4d3c9] sm:px-5 sm:py-3 sm:text-sm">
         <p id="arena-controls">Move with WASD or arrow keys, or touch and hold to steer.</p>
         <p className="font-bold tabular-nums">{status.defeated} defeated · {clock}</p>
       </div>
+      {ended && resultAction?.({
+        won: status.phase === 'won', wave: status.wave, defeated: status.defeated, seconds: status.time,
+      })}
     </section>
   );
 }
