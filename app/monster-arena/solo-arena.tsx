@@ -10,7 +10,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import MonsterArena from './monster-arena';
-import { COMPANIONS, type Companion, type Phase } from './game';
+import { ARENA_MAPS, COMPANIONS, DEFAULT_ARENA_OPTIONS, type ArenaMap, type ArenaOptions, type Companion, type Phase } from './game';
 import ResearchCard, { arenaButton } from './research-card';
 
 export default function SoloArena() {
@@ -23,6 +23,7 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
   const [savedRoster, setRoster] = useState<MonsterRoster | null>(signedIn ? null : EMPTY_ROSTER);
   const [rosterError, setRosterError] = useState(false);
   const [companion, setCompanion] = useState<Companion>('spore');
+  const [options, setOptions] = useState<ArenaOptions>(DEFAULT_ARENA_OPTIONS);
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>('ready');
   const [panel, setPanel] = useState<'capture' | 'train' | null>(null);
@@ -99,18 +100,26 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
   }
 
   const question = panel === 'capture' ? CAPTURE_QUESTION : training;
+  const canConfigure = phase === 'ready' || phase === 'won' || phase === 'lost';
+
+  function selectOptions(next: ArenaOptions) {
+    if (!canConfigure || (next.map === options.map && next.length === options.length)) return;
+    setOptions(next);
+    setRun((value) => value + 1);
+  }
 
   return (
     <>
       <div hidden={panel !== null}>
-        <MonsterArena key={run} companion={companion} questions={questions} onPhaseChange={setPhase} resultAction={(result) =>
+        {canConfigure && <RunSettings options={options} select={selectOptions} />}
+        <MonsterArena key={run} companion={companion} options={options} questions={questions} onPhaseChange={setPhase} resultAction={(result) =>
           result.won && savedRoster && !roster.captured && (
             <button type="button" className={`${arenaButton} mt-3`} onClick={() => setPanel('capture')}>
               Approach wild Shellback
             </button>
           )}
         />
-        <section hidden={phase === 'playing' || phase === 'paused' || phase === 'research'} className="mt-5 rounded-2xl border border-[#365951] bg-[#152c2e] p-4" aria-label="Creature roster">
+        <section hidden={!canConfigure} className="mt-5 rounded-2xl border border-[#365951] bg-[#152c2e] p-4" aria-label="Creature roster">
           <h2 className="font-display text-xl font-bold">Creature roster</h2>
           {!signedIn && !loading && (
             <p className="mt-1 text-sm text-[#b4d3c9]">Guest creatures last for this visit. <Link href="/login?next=/monster-arena" className="underline">Sign in before playing to save your roster.</Link></p>
@@ -150,7 +159,7 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
           {(correct) => (
             <div className="space-y-2">
               <p>{panel === 'capture'
-                ? correct ? 'Shellback joined your roster.' : 'Shellback retreated. Clear the colony again for another encounter.'
+                ? correct ? 'Shellback joined your roster.' : 'Shellback retreated. Clear another boss for another encounter.'
                 : correct && roster.evolved ? 'Shellback can now evolve into Bastion.' : correct ? 'Training recorded.' : 'Try this drill again from the roster.'}</p>
               <button type="button" className={arenaButton} onClick={() => setPanel(null)}>Back to arena</button>
             </div>
@@ -158,5 +167,43 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
         </ResearchCard>
       )}
     </>
+  );
+}
+
+const PICK_BUTTON = 'rounded-xl border border-[#5d9788] px-3 py-2 text-left aria-pressed:border-[#b9f3ce] aria-pressed:bg-[#29524b]';
+
+function RunSettings({ options, select }: { options: ArenaOptions; select: (next: ArenaOptions) => void }) {
+  return (
+    <details className="mb-3 rounded-xl border border-[#365951] bg-[#152c2e] px-3">
+      <summary className="cursor-pointer py-3 text-sm font-bold text-[#e3f5ef]">
+        Run settings <span className="ml-2 font-normal text-[#aacec2]">{ARENA_MAPS[options.map].name} · {options.length === 'quick' ? 'Quick' : 'Full'}</span>
+      </summary>
+      <div className="grid gap-3 pb-3 sm:grid-cols-2">
+        <fieldset>
+          <legend className="mb-1 text-xs font-bold text-[#aacec2]">Arena</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(ARENA_MAPS) as ArenaMap[]).map((map) => (
+              <button key={map} type="button" aria-pressed={map === options.map}
+                className={PICK_BUTTON} onClick={() => select({ ...options, map })}>
+                <span className="block text-sm font-bold">{ARENA_MAPS[map].name}</span>
+                <span className="block text-xs text-[#b4d3c9]">{ARENA_MAPS[map].description}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-1 text-xs font-bold text-[#aacec2]">Run length</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(['quick', 'full'] as const).map((length) => (
+              <button key={length} type="button" aria-pressed={length === options.length}
+                className={PICK_BUTTON} onClick={() => select({ ...options, length })}>
+                <span className="block text-sm font-bold">{length === 'quick' ? 'Quick' : 'Full'}</span>
+                <span className="block text-xs text-[#b4d3c9]">{length === 'quick' ? 'About 1–2 min of combat' : 'About 4 min of combat'}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+    </details>
   );
 }
