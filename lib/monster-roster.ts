@@ -15,25 +15,32 @@ export type MonsterRoster = { captured: boolean; mastered: string[]; evolved: bo
 
 export const EMPTY_ROSTER: MonsterRoster = { captured: false, mastered: [], evolved: false };
 
-function biologySpecimen(id: string): ResearchQuestion {
-  const question = SPECIMEN_SETS.filter((set) => set.subject === 'biology')
-    .flatMap((set) => set.questions).find((item) => item.id === id);
-  if (!question) throw new Error(`Missing Biology specimen question: ${id}`);
+function specimen(id: string): ResearchQuestion {
+  const question = SPECIMEN_SETS.flatMap((set) => set.questions).find((item) => item.id === id);
+  if (!question) throw new Error(`Missing specimen question: ${id}`);
   return { ...question, image: specimenImageSrc(question.image) };
 }
 
-export const CAPTURE_QUESTION = biologySpecimen('spec-rhizopus');
+export const CAPTURE_QUESTION = specimen('spec-rhizopus');
 
 export const TRAINING_QUESTIONS = [
-  biologySpecimen('spec-fresh-bread'),
-  biologySpecimen('spec-strawberry-runner'),
-  biologySpecimen('spec-warming-field'),
+  specimen('spec-fresh-bread'),
+  specimen('spec-strawberry-runner'),
+  specimen('spec-warming-field'),
 ];
 
 export const CLASS_QUESTIONS = [
-  biologySpecimen('spec-strawberry-flower'),
-  biologySpecimen('spec-varied-seedlings'),
-];
+  specimen('spec-strawberry-flower'),
+  specimen('spec-varied-seedlings'),
+] as const;
+
+export const CLASS_QUESTION_SETS = {
+  reproduction: { title: 'Biology · Reproduction', questions: CLASS_QUESTIONS },
+  equilibrium: {
+    title: 'Chemistry · Equilibrium',
+    questions: [specimen('spec-soda-sealed'), specimen('spec-evaporating-beaker')] as const,
+  },
+};
 
 export async function getMonsterRoster(client: SupabaseClient): Promise<MonsterRoster> {
   const { data, error } = await client.rpc('monster_arena_roster');
