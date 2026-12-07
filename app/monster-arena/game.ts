@@ -16,7 +16,25 @@ export const COMPANION_PULSE_ANIMATION = 0.34;
 export type Point = { x: number; y: number };
 export type Phase = 'ready' | 'playing' | 'paused' | 'research' | 'won' | 'lost';
 export type Companion = 'spore' | 'shell' | 'bastion';
-export type Upgrade = 'spread' | 'quicken' | 'recover';
+export type Upgrade = 'spread' | 'quicken' | 'wide-pulse' | 'pierce' | 'feedback' | 'pulse-guard' | 'recover';
+export type ArenaMap = 'microscope' | 'thermal';
+export type RunLength = 'full' | 'quick';
+export type ArenaOptions = Readonly<{ map: ArenaMap; length: RunLength }>;
+export const DEFAULT_ARENA_OPTIONS: ArenaOptions = { map: 'microscope', length: 'full' };
+
+type BossKind = 'colony' | 'kiln';
+export const ARENA_MAPS: Record<ArenaMap, {
+  name: string; description: string; boss: BossKind; bossName: string; sprite: 'biology' | 'chemistry';
+}> = {
+  microscope: {
+    name: 'Microscope Lab', description: 'Open floor with room to kite enemy waves.',
+    boss: 'colony', bossName: 'Colony', sprite: 'biology',
+  },
+  thermal: {
+    name: 'Thermal Lab', description: 'Dodge hot vents and find the Kiln Warden’s safe lane.',
+    boss: 'kiln', bossName: 'Kiln Warden', sprite: 'chemistry',
+  },
+};
 
 export const COMPANIONS: Record<Companion, { name: string; description: string; colour: string }> = {
   spore: { name: 'Sporeling', description: 'Long-range spores slow enemies on hit.', colour: '#b4eeaa' },
@@ -27,9 +45,24 @@ export const COMPANIONS: Record<Companion, { name: string; description: string; 
 export const UPGRADES: Record<Upgrade, { name: string; description: string }> = {
   spread: { name: 'Forked shot', description: 'Fire two extra shots at an angle.' },
   quicken: { name: 'Rapid cycle', description: 'Fire 30% more often.' },
+  'wide-pulse': { name: 'Wide pulse', description: 'Increase pulse radius by 40%.' },
+  pierce: { name: 'Piercing spores', description: 'Each shot can hit two different enemies.' },
+  feedback: { name: 'Feedback loop', description: 'Each hit recharges Pulse by 0.4 seconds.' },
+  'pulse-guard': { name: 'Pulse guard', description: 'Pulse blocks one hit for the next four seconds.' },
   recover: { name: 'Field repair', description: 'Restore up to 30 health.' },
 };
-type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'colony';
+const BASE_UPGRADES = ['spread', 'quicken', 'wide-pulse', 'recover'] as const;
+const SPECIALISATIONS: Partial<Record<Upgrade, Upgrade>> = {
+  spread: 'pierce', quicken: 'feedback', 'wide-pulse': 'pulse-guard',
+};
+
+export function specialisationFor(upgrade: Upgrade): Upgrade | undefined {
+  return SPECIALISATIONS[upgrade];
+}
+type EnemyKind = 'drifter' | 'skitter' | 'capsule' | BossKind;
+export function isBoss(kind: EnemyKind): kind is BossKind {
+  return kind === 'colony' || kind === 'kiln';
+}
 type EnemyAttack =
   | { kind: 'charge' | 'dash'; heading: Point; time: number }
   | { kind: 'pulse'; target: Point; time: number };
@@ -42,11 +75,16 @@ export type Enemy = Point & {
   cooldown?: number;
 };
 
-export type Hazard = Point & {
-  shape: 'burst' | 'row' | 'column';
-  windup: number;
-  time: number;
-};
+type Telegraph = { windup: number; time: number };
+type SafeLane = { shape: 'gates'; axis: 'x' | 'y'; lane: number } & Telegraph;
+export type Hazard = (Point & { shape: 'burst' | 'row' | 'column' } & Telegraph) | SafeLane;
+export type ArenaRect = Point & { width: number; height: number };
+
+export const THERMAL_VENTS: readonly ArenaRect[] = [
+  { x: 110, y: 128, width: 158, height: 96 },
+  { x: 526, y: 152, width: 182, height: 86 },
+  { x: 314, y: 403, width: 190, height: 105 },
+];
 
 const PLAYER_RADIUS = 20;
 const WAVE_RECIPES: EnemyKind[][][] = [
@@ -68,28 +106,34 @@ const WAVE_RECIPES: EnemyKind[][][] = [
   ],
 ];
 const OPENING_GROUP_TIMES = [0.8, 5, 11, 17, 24, 32, 40, 48];
-const MAX_ACTIVE_SECONDS = 330;
+const QUICK_GROUP_COUNTS = [3, 4, 4];
+const QUICK_RECIPE = WAVE_RECIPES.map((wave, index) => wave.slice(0, QUICK_GROUP_COUNTS[index]));
+const MAX_ACTIVE_SECONDS: Record<RunLength, number> = { full: 330, quick: 180 };
 export const TOTAL_ENEMIES = WAVE_RECIPES.flat(2).length + 1;
 export const ENEMIES = {
   drifter: { radius: 19, health: 2, speed: 58, damage: 12, colour: '#99e6a3' },
   skitter: { radius: 15, health: 1, speed: 100, damage: 12, colour: '#ffd27c' },
   capsule: { radius: 25, health: 4, speed: 42, damage: 16, colour: '#bd9cfb' },
   colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
+  kiln: { radius: 43, health: 66, speed: 45, damage: 18, colour: '#ffab73' },
 };
 
-type Spore = Point & { velocity: Point; life: number };
+type Spore = Point & { velocity: Point; life: number; pierced?: Enemy };
 type Impact = Point & { age: number; colour: string };
 
 export type Arena = {
   phase: Phase;
+  options: ArenaOptions;
   companion: Companion;
   upgrades: Upgrade[];
   shield: boolean;
   shieldCharge: number;
   shockwave: number;
   pulseCooldown: number;
-  pulseEffect: (Point & { remaining: number }) | null;
+  pulseEffect: (Point & { remaining: number; radius: number }) | null;
   pulseUsed: boolean;
+  pulseGuard: number;
+  ventHitCycle: number;
   player: Point;
   facing: number;
   health: number;
@@ -109,10 +153,12 @@ export type Arena = {
   hazard: Hazard | null;
 };
 
-export function newArena(phase: Phase = 'ready', companion: Companion = 'spore'): Arena {
+export function newArena(
+  phase: Phase = 'ready', companion: Companion = 'spore', options = DEFAULT_ARENA_OPTIONS,
+): Arena {
   return {
-    phase, companion, upgrades: [], shield: false, shieldCharge: 0, shockwave: 0,
-    pulseCooldown: 0, pulseEffect: null, pulseUsed: false,
+    phase, options, companion, upgrades: [], shield: false, shieldCharge: 0, shockwave: 0,
+    pulseCooldown: 0, pulseEffect: null, pulseUsed: false, pulseGuard: 0, ventHitCycle: -1,
     player: { x: WIDTH / 2, y: HEIGHT * 0.62 }, facing: 1,
     health: MAX_HEALTH, protection: 0, elapsed: 0, wave: 1, defeated: 0,
     waveTime: 0, spawned: 0, nextSpawn: OPENING_GROUP_TIMES[0], attackTime: 0, bossAttackTime: 0,
@@ -136,7 +182,11 @@ function distance(a: Point, b: Point) {
 }
 
 function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
-  const angle = (arena.spawned * 2.4 + arena.wave + index * 1.91) % (2 * Math.PI);
+  const thermal = arena.options.map === 'thermal';
+  const angle = (arena.spawned * 2.4 + arena.wave + index * 1.91 + (thermal ? Math.PI / 2 : 0)) % (2 * Math.PI);
+  if (thermal && arena.wave > 1 && index === 0 && kind === 'drifter' && arena.spawned % 2 === 0) {
+    kind = 'capsule';
+  }
   const radius = ENEMIES[kind].radius;
   if (arena.wave === 1 && arena.spawned === 0) {
     return { x: WIDTH / 2 + (index === 0 ? -128 : 128), y: HEIGHT * 0.62 - 94,
@@ -152,6 +202,10 @@ function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
 function hurt(arena: Arena, damage: number) {
   if (arena.protection > 0) return;
   arena.protection = 0.75;
+  if (arena.pulseGuard > 0) {
+    arena.pulseGuard = 0;
+    return;
+  }
   if (arena.shield) {
     arena.shield = false;
     arena.shieldCharge = 0;
@@ -174,7 +228,7 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
   const { player } = arena;
   const gap = distance(enemy, player);
   const { speed, radius } = ENEMIES[enemy.kind];
-  const slow = enemy.hit > 0 && enemy.kind !== 'colony' ? 0.62 : 1;
+  const slow = enemy.hit > 0 && !isBoss(enemy.kind) ? 0.62 : 1;
   enemy.hit = Math.max(0, enemy.hit - dt);
   enemy.cooldown = Math.max(0, (enemy.cooldown ?? 0) - dt);
 
@@ -221,15 +275,44 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
   enemy.y += toward.y * travel;
 }
 
+export function activeVent(arena: Arena) {
+  if (arena.options.map !== 'thermal' || arena.elapsed < 4) return null;
+  const cycle = Math.floor((arena.elapsed - 4) / 7);
+  const time = (arena.elapsed - 4) % 7;
+  if (time >= 2.55) return null;
+  return { cycle, index: cycle % THERMAL_VENTS.length, firing: time >= 1.35, progress: Math.min(1, time / 1.35) };
+}
+
+export function bossMaxHealth(arena: Arena) {
+  const health = ENEMIES[ARENA_MAPS[arena.options.map].boss].health;
+  return arena.options.length === 'quick' ? Math.round(health * 0.76) : health;
+}
+
+export function heatGateRegions(hazard: SafeLane): ArenaRect[] {
+  const width = hazard.axis === 'x' ? WIDTH : HEIGHT;
+  return [0, 1, 2].filter((lane) => lane !== hazard.lane).map((lane) => hazard.axis === 'x'
+    ? { x: lane * width / 3, y: 0, width: width / 3, height: HEIGHT }
+    : { x: 0, y: lane * width / 3, width: WIDTH, height: width / 3 });
+}
+
+function covers(point: Point, region: ArenaRect) {
+  return point.x >= region.x && point.x < region.x + region.width &&
+    point.y >= region.y && point.y < region.y + region.height;
+}
+
 function updateBoss(arena: Arena, dt: number) {
   if (arena.hazard) {
     const hazard = arena.hazard;
     const oldTime = hazard.time;
     hazard.time += dt;
     if (oldTime < hazard.windup && hazard.time >= hazard.windup) {
-      const hit = hazard.shape === 'burst'
-        ? distance(arena.player, hazard) <= BURST_RADIUS + PLAYER_RADIUS
-        : Math.abs(arena.player[hazard.shape === 'row' ? 'y' : 'x'] - hazard[hazard.shape === 'row' ? 'y' : 'x']) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS;
+      const hit = hazard.shape === 'gates'
+        ? heatGateRegions(hazard).some((region) => covers(arena.player, region))
+        : hazard.shape === 'burst'
+          ? distance(arena.player, hazard) <= BURST_RADIUS + PLAYER_RADIUS
+          : hazard.shape === 'row'
+            ? Math.abs(arena.player.y - hazard.y) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS
+            : Math.abs(arena.player.x - hazard.x) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS;
       if (hit) hurt(arena, hazard.shape === 'burst' ? 24 : 30);
     }
     if (hazard.time >= hazard.windup + 0.24) arena.hazard = null;
@@ -238,11 +321,21 @@ function updateBoss(arena: Arena, dt: number) {
   arena.bossAttackTime -= dt;
   if (arena.bossAttackTime > 0 || arena.hazard) return;
   const boss = arena.enemies[0];
-  if (!boss || boss.health <= 0) return;
-  const shape = (['burst', 'row', 'burst', 'column'] as const)[arena.bossPattern % 4];
-  const enraged = boss.health <= ENEMIES.colony.health / 2;
-  arena.hazard = { ...arena.player, shape, time: 0, windup: enraged ? 0.92 : 1.2 };
-  arena.bossAttackTime = enraged ? 2.6 : 3.5;
+  if (!boss || boss.health <= 0 || !isBoss(boss.kind)) return;
+  const enraged = boss.health <= bossMaxHealth(arena) / 2;
+  if (boss.kind === 'kiln') {
+    // Alternate gate sweeps on both axes, with an adjacent escape lane.
+    // Leave time to read the cue even from the far edge of the current lane.
+    const axis = arena.bossPattern % 2 === 0 ? 'x' : 'y';
+    const lane = Math.floor(arena.player[axis] * 3 / (axis === 'x' ? WIDTH : HEIGHT));
+    const safe = lane === 1 ? (arena.bossPattern % 4 < 2 ? 0 : 2) : 1;
+    arena.hazard = { shape: 'gates', axis, lane: safe, time: 0, windup: enraged ? 1.65 : 1.95 };
+    arena.bossAttackTime = enraged ? 3.6 : 4.5;
+  } else {
+    const shape = (['burst', 'row', 'burst', 'column'] as const)[arena.bossPattern % 4];
+    arena.hazard = { ...arena.player, shape, time: 0, windup: enraged ? 0.92 : 1.2 };
+    arena.bossAttackTime = enraged ? 2.6 : 3.5;
+  }
   arena.bossPattern++;
 }
 
@@ -277,9 +370,11 @@ function advanceSpores(arena: Arena, dt: number) {
     spore.x += spore.velocity.x * 610 * dt;
     spore.y += spore.velocity.y * 610 * dt;
     const enemy = arena.enemies.find((candidate) =>
-      candidate.health > 0 && distance(candidate, spore) <= ENEMIES[candidate.kind].radius + 6);
+      candidate !== spore.pierced && candidate.health > 0 &&
+      distance(candidate, spore) <= ENEMIES[candidate.kind].radius + 6);
     if (!enemy) return true;
     enemy.health--;
+    if (arena.upgrades.includes('feedback')) arena.pulseCooldown = Math.max(0, arena.pulseCooldown - 0.4);
     enemy.hit = arena.companion === 'spore' ? 0.35 : 0.12;
     if (arena.companion !== 'spore' && !arena.shield && distance(enemy, arena.player) <= 155) {
       arena.shieldCharge++;
@@ -288,8 +383,16 @@ function advanceSpores(arena: Arena, dt: number) {
     arena.impacts.push({
       x: enemy.x, y: enemy.y, age: 0, colour: ENEMIES[enemy.kind].colour,
     });
+    if (!spore.pierced && arena.upgrades.includes('pierce')) {
+      spore.pierced = enemy;
+      return true;
+    }
     return false;
   });
+}
+
+export function pulseRadius(arena: Arena) {
+  return COMPANION_PULSE_RADIUS * (arena.upgrades.includes('wide-pulse') ? 1.4 : 1);
 }
 
 export function activatePulse(arena: Arena): boolean {
@@ -297,13 +400,15 @@ export function activatePulse(arena: Arena): boolean {
 
   arena.pulseCooldown = COMPANION_PULSE_COOLDOWN;
   arena.pulseUsed = true;
-  arena.pulseEffect = { ...arena.player, remaining: COMPANION_PULSE_ANIMATION };
+  const radius = pulseRadius(arena);
+  arena.pulseEffect = { ...arena.player, remaining: COMPANION_PULSE_ANIMATION, radius };
+  if (arena.upgrades.includes('pulse-guard')) arena.pulseGuard = 4;
   for (const enemy of arena.enemies) {
-    if (enemy.health <= 0 || distance(enemy, arena.player) > COMPANION_PULSE_RADIUS) continue;
+    if (enemy.health <= 0 || distance(enemy, arena.player) > radius) continue;
 
-    enemy.health -= enemy.kind === 'colony' ? 1 : 2;
+    enemy.health -= isBoss(enemy.kind) ? 1 : 2;
     enemy.hit = 0.35;
-    if (enemy.kind !== 'colony' && enemy.attack) {
+    if (!isBoss(enemy.kind) && enemy.attack) {
       enemy.attack = undefined;
       enemy.cooldown = 2;
     }
@@ -315,13 +420,14 @@ export function activatePulse(arena: Arena): boolean {
 export function stepArena(arena: Arena, dt: number, movement: Point) {
   if (arena.phase !== 'playing') return;
   arena.elapsed += dt;
-  if (arena.elapsed >= MAX_ACTIVE_SECONDS) {
+  if (arena.elapsed >= MAX_ACTIVE_SECONDS[arena.options.length]) {
     arena.phase = 'lost';
     return;
   }
   arena.waveTime += dt;
   arena.shockwave = Math.max(0, arena.shockwave - dt);
   arena.pulseCooldown = Math.max(0, arena.pulseCooldown - dt);
+  arena.pulseGuard = Math.max(0, arena.pulseGuard - dt);
   if (arena.pulseEffect) {
     arena.pulseEffect.remaining -= dt;
     if (arena.pulseEffect.remaining <= 0) arena.pulseEffect = null;
@@ -332,26 +438,38 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   player.y = Math.max(PLAYER_RADIUS, Math.min(HEIGHT - PLAYER_RADIUS, player.y + movement.y * 210 * dt));
   if (movement.x) arena.facing = Math.sign(movement.x);
 
-  const recipe = WAVE_RECIPES[arena.wave - 1];
+  const vent = activeVent(arena);
+  if (vent?.firing && vent.cycle !== arena.ventHitCycle && covers(player, THERMAL_VENTS[vent.index])) {
+    arena.ventHitCycle = vent.cycle;
+    hurt(arena, 10);
+  }
+  if (arena.health === 0) return;
+
+  const quick = arena.options.length === 'quick';
+  const recipe = (quick ? QUICK_RECIPE : WAVE_RECIPES)[arena.wave - 1];
   if (recipe && arena.spawned < recipe.length && arena.waveTime >= arena.nextSpawn) {
     const group = recipe[arena.spawned];
     arena.enemies.push(...group.map((kind, index) => spawn(arena, kind, index)));
     arena.spawned++;
-    arena.nextSpawn = (arena.wave === 1 ? OPENING_GROUP_TIMES[arena.spawned] : undefined) ?? arena.nextSpawn + 8;
+    const openingTime = arena.wave === 1 ? OPENING_GROUP_TIMES[arena.spawned] : undefined;
+    arena.nextSpawn = openingTime ?? arena.nextSpawn + (quick ? 5 : 8);
   }
   if (!recipe && arena.spawned === 0 && arena.waveTime >= 1.5) {
-    arena.enemies.push({ x: WIDTH / 2, y: 104, kind: 'colony', health: ENEMIES.colony.health, hit: 0 });
+    const kind = ARENA_MAPS[arena.options.map].boss;
+    arena.enemies.push({ x: WIDTH / 2, y: 104, kind, health: bossMaxHealth(arena), hit: 0 });
     arena.bossAttackTime = 2;
     arena.spawned = 1;
   }
 
   for (const enemy of arena.enemies) {
+    if (arena.phase !== 'playing') return;
     if (enemy.health <= 0) continue;
     moveEnemy(arena, enemy, dt);
     if (enemy.health <= 0) continue;
     const { radius, damage } = ENEMIES[enemy.kind];
     if (distance(enemy, player) < radius + PLAYER_RADIUS) hurt(arena, damage);
   }
+  if (arena.health === 0) return;
   if (!recipe && arena.spawned > 0) updateBoss(arena, dt);
   if (arena.health === 0) return;
 
@@ -388,11 +506,22 @@ function advanceWave(arena: Arena) {
   arena.health = Math.min(MAX_HEALTH, arena.health + 20);
 }
 
+export function researchUpgrades(upgrades: readonly Upgrade[], correct: boolean): readonly Upgrade[] {
+  if (!correct) return ['recover'];
+  const first = upgrades[0];
+  const specialisation = specialisationFor(first);
+  if (specialisation) {
+    const available = BASE_UPGRADES.filter((upgrade) => upgrade !== 'wide-pulse' || first !== 'wide-pulse');
+    return [specialisation, ...available];
+  }
+  return BASE_UPGRADES;
+}
+
 export function completeResearch(arena: Arena, upgrade: Upgrade): boolean {
-  if (arena.phase !== 'research') return false;
+  if (arena.phase !== 'research' || !researchUpgrades(arena.upgrades, true).includes(upgrade)) return false;
   advanceWave(arena);
   if (upgrade === 'recover') arena.health = Math.min(MAX_HEALTH, arena.health + 30);
-  else arena.upgrades.push(upgrade);
+  else arena.upgrades = [...arena.upgrades, upgrade];
   arena.phase = 'playing';
   return true;
 }
