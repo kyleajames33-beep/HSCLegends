@@ -4,6 +4,11 @@ export const MAX_HEALTH = 100;
 export const WAVE_COUNT = 3;
 export const BURST_RADIUS = 102;
 export const SWEEP_HALF_WIDTH = 55;
+export const SKITTER_WINDUP = 0.55;
+export const SKITTER_DASH_SECONDS = 0.42;
+export const SKITTER_DASH_SPEED = 345;
+export const CAPSULE_WINDUP = 1.05;
+export const CAPSULE_PULSE_RADIUS = 64;
 
 export type Point = { x: number; y: number };
 export type Phase = 'ready' | 'playing' | 'paused' | 'research' | 'won' | 'lost';
@@ -22,10 +27,16 @@ export const UPGRADES: Record<Upgrade, { name: string; description: string }> = 
   recover: { name: 'Field repair', description: 'Restore up to 30 health.' },
 };
 type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'colony';
-type Enemy = Point & {
+type EnemyAttack =
+  | { kind: 'charge' | 'dash'; heading: Point; time: number }
+  | { kind: 'pulse'; target: Point; time: number };
+
+export type Enemy = Point & {
   kind: EnemyKind;
   health: number;
   hit: number;
+  attack?: EnemyAttack;
+  cooldown?: number;
 };
 
 export type Hazard = Point & {
@@ -57,7 +68,7 @@ const MAX_ACTIVE_SECONDS = 330;
 export const TOTAL_ENEMIES = WAVE_RECIPES.flat(2).length + 1;
 export const ENEMIES = {
   drifter: { radius: 19, health: 2, speed: 58, damage: 12, colour: '#99e6a3' },
-  skitter: { radius: 15, health: 1, speed: 121, damage: 9, colour: '#ffd27c' },
+  skitter: { radius: 15, health: 1, speed: 100, damage: 12, colour: '#ffd27c' },
   capsule: { radius: 25, health: 4, speed: 42, damage: 16, colour: '#bd9cfb' },
   colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
 };
@@ -121,7 +132,7 @@ function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
   return {
     x: WIDTH / 2 + (WIDTH / 2 - radius) * Math.cos(angle),
     y: HEIGHT / 2 + (HEIGHT / 2 - radius) * Math.sin(angle),
-    kind, health: ENEMIES[kind].health, hit: 0,
+    kind, health: ENEMIES[kind].health, hit: 0, cooldown: index * 0.4,
   };
 }
 
@@ -146,13 +157,55 @@ function hurt(arena: Arena, damage: number) {
   if (arena.health === 0) arena.phase = 'lost';
 }
 
-function moveEnemy(enemy: Enemy, player: Point, dt: number) {
-  const toward = direction(enemy, player);
+function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
+  const { player } = arena;
+  const gap = distance(enemy, player);
   const { speed, radius } = ENEMIES[enemy.kind];
-  const travel = Math.min(speed * (enemy.hit > 0 && enemy.kind !== 'colony' ? 0.62 : 1) * dt, Math.max(0, distance(enemy, player) - radius - PLAYER_RADIUS + 2));
+  const slow = enemy.hit > 0 && enemy.kind !== 'colony' ? 0.62 : 1;
+  enemy.hit = Math.max(0, enemy.hit - dt);
+  enemy.cooldown = Math.max(0, (enemy.cooldown ?? 0) - dt);
+
+  const attack = enemy.attack;
+  if (attack) {
+    const before = attack.time;
+    attack.time += dt;
+    if (attack.kind === 'charge' && attack.time >= SKITTER_WINDUP) {
+      enemy.attack = { kind: 'dash', heading: attack.heading, time: 0 };
+    } else if (attack.kind === 'dash') {
+      const travel = SKITTER_DASH_SPEED * Math.min(dt, SKITTER_DASH_SECONDS - before);
+      enemy.x = Math.max(radius, Math.min(WIDTH - radius, enemy.x + attack.heading.x * travel));
+      enemy.y = Math.max(radius, Math.min(HEIGHT - radius, enemy.y + attack.heading.y * travel));
+      if (attack.time >= SKITTER_DASH_SECONDS) {
+        enemy.attack = undefined;
+        enemy.cooldown = 2.1;
+      }
+    } else if (attack.kind === 'pulse') {
+      if (before < CAPSULE_WINDUP && attack.time >= CAPSULE_WINDUP && distance(player, attack.target) <= CAPSULE_PULSE_RADIUS + PLAYER_RADIUS) {
+        hurt(arena, 14);
+      }
+      if (attack.time >= CAPSULE_WINDUP + 0.2) {
+        enemy.attack = undefined;
+        enemy.cooldown = 4.8;
+      }
+    }
+    return;
+  }
+
+  const toward = direction(enemy, player);
+  if (!enemy.cooldown && gap > radius + PLAYER_RADIUS) {
+    if (enemy.kind === 'skitter' && gap <= 175) {
+      enemy.attack = { kind: 'charge', heading: toward, time: 0 };
+      return;
+    }
+    if (enemy.kind === 'capsule' && gap <= 195) {
+      enemy.attack = { kind: 'pulse', target: { ...player }, time: 0 };
+      return;
+    }
+  }
+
+  const travel = Math.min(speed * slow * dt, Math.max(0, gap - radius - PLAYER_RADIUS + 2));
   enemy.x += toward.x * travel;
   enemy.y += toward.y * travel;
-  enemy.hit = Math.max(0, enemy.hit - dt);
 }
 
 function updateBoss(arena: Arena, dt: number) {
@@ -172,7 +225,7 @@ function updateBoss(arena: Arena, dt: number) {
   arena.bossAttackTime -= dt;
   if (arena.bossAttackTime > 0 || arena.hazard) return;
   const boss = arena.enemies[0];
-  if (!boss) return;
+  if (!boss || boss.health <= 0) return;
   const shape = (['burst', 'row', 'burst', 'column'] as const)[arena.bossPattern % 4];
   const enraged = boss.health <= ENEMIES.colony.health / 2;
   arena.hazard = { ...arena.player, shape, time: 0, windup: enraged ? 0.92 : 1.2 };
@@ -188,7 +241,7 @@ function fireAtNearest(arena: Arena, dt: number) {
   let target: Enemy | undefined;
   for (const enemy of arena.enemies) {
     const gap = distance(origin, enemy);
-    if (gap < range) {
+    if (enemy.health > 0 && gap < range) {
       range = gap;
       target = enemy;
     }
@@ -255,7 +308,9 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   }
 
   for (const enemy of arena.enemies) {
-    moveEnemy(enemy, player, dt);
+    if (enemy.health <= 0) continue;
+    moveEnemy(arena, enemy, dt);
+    if (enemy.health <= 0) continue;
     const { radius, damage } = ENEMIES[enemy.kind];
     if (distance(enemy, player) < radius + PLAYER_RADIUS) hurt(arena, damage);
   }
