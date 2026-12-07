@@ -1,15 +1,27 @@
 # Monster Arena
 
-Monster Arena is a solo survival game and a classroom round. It uses one creature roster for the arena and Campaign so that a catch has a purpose beyond filling a collection.
+Monster Arena is currently a vertical slice of the solo survival game, creature progression and classroom mode. The target is a replayable action game and a deeper creature-collecting game that share a roster. A first catch and evolution show the connection between them.
 
 | Milestone | Built | Playtest check |
 | --- | --- | --- |
-| Combat | One microscope arena, three waves and a Colony boss with a burst and sweeping attack. Keyboard and touch both steer a researcher with an auto-attacking companion. | Players can read boss wind-ups and dodge both attacks. |
+| Combat | One microscope arena, three waves and a Colony boss with a burst and sweeping attack. Keyboard and touch both steer a researcher with an auto-attacking companion. Drifters chase, Skitters telegraph a straight dash and Capsules mark a delayed ground pulse. | Players can read boss wind-ups and dodge both attacks. |
 | Questions and upgrades | Two untimed Biology questions freeze combat between waves. Correct answers unlock an upgrade choice. A miss shows feedback and offers Field Repair. The solo run draws from the HSC Biology bank and uses curated Specimen Lab questions if the bank is unavailable. | Players can explain how a wider shot and a faster cycle change the next wave. |
 | Capture and training | A post-boss picture question catches Shellback. Three distinct Biology drills unlock its evolution, Bastion. Guests can try the full roster loop during their visit. Signed-in players save progress to their account. | Shellback rewards fighting up close. Bastion turns a blocked hit into a damaging shockwave. Both can join signed-in, unranked Campaign battles with different abilities. |
 | Classroom | A signed-in teacher opens a room. Guests join by code, start together with Sporeling and answer the same questions. Each player sends their result to the teacher's class table. | Trial on school laptops and phones. Time the full round, see whether students want to play a second run and check that the host receives every submitted result. |
 
 Combat time is about four minutes in simulation, leaving time for the question breaks in a six-minute classroom slot. Start by testing the solo controls, then run a hosted pilot before adjusting difficulty, pacing or roster size. The specimen questions reuse the existing lesson-video illustrations. The arena uses the Biology boss and robot sprites, with companion attacks drawn in the game.
+
+## Work before a wider release
+
+| Order | Work | What we need to see |
+| --- | --- | --- |
+| 1. Prove the first arena | Put the branch on staging. Run a complete playtest on a school laptop and a phone. Tune spawn pacing, damage, touch controls and attack cues. Add one companion ability the player actively triggers. | The first minute has a clear learning curve. Players can tell what hit them and choose to run again. |
+| 2. Give runs different builds | Add an arena with a different layout and one new boss. Build branching upgrades with distinct interactions, such as slowing a crowd before a burst or trading range for defence. Add selectable run lengths and teacher-selected question sets. | A different upgrade path or arena changes how the same companion plays. |
+| 3. Build out the creature game | Add habitats with different encounters and a small original roster with distinct moves and evolutions. Make a catch useful in a dedicated tactical battle format, with move choice and counters. Fill the habitat with a short discovery route before expanding the map. | Players can explain which creature they want to catch next and what it does for their team. |
+| 4. Establish a shared art direction | Build stage art with a readable floor, foreground obstacles and a distinctive silhouette for every creature. Create idle, attack, hurt and evolution poses. Use lesson-video art for the specimen screens and lab props. Add sound and restrained hit feedback. | Players can recognise threats and companions at phone scale and identify them by silhouette and motion. |
+| 5. Run a classroom pilot | Test a whole class on staging. Measure time to join, time to finish, how many results arrive and how many students replay. Exercise reconnects, poor Wi-Fi and teacher room controls. | The room runs within a lesson slot and recovers from ordinary interruptions. |
+
+Keep the roster, arenas and question sets small until the first class pilot gives us a clear balance target.
 
 ## Release checks
 
