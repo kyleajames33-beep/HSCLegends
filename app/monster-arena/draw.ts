@@ -1,5 +1,6 @@
 import {
-  BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, companionPosition, COMPANIONS, ENEMIES, HEIGHT,
+  BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, companionPosition, COMPANIONS,
+  COMPANION_PULSE_ANIMATION, COMPANION_PULSE_RADIUS, ENEMIES, HEIGHT,
   SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP, SWEEP_HALF_WIDTH, WIDTH,
   type Arena, type Enemy, type Hazard, type Point,
 } from './game';
@@ -33,6 +34,7 @@ export function createPainter(context: CanvasRenderingContext2D) {
     context.drawImage(backdrop, 0, 0);
 
     if (arena.hazard) paintHazard(context, arena.hazard);
+    paintCompanionPulse(context, arena);
     for (const enemy of arena.enemies) paintEnemyAttack(context, enemy);
     for (const enemy of arena.enemies) {
       const { colour, radius, health } = ENEMIES[enemy.kind];
@@ -162,6 +164,31 @@ function paintBackdrop(ctx: CanvasRenderingContext2D) {
     const point = { x: (i * 137) % WIDTH, y: (i * 107) % HEIGHT };
     circle(ctx, point, 0.8 + i % 4 * 0.65, i % 11 ? '#a6e9c923' : '#a6e9c955');
   }
+}
+
+function paintCompanionPulse(ctx: CanvasRenderingContext2D, arena: Arena) {
+  const pulse = arena.pulseEffect;
+  const showRange = arena.phase === 'playing' && arena.wave === 1 && !arena.pulseUsed;
+  if (!pulse && !showRange) return;
+
+  ctx.save();
+  ctx.strokeStyle = COMPANIONS[arena.companion].colour;
+  if (pulse) {
+    const strength = pulse.remaining / COMPANION_PULSE_ANIMATION;
+    ctx.globalAlpha = strength;
+    ctx.lineWidth = 7;
+    const radius = COMPANION_PULSE_RADIUS * (1 - strength * strength * 0.8);
+    circle(ctx, pulse, radius);
+    ctx.globalAlpha = strength * 0.35;
+    ctx.lineWidth = 2;
+    circle(ctx, pulse, COMPANION_PULSE_RADIUS);
+  } else {
+    ctx.globalAlpha = 0.52;
+    ctx.setLineDash([9, 8]);
+    ctx.lineWidth = 2;
+    circle(ctx, arena.player, COMPANION_PULSE_RADIUS);
+  }
+  ctx.restore();
 }
 
 function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
