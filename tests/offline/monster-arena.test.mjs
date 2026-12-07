@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadSourceModule } from '../support/source-harness.mjs';
 
+const game = loadSourceModule('app/monster-arena/game.ts');
+const { decodeCheckpoint, encodeCheckpoint } = loadSourceModule('app/monster-arena/checkpoint.ts', { './game': game });
+
 const {
   activeVent, activatePulse, bossMaxHealth, COMPANION_PULSE_COOLDOWN, COMPANION_PULSE_RADIUS, completeResearch,
   direction, HEIGHT, MAX_HEALTH, newArena, researchUpgrades, stepArena, THERMAL_VENTS, TOTAL_ENEMIES, WAVE_COUNT, WIDTH,
-} =
-  loadSourceModule('app/monster-arena/game.ts');
+} = game;
 const tick = 1 / 60;
 const still = { x: 0, y: 0 };
 
@@ -327,4 +329,38 @@ test('wide Pulse covers more ground and guard absorbs at most one hit', () => {
   assert.equal(arena.pulseGuard, 0);
   for (let i = 0; i < 47; i++) stepArena(arena, tick, still);
   assert.equal(arena.health, MAX_HEALTH - 12);
+});
+
+test('a classroom checkpoint resumes paused with its run state and piercing bookkeeping', () => {
+  const options = { map: 'thermal', length: 'quick' };
+  const arena = newArena('playing', 'spore', options);
+  arena.elapsed = 34.5;
+  arena.health = 78;
+  arena.wave = 2;
+  arena.pulseCooldown = 8;
+  const enemy = { x: 600, y: 400, kind: 'capsule', health: 3, hit: 0 };
+  arena.enemies.push(enemy);
+  arena.spores.push(
+    { x: 593, y: 395, velocity: { x: 1, y: 0 }, life: 0.2, pierced: enemy },
+    { x: 250, y: 260, velocity: { x: -1, y: 0 }, life: 0.3, pierced: { ...enemy } },
+  );
+  const encoded = encodeCheckpoint(arena);
+  const restored = decodeCheckpoint(encoded, options);
+  assert.equal(restored.phase, 'paused');
+  assert.equal(restored.elapsed, arena.elapsed);
+  assert.equal(restored.health, 78);
+  assert.equal(restored.wave, 2);
+  assert.equal(restored.pulseCooldown, 8);
+  assert.equal(restored.spores[0].pierced, restored.enemies[0]);
+  assert.equal(restored.spores[1].pierced, null);
+  assert.equal(decodeCheckpoint(encoded, { ...options, length: 'full' }), null);
+  assert.equal(decodeCheckpoint('{"version":1}', options), null);
+
+  arena.phase = 'research';
+  arena.researchAnswer = 2;
+  const research = decodeCheckpoint(encodeCheckpoint(arena), options);
+  assert.equal(research.phase, 'research');
+  assert.equal(research.researchAnswer, 2);
+  assert.ok(completeResearch(research, 'recover'));
+  assert.equal(research.researchAnswer, null);
 });
