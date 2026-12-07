@@ -1,0 +1,224 @@
+import {
+  BURST_RADIUS, companionPosition, ENEMIES, HEIGHT, SWEEP_HALF_WIDTH, WIDTH,
+  type Arena, type Hazard, type Point,
+} from './game';
+
+type Art = {
+  scout: HTMLImageElement;
+  boss: HTMLImageElement;
+  bossAttack: HTMLImageElement;
+};
+
+export function createPainter(context: CanvasRenderingContext2D) {
+  const art: Art = {
+    scout: loadImage('/fighters/robot/idle.png'),
+    boss: loadImage('/bosses/biology/idle.png'),
+    bossAttack: loadImage('/bosses/biology/attack.png'),
+  };
+  const backdrop = document.createElement('canvas');
+  backdrop.width = WIDTH;
+  backdrop.height = HEIGHT;
+  const background = backdrop.getContext('2d');
+  if (background) paintBackdrop(background);
+
+  return (arena: Arena) => {
+    context.drawImage(backdrop, 0, 0);
+
+    if (arena.hazard) paintHazard(context, arena.hazard);
+    for (const enemy of arena.enemies) {
+      const { colour, radius, health } = ENEMIES[enemy.kind];
+      if (enemy.kind === 'colony') {
+        const attacking = arena.hazard && arena.hazard.time >= arena.hazard.windup;
+        const image = attacking ? art.bossAttack : art.boss;
+        if (image.naturalWidth) sprite(context, image, { x: enemy.x, y: enemy.y + 30 }, 116, 1);
+        else paintCell(context, enemy, radius, colour, 12, arena.elapsed);
+      } else {
+        const spikes = enemy.kind === 'skitter' ? 3 : enemy.kind === 'capsule' ? 8 : 0;
+        paintCell(context, enemy, radius, enemy.hit ? '#fffbe8' : colour, spikes, arena.elapsed);
+      }
+
+      if (enemy.health < health && enemy.kind !== 'colony') {
+        context.fillStyle = '#0b1627';
+        context.fillRect(enemy.x - radius, enemy.y - radius - 11, radius * 2, 4);
+        context.fillStyle = colour;
+        context.fillRect(enemy.x - radius, enemy.y - radius - 11, radius * 2 * enemy.health / health, 4);
+      }
+    }
+
+    for (const spore of arena.spores) {
+      context.strokeStyle = '#64b9a0';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(spore.x - spore.velocity.x * 18, spore.y - spore.velocity.y * 18);
+      context.lineTo(spore.x, spore.y);
+      context.stroke();
+      circle(context, spore, 6, '#c6ffb8');
+    }
+    for (const impact of arena.impacts) {
+      context.globalAlpha = 1 - impact.age / 0.26;
+      context.strokeStyle = impact.colour;
+      context.lineWidth = 3;
+      circle(context, impact, 8 + impact.age * 110);
+    }
+    context.globalAlpha = 1;
+    paintCompanion(context, companionPosition(arena), arena.elapsed);
+    context.globalAlpha = arena.protection > 0 ? 0.7 : 1;
+    context.strokeStyle = '#a3f5ff';
+    context.lineWidth = 2;
+    circle(context, arena.player, 24);
+    if (art.scout.naturalWidth) sprite(context, art.scout, arena.player, 54, arena.facing);
+    else circle(context, arena.player, 16, '#e7fbff');
+    context.globalAlpha = 1;
+  };
+}
+
+function loadImage(src: string) {
+  const image = new Image();
+  image.src = src;
+  return image;
+}
+
+function sprite(ctx: CanvasRenderingContext2D, image: HTMLImageElement, point: Point, height: number, facing: number) {
+  const width = image.naturalWidth / image.naturalHeight * height;
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.scale(facing, 1);
+  ctx.drawImage(image, -width / 2, -height + height * 0.24, width, height);
+  ctx.restore();
+}
+
+function circle(ctx: CanvasRenderingContext2D, point: Point, radius: number, fill?: string) {
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  } else {
+    ctx.stroke();
+  }
+}
+
+function paintBackdrop(ctx: CanvasRenderingContext2D) {
+  const centre = { x: WIDTH / 2, y: HEIGHT / 2 };
+  const gradient = ctx.createRadialGradient(centre.x, centre.y, 60, centre.x, centre.y, 525);
+  gradient.addColorStop(0, '#193845');
+  gradient.addColorStop(0.65, '#11262f');
+  gradient.addColorStop(1, '#091318');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  ctx.strokeStyle = '#80c3bd12';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= WIDTH; x += 30) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, HEIGHT);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= HEIGHT; y += 30) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(WIDTH, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#84e5c524';
+  for (const radius of [125, 220, 278, 282]) circle(ctx, centre, radius);
+  for (let i = 0; i < 60; i++) {
+    const angle = i / 60 * Math.PI * 2;
+    const edge = i % 5 === 0 ? 267 : 272;
+    ctx.beginPath();
+    ctx.moveTo(centre.x + Math.cos(angle) * edge, centre.y + Math.sin(angle) * edge);
+    ctx.lineTo(centre.x + Math.cos(angle) * 278, centre.y + Math.sin(angle) * 278);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < 105; i++) {
+    const point = { x: (i * 137) % WIDTH, y: (i * 107) % HEIGHT };
+    circle(ctx, point, 0.8 + i % 4 * 0.65, i % 11 ? '#a6e9c923' : '#a6e9c955');
+  }
+}
+
+function paintHazard(ctx: CanvasRenderingContext2D, hazard: Hazard) {
+  const fired = hazard.time >= hazard.windup;
+  const progress = Math.min(1, hazard.time / hazard.windup);
+  ctx.save();
+  ctx.fillStyle = fired ? '#ffb07acc' : '#ff664e3d';
+  ctx.strokeStyle = fired ? '#fff3d9' : '#ff9a82';
+  ctx.lineWidth = fired ? 5 : 2;
+  ctx.setLineDash(fired ? [] : [10, 7]);
+
+  if (hazard.shape === 'burst') {
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, BURST_RADIUS, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+    if (!fired) {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(hazard.x, hazard.y, BURST_RADIUS - 6, -Math.PI / 2, progress * 2 * Math.PI - Math.PI / 2);
+      ctx.stroke();
+    }
+  } else {
+    const row = hazard.shape === 'row';
+    const x = row ? 0 : hazard.x - SWEEP_HALF_WIDTH;
+    const y = row ? hazard.y - SWEEP_HALF_WIDTH : 0;
+    const width = row ? WIDTH : SWEEP_HALF_WIDTH * 2;
+    const height = row ? SWEEP_HALF_WIDTH * 2 : HEIGHT;
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeRect(x, y, width, height);
+    if (!fired) {
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff9a825c';
+      ctx.fillRect(x, y, row ? width * progress : width, row ? height : height * progress);
+    }
+  }
+
+  ctx.restore();
+}
+
+function paintCell(
+  ctx: CanvasRenderingContext2D, point: Point, radius: number, colour: string, spikes: number, time: number,
+) {
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.rotate(Math.sin(time * 3 + point.y) * 0.15);
+  ctx.fillStyle = '#10222c';
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 3;
+
+  if (spikes) {
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const angle = i * Math.PI / spikes;
+      const edge = i % 2 === 0 ? radius : radius * 0.69;
+      ctx.lineTo(Math.sin(angle) * edge, -Math.cos(angle) * edge);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    circle(ctx, { x: 0, y: 0 }, radius, '#10222c');
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radius, radius * 0.95, 0, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+
+  circle(ctx, { x: -4, y: -2 }, radius * 0.31, colour);
+  circle(ctx, { x: radius * 0.34, y: radius * 0.26 }, radius * 0.13, colour);
+  ctx.restore();
+}
+
+function paintCompanion(ctx: CanvasRenderingContext2D, point: Point, time: number) {
+  ctx.save();
+  ctx.translate(point.x, point.y + Math.sin(time * 8) * 3);
+  circle(ctx, { x: 0, y: 0 }, 13, '#285b49');
+  ctx.fillStyle = '#b4eeaa';
+  ctx.beginPath();
+  ctx.ellipse(0, -3, 12, 8, 0, Math.PI, 2 * Math.PI);
+  ctx.fill();
+  ctx.fillRect(-3, -3, 6, 10);
+  circle(ctx, { x: -4, y: -7 }, 2, '#3d764f');
+  circle(ctx, { x: 3, y: -8 }, 2, '#3d764f');
+  ctx.restore();
+}
