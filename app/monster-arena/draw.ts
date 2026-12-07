@@ -1,8 +1,8 @@
 import {
-  BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, companionPosition, COMPANIONS,
-  COMPANION_PULSE_ANIMATION, COMPANION_PULSE_RADIUS, ENEMIES, HEIGHT,
-  SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP, SWEEP_HALF_WIDTH, WIDTH,
-  type Arena, type Enemy, type Hazard, type Point,
+  activeVent, ARENA_MAPS, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP,
+  companionPosition, COMPANIONS, COMPANION_PULSE_ANIMATION, ENEMIES, heatGateRegions,
+  HEIGHT, isBoss, pulseRadius, SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP,
+  SWEEP_HALF_WIDTH, THERMAL_VENTS, WIDTH, type Arena, type ArenaMap, type Enemy, type Hazard, type Point,
 } from './game';
 
 type Art = {
@@ -11,17 +11,18 @@ type Art = {
   bossAttack: HTMLImageElement;
 };
 
-export function createPainter(context: CanvasRenderingContext2D) {
+export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) {
+  const spriteFolder = ARENA_MAPS[map].sprite;
   const art: Art = {
     scout: loadImage('/fighters/robot/idle.png'),
-    boss: loadImage('/bosses/biology/idle.png'),
-    bossAttack: loadImage('/bosses/biology/attack.png'),
+    boss: loadImage(`/bosses/${spriteFolder}/idle.png`),
+    bossAttack: loadImage(`/bosses/${spriteFolder}/attack.png`),
   };
   const backdrop = document.createElement('canvas');
   backdrop.width = WIDTH;
   backdrop.height = HEIGHT;
   const background = backdrop.getContext('2d');
-  if (background) paintBackdrop(background);
+  if (background) (map === 'thermal' ? paintThermalBackdrop : paintBackdrop)(background);
 
   let stillFrame: { arena: Arena; phase: Arena['phase']; scoutLoaded: boolean } | null = null;
   return (arena: Arena) => {
@@ -33,12 +34,13 @@ export function createPainter(context: CanvasRenderingContext2D) {
     }
     context.drawImage(backdrop, 0, 0);
 
+    paintVent(context, arena);
     if (arena.hazard) paintHazard(context, arena.hazard);
     paintCompanionPulse(context, arena);
     for (const enemy of arena.enemies) paintEnemyAttack(context, enemy);
     for (const enemy of arena.enemies) {
       const { colour, radius, health } = ENEMIES[enemy.kind];
-      if (enemy.kind === 'colony') {
+      if (isBoss(enemy.kind)) {
         const attacking = arena.hazard && arena.hazard.time >= arena.hazard.windup;
         const image = attacking ? art.bossAttack : art.boss;
         if (image.naturalWidth) sprite(context, image, { x: enemy.x, y: enemy.y + 30 }, 116, 1);
@@ -48,7 +50,7 @@ export function createPainter(context: CanvasRenderingContext2D) {
         paintCell(context, enemy, radius, enemy.hit ? '#fffbe8' : colour, spikes, arena.elapsed);
       }
 
-      if (enemy.health < health && enemy.kind !== 'colony') {
+      if (enemy.health < health && !isBoss(enemy.kind)) {
         context.fillStyle = '#0b1627';
         context.fillRect(enemy.x - radius, enemy.y - radius - 11, radius * 2, 4);
         context.fillStyle = colour;
@@ -88,6 +90,11 @@ export function createPainter(context: CanvasRenderingContext2D) {
       context.arc(arena.player.x, arena.player.y, 30, -Math.PI / 2,
         -Math.PI / 2 + Math.PI * 2 * (arena.shield ? 1 : arena.shieldCharge / 5));
       context.stroke();
+    }
+    if (arena.pulseGuard > 0) {
+      context.strokeStyle = '#ffeac0';
+      context.lineWidth = 3;
+      circle(context, arena.player, 37);
     }
     context.globalAlpha = arena.protection > 0 ? 0.7 : 1;
     context.strokeStyle = '#a3f5ff';
@@ -166,6 +173,53 @@ function paintBackdrop(ctx: CanvasRenderingContext2D) {
   }
 }
 
+function paintThermalBackdrop(ctx: CanvasRenderingContext2D) {
+  const gradient = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
+  gradient.addColorStop(0, '#28212c');
+  gradient.addColorStop(1, '#3c2828');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Keep the floor low-contrast so telegraphs stay legible on small screens.
+  ctx.strokeStyle = '#f7ab8024';
+  ctx.lineWidth = 1;
+  for (let y = 0; y < HEIGHT; y += 42) {
+    for (let x = (y / 42 % 2) * -42; x < WIDTH; x += 84) ctx.strokeRect(x, y, 84, 42);
+  }
+  ctx.strokeStyle = '#ffb5784a';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(27, 27, WIDTH - 54, HEIGHT - 54);
+  for (const vent of THERMAL_VENTS) {
+    ctx.fillStyle = '#150f17';
+    ctx.fillRect(vent.x - 6, vent.y - 6, vent.width + 12, vent.height + 12);
+    ctx.strokeStyle = '#b78369';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(vent.x, vent.y, vent.width, vent.height);
+    ctx.fillStyle = '#583a3d';
+    for (let y = vent.y + 11; y < vent.y + vent.height - 7; y += 11) {
+      ctx.fillRect(vent.x + 9, y, vent.width - 18, 3);
+    }
+  }
+}
+
+function paintVent(ctx: CanvasRenderingContext2D, arena: Arena) {
+  const vent = activeVent(arena);
+  if (!vent) return;
+  const { x, y, width, height } = THERMAL_VENTS[vent.index];
+  ctx.save();
+  ctx.strokeStyle = vent.firing ? '#ffe6ac' : '#ffbf77';
+  ctx.fillStyle = vent.firing ? '#ff914e9c' : '#f59a6033';
+  ctx.lineWidth = vent.firing ? 4 : 2;
+  ctx.setLineDash(vent.firing ? [] : [7, 5]);
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeRect(x, y, width, height);
+  if (!vent.firing) {
+    ctx.fillStyle = '#ffc585a0';
+    ctx.fillRect(x, y + height - 5, width * vent.progress, 5);
+  }
+  ctx.restore();
+}
+
 function paintCompanionPulse(ctx: CanvasRenderingContext2D, arena: Arena) {
   const pulse = arena.pulseEffect;
   const showRange = arena.phase === 'playing' && arena.wave === 1 && !arena.pulseUsed;
@@ -177,16 +231,16 @@ function paintCompanionPulse(ctx: CanvasRenderingContext2D, arena: Arena) {
     const strength = pulse.remaining / COMPANION_PULSE_ANIMATION;
     ctx.globalAlpha = strength;
     ctx.lineWidth = 7;
-    const radius = COMPANION_PULSE_RADIUS * (1 - strength * strength * 0.8);
+    const radius = pulse.radius * (1 - strength * strength * 0.8);
     circle(ctx, pulse, radius);
     ctx.globalAlpha = strength * 0.35;
     ctx.lineWidth = 2;
-    circle(ctx, pulse, COMPANION_PULSE_RADIUS);
+    circle(ctx, pulse, pulse.radius);
   } else {
     ctx.globalAlpha = 0.52;
     ctx.setLineDash([9, 8]);
     ctx.lineWidth = 2;
-    circle(ctx, arena.player, COMPANION_PULSE_RADIUS);
+    circle(ctx, arena.player, pulseRadius(arena));
   }
   ctx.restore();
 }
@@ -243,7 +297,26 @@ function paintHazard(ctx: CanvasRenderingContext2D, hazard: Hazard) {
   ctx.lineWidth = fired ? 5 : 2;
   ctx.setLineDash(fired ? [] : [10, 7]);
 
-  if (hazard.shape === 'burst') {
+  if (hazard.shape === 'gates') {
+    for (const { x, y, width, height } of heatGateRegions(hazard)) {
+      ctx.fillRect(x, y, width, height);
+      ctx.strokeRect(x, y, width, height);
+    }
+    const vertical = hazard.axis === 'x';
+    const x = vertical ? hazard.lane * WIDTH / 3 : 0;
+    const y = vertical ? 0 : hazard.lane * HEIGHT / 3;
+    const width = vertical ? WIDTH / 3 : WIDTH;
+    const height = vertical ? HEIGHT : HEIGHT / 3;
+    if (!fired) {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#92e7f2';
+      ctx.strokeRect(x + 4, y + 4, width - 8, height - 8);
+      ctx.fillStyle = '#9fe8ff';
+      ctx.font = 'bold 20px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('SAFE LANE', x + width / 2, y + height / 2);
+    }
+  } else if (hazard.shape === 'burst') {
     ctx.beginPath();
     ctx.arc(hazard.x, hazard.y, BURST_RADIUS, 0, 2 * Math.PI);
     ctx.fill();
