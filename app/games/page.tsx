@@ -7,7 +7,12 @@ export default function Games() {
   return (
     <main className="flex flex-1 flex-col px-5 pt-10 w-full max-w-md mx-auto">
       <h1 className="text-3xl font-extrabold text-ink">Play</h1>
-      <p className="mt-1 text-sm text-inksoft">Every game counts toward your streak and XP.</p>
+      <p className="mt-1 text-sm text-inksoft">Play solo or join a class game.</p>
+
+      <Link href="/monster-arena" className="mt-5 block rounded-2xl border border-[#6fa998] bg-[#163a38] px-4 py-4 text-white transition hover:bg-[#204942] active:translate-y-0.5">
+        <div className="font-display text-lg font-extrabold">Monster Arena</div>
+        <div className="text-sm text-[#b9e4d4]">Survive three waves and take on the colony boss.</div>
+      </Link>
 
       <Band>ARENA</Band>
       <div className="grid grid-cols-3 gap-3">
