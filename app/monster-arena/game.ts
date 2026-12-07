@@ -1,0 +1,224 @@
+export const WIDTH = 840;
+export const HEIGHT = 600;
+export const MAX_HEALTH = 100;
+export const WAVE_COUNT = 3;
+export const BURST_RADIUS = 102;
+export const SWEEP_HALF_WIDTH = 55;
+
+export type Point = { x: number; y: number };
+export type Phase = 'ready' | 'playing' | 'paused' | 'won' | 'lost';
+type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'colony';
+type Enemy = Point & {
+  kind: EnemyKind;
+  health: number;
+  hit: number;
+};
+
+export type Hazard = Point & {
+  shape: 'burst' | 'row' | 'column';
+  windup: number;
+  time: number;
+};
+
+const PLAYER_RADIUS = 20;
+const SPAWN_INTERVAL = 1.1;
+const WAVE_RECIPES: EnemyKind[][] = [
+  ['drifter', 'drifter', 'drifter', 'drifter', 'drifter', 'drifter'],
+  ['drifter', 'skitter', 'drifter', 'skitter', 'drifter', 'skitter', 'skitter', 'drifter'],
+  ['capsule', 'drifter', 'skitter', 'drifter', 'capsule', 'skitter', 'drifter', 'skitter', 'capsule', 'skitter'],
+];
+export const ENEMIES = {
+  drifter: { radius: 19, health: 2, speed: 58, damage: 12, colour: '#99e6a3' },
+  skitter: { radius: 15, health: 1, speed: 121, damage: 9, colour: '#ffd27c' },
+  capsule: { radius: 25, health: 4, speed: 42, damage: 16, colour: '#bd9cfb' },
+  colony: { radius: 43, health: 44, speed: 38, damage: 20, colour: '#78f3d6' },
+};
+
+type Spore = Point & { velocity: Point; life: number };
+type Impact = Point & { age: number; colour: string };
+
+export type Arena = {
+  phase: Phase;
+  player: Point;
+  facing: number;
+  health: number;
+  protection: number;
+  elapsed: number;
+  wave: number;
+  defeated: number;
+  waveTime: number;
+  spawned: number;
+  nextSpawn: number;
+  attackTime: number;
+  bossAttackTime: number;
+  bossPattern: number;
+  enemies: Enemy[];
+  spores: Spore[];
+  impacts: Impact[];
+  hazard: Hazard | null;
+};
+
+export function newArena(phase: Phase = 'ready'): Arena {
+  return {
+    phase, player: { x: WIDTH / 2, y: HEIGHT * 0.62 }, facing: 1,
+    health: MAX_HEALTH, protection: 0, elapsed: 0, wave: 1, defeated: 0,
+    waveTime: 0, spawned: 0, nextSpawn: 1, attackTime: 0, bossAttackTime: 0,
+    bossPattern: 0, enemies: [], spores: [], impacts: [], hazard: null,
+  };
+}
+
+export function companionPosition({ player, facing }: Arena): Point {
+  return { x: player.x - facing * 31, y: player.y + 13 };
+}
+
+export function direction(from: Point, to: Point): Point {
+  const x = to.x - from.x;
+  const y = to.y - from.y;
+  const length = Math.hypot(x, y);
+  return length === 0 ? { x: 0, y: 0 } : { x: x / length, y: y / length };
+}
+
+function distance(a: Point, b: Point) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function spawn(arena: Arena, kind: EnemyKind): Enemy {
+  const angle = (arena.spawned * 2.4 + arena.wave) % (2 * Math.PI);
+  const radius = ENEMIES[kind].radius;
+  return {
+    x: WIDTH / 2 + (WIDTH / 2 - radius) * Math.cos(angle),
+    y: HEIGHT / 2 + (HEIGHT / 2 - radius) * Math.sin(angle),
+    kind, health: ENEMIES[kind].health, hit: 0,
+  };
+}
+
+function hurt(arena: Arena, damage: number) {
+  if (arena.protection > 0) return;
+  arena.health = Math.max(0, arena.health - damage);
+  arena.protection = 0.75;
+  if (arena.health === 0) arena.phase = 'lost';
+}
+
+function moveEnemy(enemy: Enemy, player: Point, dt: number) {
+  const toward = direction(enemy, player);
+  const { speed, radius } = ENEMIES[enemy.kind];
+  const travel = Math.min(speed * dt, Math.max(0, distance(enemy, player) - radius - PLAYER_RADIUS + 2));
+  enemy.x += toward.x * travel;
+  enemy.y += toward.y * travel;
+  enemy.hit = Math.max(0, enemy.hit - dt);
+}
+
+function updateBoss(arena: Arena, dt: number) {
+  if (arena.hazard) {
+    const hazard = arena.hazard;
+    const oldTime = hazard.time;
+    hazard.time += dt;
+    if (oldTime < hazard.windup && hazard.time >= hazard.windup) {
+      const hit = hazard.shape === 'burst'
+        ? distance(arena.player, hazard) <= BURST_RADIUS + PLAYER_RADIUS
+        : Math.abs(arena.player[hazard.shape === 'row' ? 'y' : 'x'] - hazard[hazard.shape === 'row' ? 'y' : 'x']) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS;
+      if (hit) hurt(arena, hazard.shape === 'burst' ? 24 : 30);
+    }
+    if (hazard.time >= hazard.windup + 0.24) arena.hazard = null;
+  }
+
+  arena.bossAttackTime -= dt;
+  if (arena.bossAttackTime > 0 || arena.hazard) return;
+  const boss = arena.enemies[0];
+  if (!boss) return;
+  const shape = (['burst', 'row', 'burst', 'column'] as const)[arena.bossPattern % 4];
+  const enraged = boss.health <= ENEMIES.colony.health / 2;
+  arena.hazard = { ...arena.player, shape, time: 0, windup: enraged ? 0.92 : 1.2 };
+  arena.bossAttackTime = enraged ? 2.6 : 3.5;
+  arena.bossPattern++;
+}
+
+function fireAtNearest(arena: Arena, dt: number) {
+  arena.attackTime = Math.max(0, arena.attackTime - dt);
+  if (arena.attackTime > 0) return;
+  const origin = companionPosition(arena);
+  let range = 290;
+  let target: Enemy | undefined;
+  for (const enemy of arena.enemies) {
+    const gap = distance(origin, enemy);
+    if (gap < range) {
+      range = gap;
+      target = enemy;
+    }
+  }
+  if (!target) return;
+  arena.spores.push({ ...origin, velocity: direction(origin, target), life: 0.65 });
+  arena.attackTime = 0.48;
+}
+
+function advanceSpores(arena: Arena, dt: number) {
+  arena.spores = arena.spores.filter((spore) => {
+    spore.life -= dt;
+    if (spore.life <= 0) return false;
+    spore.x += spore.velocity.x * 610 * dt;
+    spore.y += spore.velocity.y * 610 * dt;
+    const enemy = arena.enemies.find((candidate) =>
+      candidate.health > 0 && distance(candidate, spore) <= ENEMIES[candidate.kind].radius + 6);
+    if (!enemy) return true;
+    enemy.health--;
+    enemy.hit = 0.13;
+    arena.impacts.push({
+      x: enemy.x, y: enemy.y, age: 0, colour: ENEMIES[enemy.kind].colour,
+    });
+    return false;
+  });
+}
+
+export function stepArena(arena: Arena, dt: number, movement: Point) {
+  if (arena.phase !== 'playing') return;
+  arena.elapsed += dt;
+  arena.waveTime += dt;
+  arena.protection = Math.max(0, arena.protection - dt);
+  const player = arena.player;
+  player.x = Math.max(PLAYER_RADIUS, Math.min(WIDTH - PLAYER_RADIUS, player.x + movement.x * 210 * dt));
+  player.y = Math.max(PLAYER_RADIUS, Math.min(HEIGHT - PLAYER_RADIUS, player.y + movement.y * 210 * dt));
+  if (movement.x) arena.facing = Math.sign(movement.x);
+
+  const recipe = WAVE_RECIPES[arena.wave - 1];
+  if (recipe && arena.spawned < recipe.length && arena.waveTime >= arena.nextSpawn) {
+    arena.enemies.push(spawn(arena, recipe[arena.spawned]));
+    arena.spawned++;
+    arena.nextSpawn += SPAWN_INTERVAL;
+  }
+  if (!recipe && arena.spawned === 0 && arena.waveTime >= 1.5) {
+    arena.enemies.push({ x: WIDTH / 2, y: 104, kind: 'colony', health: ENEMIES.colony.health, hit: 0 });
+    arena.bossAttackTime = 2;
+    arena.spawned = 1;
+  }
+
+  for (const enemy of arena.enemies) {
+    moveEnemy(enemy, player, dt);
+    const { radius, damage } = ENEMIES[enemy.kind];
+    if (distance(enemy, player) < radius + PLAYER_RADIUS) hurt(arena, damage);
+  }
+  if (!recipe && arena.spawned > 0) updateBoss(arena, dt);
+  if (arena.health === 0) return;
+
+  fireAtNearest(arena, dt);
+  advanceSpores(arena, dt);
+  const alive = arena.enemies.filter((enemy) => enemy.health > 0);
+  arena.defeated += arena.enemies.length - alive.length;
+  arena.enemies = alive;
+  arena.impacts = arena.impacts.filter((impact) => {
+    impact.age += dt;
+    return impact.age < 0.26;
+  });
+
+  if (arena.enemies.length || arena.spawned < (recipe?.length ?? 1)) return;
+  if (recipe) {
+    arena.wave++;
+    arena.waveTime = 0;
+    arena.spawned = 0;
+    arena.nextSpawn = 1.5;
+    arena.spores = [];
+    arena.health = Math.min(MAX_HEALTH, arena.health + 20);
+  } else {
+    arena.hazard = null;
+    arena.phase = 'won';
+  }
+}
