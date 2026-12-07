@@ -110,6 +110,7 @@ const QUICK_GROUP_COUNTS = [3, 4, 4];
 const QUICK_RECIPE = WAVE_RECIPES.map((wave, index) => wave.slice(0, QUICK_GROUP_COUNTS[index]));
 const MAX_ACTIVE_SECONDS: Record<RunLength, number> = { full: 330, quick: 180 };
 export const TOTAL_ENEMIES = WAVE_RECIPES.flat(2).length + 1;
+export const QUICK_TOTAL_ENEMIES = QUICK_RECIPE.flat(2).length + 1;
 export const ENEMIES = {
   drifter: { radius: 19, health: 2, speed: 58, damage: 12, colour: '#99e6a3' },
   skitter: { radius: 15, health: 1, speed: 100, damage: 12, colour: '#ffd27c' },
@@ -118,7 +119,7 @@ export const ENEMIES = {
   kiln: { radius: 43, health: 66, speed: 45, damage: 18, colour: '#ffab73' },
 };
 
-type Spore = Point & { velocity: Point; life: number; pierced?: Enemy };
+type Spore = Point & { velocity: Point; life: number; pierced?: Enemy | null };
 type Impact = Point & { age: number; colour: string };
 
 export type Arena = {
@@ -134,6 +135,7 @@ export type Arena = {
   pulseUsed: boolean;
   pulseGuard: number;
   ventHitCycle: number;
+  researchAnswer: number | null;
   player: Point;
   facing: number;
   health: number;
@@ -158,7 +160,7 @@ export function newArena(
 ): Arena {
   return {
     phase, options, companion, upgrades: [], shield: false, shieldCharge: 0, shockwave: 0,
-    pulseCooldown: 0, pulseEffect: null, pulseUsed: false, pulseGuard: 0, ventHitCycle: -1,
+    pulseCooldown: 0, pulseEffect: null, pulseUsed: false, pulseGuard: 0, ventHitCycle: -1, researchAnswer: null,
     player: { x: WIDTH / 2, y: HEIGHT * 0.62 }, facing: 1,
     health: MAX_HEALTH, protection: 0, elapsed: 0, wave: 1, defeated: 0,
     waveTime: 0, spawned: 0, nextSpawn: OPENING_GROUP_TIMES[0], attackTime: 0, bossAttackTime: 0,
@@ -383,7 +385,7 @@ function advanceSpores(arena: Arena, dt: number) {
     arena.impacts.push({
       x: enemy.x, y: enemy.y, age: 0, colour: ENEMIES[enemy.kind].colour,
     });
-    if (!spore.pierced && arena.upgrades.includes('pierce')) {
+    if (spore.pierced === undefined && arena.upgrades.includes('pierce')) {
       spore.pierced = enemy;
       return true;
     }
@@ -499,6 +501,7 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
 
 function advanceWave(arena: Arena) {
   arena.wave++;
+  arena.researchAnswer = null;
   arena.waveTime = 0;
   arena.spawned = 0;
   arena.nextSpawn = 1.5;
