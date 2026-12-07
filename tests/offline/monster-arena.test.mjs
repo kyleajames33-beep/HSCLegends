@@ -3,8 +3,8 @@ import test from 'node:test';
 import { loadSourceModule } from '../support/source-harness.mjs';
 
 const {
-  activatePulse, COMPANION_PULSE_COOLDOWN, COMPANION_PULSE_RADIUS, completeResearch,
-  direction, HEIGHT, MAX_HEALTH, newArena, stepArena, TOTAL_ENEMIES, WAVE_COUNT, WIDTH,
+  activeVent, activatePulse, bossMaxHealth, COMPANION_PULSE_COOLDOWN, COMPANION_PULSE_RADIUS, completeResearch,
+  direction, HEIGHT, MAX_HEALTH, newArena, researchUpgrades, stepArena, THERMAL_VENTS, TOTAL_ENEMIES, WAVE_COUNT, WIDTH,
 } =
   loadSourceModule('app/monster-arena/game.ts');
 const tick = 1 / 60;
@@ -201,4 +201,130 @@ test('the pulse clears close enemies and disrupts attacks while its cooldown onl
   for (let frame = 0; frame <= COMPANION_PULSE_COOLDOWN * 60; frame++) stepArena(arena, tick, still);
   assert.equal(arena.pulseCooldown, 0);
   assert.equal(activatePulse(arena), true);
+});
+
+test('Quick runs use the same two research breaks and a shorter boss fight on either map', () => {
+  for (const map of ['microscope', 'thermal']) {
+    const arena = newArena('playing', 'spore', { map, length: 'quick' });
+    const full = newArena('playing', 'spore', { map, length: 'full' });
+    assert.ok(bossMaxHealth(arena) < bossMaxHealth(full));
+
+    const bosses = new Set();
+    const hazards = new Set();
+    let breaks = 0;
+    for (let frame = 0; frame < 120 * 60 && (arena.phase === 'playing' || arena.phase === 'research'); frame++) {
+      if (arena.phase === 'research') {
+        breaks++;
+        assert.ok(completeResearch(arena, breaks === 1 ? 'spread' : 'pierce'));
+      }
+      const angle = frame * tick * 1.1;
+      const target = { x: WIDTH / 2 + 215 * Math.cos(angle), y: HEIGHT / 2 + 165 * Math.sin(angle) };
+      if (arena.hazard) {
+        hazards.add(arena.hazard.shape);
+        if (arena.hazard.shape === 'gates') {
+          const { axis, lane } = arena.hazard;
+          target[axis] = (lane + 0.5) / 3 * (axis === 'x' ? WIDTH : HEIGHT);
+        }
+      }
+      if (arena.pulseCooldown === 0 && arena.enemies.filter((enemy) =>
+        Math.hypot(enemy.x - arena.player.x, enemy.y - arena.player.y) < 145).length >= 2) {
+        activatePulse(arena);
+      }
+      if (arena.wave === WAVE_COUNT + 1 && arena.enemies[0]) bosses.add(arena.enemies[0].kind);
+      stepArena(arena, tick, direction(arena.player, target));
+    }
+    assert.equal(breaks, 2);
+    assert.equal(arena.phase, 'won');
+    assert.ok(arena.elapsed >= 50 && arena.elapsed <= 120);
+    assert.ok(arena.defeated < TOTAL_ENEMIES);
+    assert.deepEqual([...bosses], [map === 'thermal' ? 'kiln' : 'colony']);
+    assert.ok(hazards.has(map === 'thermal' ? 'gates' : 'burst'));
+  }
+});
+
+test('thermal vents warn before firing and deal damage only once in a cycle', () => {
+  const arena = newArena('playing', 'spore', { map: 'thermal', length: 'full' });
+  const vent = THERMAL_VENTS[0];
+  arena.player = { x: vent.x + vent.width / 2, y: vent.y + vent.height / 2 };
+  arena.nextSpawn = 40;
+  arena.elapsed = 4.1;
+  stepArena(arena, tick, still);
+  assert.equal(activeVent(arena).firing, false);
+  assert.equal(arena.health, MAX_HEALTH);
+
+  arena.elapsed = 5.4;
+  stepArena(arena, tick, still);
+  assert.equal(activeVent(arena).firing, true);
+  assert.equal(arena.health, MAX_HEALTH - 10);
+  arena.protection = 0;
+  for (let i = 0; i < 60; i++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH - 10);
+});
+
+test('a Kiln sweep leaves a safe lane on either axis', () => {
+  for (const axis of ['x', 'y']) for (const safe of [false, true]) {
+    const arena = newArena('playing', 'spore', { map: 'thermal', length: 'full' });
+    arena.wave = WAVE_COUNT + 1;
+    arena.spawned = 1;
+    arena.bossAttackTime = 20;
+    arena.enemies.push({ x: 80, y: 80, kind: 'kiln', health: 65, hit: 0 });
+    arena.player[axis] = (safe ? 0.5 : 0.8) * (axis === 'x' ? WIDTH : HEIGHT);
+    arena.hazard = { shape: 'gates', axis, lane: 1, time: 0.94, windup: 1 };
+    stepArena(arena, tick, still);
+    assert.equal(arena.health, MAX_HEALTH, 'the lane warning does not deal damage');
+    for (let i = 0; i < 6; i++) stepArena(arena, tick, still);
+    assert.equal(arena.health, MAX_HEALTH - (safe ? 0 : 30));
+  }
+});
+
+test('the first upgrade opens only its own specialisation', () => {
+  for (const [first, branch] of [['spread', 'pierce'], ['quicken', 'feedback'], ['wide-pulse', 'pulse-guard']]) {
+    const arena = newArena('research');
+    assert.equal(researchUpgrades(arena.upgrades, true).includes(branch), false);
+    assert.equal(completeResearch(arena, branch), false);
+    assert.equal(completeResearch(arena, first), true);
+    arena.phase = 'research';
+    assert.equal(researchUpgrades(arena.upgrades, true)[0], branch);
+    assert.equal(researchUpgrades(arena.upgrades, false).join(), 'recover');
+    assert.equal(completeResearch(arena, branch), true);
+    assert.equal(arena.upgrades.join(), `${first},${branch}`);
+  }
+});
+
+test('piercing shots hit two different targets, and feedback recharges Pulse', () => {
+  for (const upgrade of ['pierce', 'feedback']) {
+    const arena = newArena('playing');
+    arena.upgrades = [upgrade];
+    arena.attackTime = 30;
+    arena.nextSpawn = 30;
+    arena.pulseCooldown = 4;
+    const first = { x: 587, y: 370, kind: 'capsule', health: 4, hit: 0, cooldown: 30 };
+    const second = { x: 652, y: 370, kind: 'capsule', health: 4, hit: 0, cooldown: 30 };
+    arena.enemies.push(first, second);
+    arena.spores.push({ x: 540, y: 370, velocity: { x: 1, y: 0 }, life: 0.3 });
+    for (let i = 0; i < 20; i++) stepArena(arena, tick, still);
+    assert.equal(first.health, 3);
+    assert.equal(second.health, upgrade === 'pierce' ? 3 : 4);
+    const feedback = upgrade === 'feedback' ? 0.4 : 0;
+    assert.ok(Math.abs(arena.pulseCooldown - (4 - tick * 20 - feedback)) < 0.001);
+  }
+});
+
+test('wide Pulse covers more ground and guard absorbs at most one hit', () => {
+  const arena = newArena('playing');
+  arena.upgrades = ['wide-pulse', 'pulse-guard'];
+  arena.nextSpawn = 30;
+  arena.attackTime = 30;
+  const inWiderRange = { x: arena.player.x + 180, y: arena.player.y, kind: 'capsule', health: 4, hit: 0 };
+  arena.enemies.push(inWiderRange);
+  assert.equal(activatePulse(arena), true);
+  assert.equal(inWiderRange.health, 2);
+
+  const contact = { x: arena.player.x + 28, y: arena.player.y, kind: 'drifter', health: 2, hit: 0 };
+  arena.enemies = [contact];
+  stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH);
+  assert.equal(arena.pulseGuard, 0);
+  for (let i = 0; i < 47; i++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH - 12);
 });
