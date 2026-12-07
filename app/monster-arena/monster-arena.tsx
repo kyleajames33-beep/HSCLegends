@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPainter } from './draw';
+import { loadCheckpoint, saveCheckpoint } from './checkpoint';
 import ResearchCard, { arenaButton } from './research-card';
 import type { ResearchQuestion } from '@/lib/monster-roster';
 import {
@@ -31,7 +32,7 @@ function readStatus(arena: Arena) {
     phase: arena.phase, health: arena.health, wave: arena.wave, defeated: arena.defeated,
     time: Math.floor(arena.elapsed), bossHealth: boss?.health ?? null,
     pulseSeconds: Math.ceil(arena.pulseCooldown), pulseUsed: arena.pulseUsed,
-    bossMax: bossMaxHealth(arena), upgrades: arena.upgrades,
+    bossMax: bossMaxHealth(arena), upgrades: arena.upgrades, researchAnswer: arena.researchAnswer,
   };
 }
 
@@ -39,7 +40,7 @@ export type ArenaResult = { won: boolean; wave: number; defeated: number; second
 
 export default function MonsterArena({
   questions, companion = 'spore', options = DEFAULT_ARENA_OPTIONS, autoStart = false,
-  allowReplay = true, suspended = false, resultAction, onPhaseChange,
+  allowReplay = true, suspended = false, checkpointKey, resultAction, onPhaseChange,
 }: {
   questions: readonly [ResearchQuestion, ResearchQuestion];
   companion?: Companion;
@@ -47,6 +48,7 @@ export default function MonsterArena({
   autoStart?: boolean;
   allowReplay?: boolean;
   suspended?: boolean;
+  checkpointKey?: string;
   onPhaseChange?: (phase: Phase) => void;
   resultAction?: (result: ArenaResult) => React.ReactNode;
 }) {
@@ -78,16 +80,22 @@ export default function MonsterArena({
   useEffect(() => {
     const context = canvas.current?.getContext('2d');
     if (!context) return;
-    arena.current = newArena(autoStart ? 'playing' : 'ready', companion, options);
-    if (autoStart) canvas.current?.focus({ preventScroll: true });
+    const restored = checkpointKey ? loadCheckpoint(checkpointKey, options) : null;
+    arena.current = restored ?? newArena(autoStart ? 'playing' : 'ready', companion, options);
+    if (arena.current.phase === 'playing') canvas.current?.focus({ preventScroll: true });
     const paint = createPainter(context, options.map);
     let frame = 0;
     let previousTime = 0;
-    let previousStatus = readStatus(arena.current);
+    let previousStatus: ReturnType<typeof readStatus> | null = null;
+
+    const save = () => {
+      if (checkpointKey && arena.current) saveCheckpoint(checkpointKey, arena.current);
+    };
 
     const pauseWhenAway = () => {
       clearInput();
       if (arena.current?.phase === 'playing') arena.current.phase = 'paused';
+      save();
     };
     function onVisibilityChange() {
       if (document.hidden) pauseWhenAway();
@@ -99,10 +107,11 @@ export default function MonsterArena({
       previousTime = now;
       stepArena(game, dt, movementFor(game, keys.current, pointer.current?.target ?? null));
       if (game.phase !== 'research') paint(game);
-      if (game.phase === 'research' && previousStatus.phase !== 'research') clearInput();
+      if (game.phase === 'research' && previousStatus?.phase !== 'research') clearInput();
 
       const next = readStatus(game);
-      if (next.phase !== previousStatus.phase || next.time !== previousStatus.time ||
+      if (next.phase !== previousStatus?.phase || next.time !== previousStatus?.time) save();
+      if (!previousStatus || next.phase !== previousStatus.phase || next.time !== previousStatus.time ||
           next.health !== previousStatus.health || next.wave !== previousStatus.wave ||
           next.defeated !== previousStatus.defeated || next.bossHealth !== previousStatus.bossHealth ||
           next.pulseSeconds !== previousStatus.pulseSeconds || next.pulseUsed !== previousStatus.pulseUsed) {
@@ -114,14 +123,16 @@ export default function MonsterArena({
 
     frame = requestAnimationFrame(tick);
     window.addEventListener('blur', pauseWhenAway);
+    window.addEventListener('pagehide', save);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('blur', pauseWhenAway);
+      window.removeEventListener('pagehide', save);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInput();
     };
-  }, [autoStart, clearInput, companion, options]);
+  }, [autoStart, checkpointKey, clearInput, companion, options]);
 
   useEffect(() => {
     if (status.phase === 'paused' || status.phase === 'won' || status.phase === 'lost') {
@@ -259,7 +270,13 @@ export default function MonsterArena({
       </div>
 
       {research && (
-        <ResearchCard key={status.wave} title="Research break" question={activeQuestions[status.wave - 1]} showPicture>
+        <ResearchCard key={status.wave} title="Research break" question={activeQuestions[status.wave - 1]}
+          initialAnswer={status.researchAnswer} showPicture onResolved={(index) => {
+            const game = arena.current;
+            if (!game || game.phase !== 'research') return;
+            game.researchAnswer = index;
+            if (checkpointKey) saveCheckpoint(checkpointKey, game);
+          }}>
           {(correct) => (
             <div className="flex flex-wrap gap-2">
               {researchUpgrades(status.upgrades, correct).map((upgrade) => {
