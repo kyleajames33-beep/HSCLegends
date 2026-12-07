@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadSourceModule } from '../support/source-harness.mjs';
 
-const { completeResearch, direction, HEIGHT, MAX_HEALTH, newArena, stepArena, TOTAL_ENEMIES, WAVE_COUNT, WIDTH } =
+const {
+  activatePulse, COMPANION_PULSE_COOLDOWN, COMPANION_PULSE_RADIUS, completeResearch,
+  direction, HEIGHT, MAX_HEALTH, newArena, stepArena, TOTAL_ENEMIES, WAVE_COUNT, WIDTH,
+} =
   loadSourceModule('app/monster-arena/game.ts');
 const tick = 1 / 60;
 const still = { x: 0, y: 0 };
@@ -156,4 +159,46 @@ test('a Capsule marks the ground, then deals damage once unless the player leave
     assert.equal(capsule.attack, undefined);
     assert.ok(capsule.cooldown > 0);
   }
+});
+
+test('the opening brings two drifters into pulse range before the first Skitter', () => {
+  const arena = newArena('playing');
+  arena.attackTime = 30;
+  for (let frame = 0; frame < 110; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.enemies.length, 2);
+  assert.ok(arena.enemies.every((enemy) => enemy.kind === 'drifter' &&
+    Math.hypot(enemy.x - arena.player.x, enemy.y - arena.player.y) < COMPANION_PULSE_RADIUS));
+  assert.equal(activatePulse(arena), true);
+  stepArena(arena, tick, still);
+  assert.equal(arena.defeated, 2);
+  assert.equal(arena.health, MAX_HEALTH);
+});
+
+test('the pulse clears close enemies and disrupts attacks while its cooldown only runs in combat', () => {
+  const arena = newArena('ready');
+  assert.equal(activatePulse(arena), false);
+  arena.phase = 'playing';
+  arena.attackTime = 30;
+  arena.waveTime = 1;
+  arena.nextSpawn = 30;
+  const near = {
+    x: arena.player.x + 95, y: arena.player.y, kind: 'capsule', health: 4, hit: 0,
+    attack: { kind: 'pulse', target: { ...arena.player }, time: 0.8 },
+  };
+  const far = { x: arena.player.x + 220, y: arena.player.y, kind: 'drifter', health: 2, hit: 0 };
+  arena.enemies.push(near, far);
+  assert.equal(activatePulse(arena), true);
+  assert.equal(near.health, 2);
+  assert.equal(near.attack, undefined);
+  assert.equal(far.health, 2);
+  assert.equal(arena.pulseCooldown, COMPANION_PULSE_COOLDOWN);
+  assert.equal(activatePulse(arena), false);
+  arena.phase = 'paused';
+  for (let frame = 0; frame < 90; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.pulseCooldown, COMPANION_PULSE_COOLDOWN);
+  arena.phase = 'playing';
+  arena.enemies = [];
+  for (let frame = 0; frame <= COMPANION_PULSE_COOLDOWN * 60; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.pulseCooldown, 0);
+  assert.equal(activatePulse(arena), true);
 });
