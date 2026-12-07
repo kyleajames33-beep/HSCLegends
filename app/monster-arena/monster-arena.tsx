@@ -6,8 +6,8 @@ import { loadCheckpoint, saveCheckpoint } from './checkpoint';
 import ResearchCard, { arenaButton } from './research-card';
 import type { ResearchQuestion } from '@/lib/monster-roster';
 import {
-  activatePulse, ARENA_MAPS, bossMaxHealth, COMPANIONS, completeResearch, DEFAULT_ARENA_OPTIONS,
-  direction, HEIGHT, isBoss, MAX_HEALTH, newArena, researchUpgrades, specialisationFor, stepArena, UPGRADES,
+  activateDash, activatePulse, ARENA_MAPS, bossMaxHealth, COMPANIONS, completeResearch, DEFAULT_ARENA_OPTIONS,
+  direction, HEIGHT, isBoss, MAX_HEALTH, newArena, researchUpgrades, specialisationFor, stepArena, upgradeDescription, UPGRADES,
   WAVE_COUNT, WEAPONS, WIDTH, type Arena, type ArenaOptions, type Companion, type Phase, type Point, type Upgrade,
 } from './game';
 
@@ -31,7 +31,7 @@ function readStatus(arena: Arena) {
   return {
     phase: arena.phase, health: arena.health, wave: arena.wave, defeated: arena.defeated,
     time: Math.floor(arena.elapsed), bossHealth: boss?.health ?? null,
-    pulseSeconds: Math.ceil(arena.pulseCooldown), pulseUsed: arena.pulseUsed,
+    pulseSeconds: Math.ceil(arena.pulseCooldown), pulseUsed: arena.pulseUsed, dashSeconds: Math.ceil(arena.dashCooldown ?? 0),
     bossMax: bossMaxHealth(arena), upgrades: arena.upgrades, researchAnswer: arena.researchAnswer,
   };
 }
@@ -83,7 +83,7 @@ export default function MonsterArena({
     const restored = checkpointKey ? loadCheckpoint(checkpointKey, options) : null;
     arena.current = restored ?? newArena(autoStart ? 'playing' : 'ready', companion, options);
     if (arena.current.phase === 'playing') canvas.current?.focus({ preventScroll: true });
-    const paint = createPainter(context, options.map);
+    const paint = createPainter(context, options.map, options.weapon !== undefined);
     let frame = 0;
     let previousTime = 0;
     let previousStatus: ReturnType<typeof readStatus> | null = null;
@@ -114,7 +114,8 @@ export default function MonsterArena({
       if (!previousStatus || next.phase !== previousStatus.phase || next.time !== previousStatus.time ||
           next.health !== previousStatus.health || next.wave !== previousStatus.wave ||
           next.defeated !== previousStatus.defeated || next.bossHealth !== previousStatus.bossHealth ||
-          next.pulseSeconds !== previousStatus.pulseSeconds || next.pulseUsed !== previousStatus.pulseUsed) {
+          next.pulseSeconds !== previousStatus.pulseSeconds || next.pulseUsed !== previousStatus.pulseUsed ||
+          next.dashSeconds !== previousStatus.dashSeconds) {
         previousStatus = next;
         setStatus(next);
       }
@@ -163,6 +164,13 @@ export default function MonsterArena({
     canvas.current?.focus({ preventScroll: true });
   }
 
+  function fireDash() {
+    const game = arena.current;
+    if (!game || !activateDash(game, movementFor(game, keys.current, pointer.current?.target ?? null))) return;
+    setStatus(readStatus(game));
+    canvas.current?.focus({ preventScroll: true });
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLCanvasElement>) {
     if (arena.current?.phase !== 'playing') return;
     if (event.key === 'Escape') {
@@ -171,9 +179,9 @@ export default function MonsterArena({
     }
     const key = event.key.toLowerCase();
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (key === ' ') {
+    if (key === ' ' || key === 'shift') {
       event.preventDefault();
-      if (!event.repeat) firePulse();
+      if (!event.repeat) (key === ' ' ? firePulse : fireDash)();
     } else if (MOVEMENT.has(key)) {
       event.preventDefault();
       keys.current.add(key);
@@ -279,12 +287,12 @@ export default function MonsterArena({
           }}>
           {(correct) => (
             <div className="flex flex-wrap gap-2">
-              {researchUpgrades(status.upgrades, correct).map((upgrade) => {
+              {researchUpgrades(status.upgrades, correct, options.weapon !== undefined).map((upgrade) => {
                 const next = status.wave === 1 ? specialisationFor(upgrade) : undefined;
                 return (
                   <button key={upgrade} className={arenaButton} type="button" onClick={() => resumeFromResearch(upgrade)}>
                     {UPGRADES[upgrade].name}
-                    <span className="block text-xs font-semibold">{UPGRADES[upgrade].description}</span>
+                    <span className="block text-xs font-semibold">{upgradeDescription(upgrade, options.weapon)}</span>
                     {next && <span className="block text-xs font-semibold text-[#315845]">Opens {UPGRADES[next].name}</span>}
                   </button>
                 );
@@ -305,16 +313,29 @@ export default function MonsterArena({
             </p>
           )}
         </div>
-        <button type="button" aria-keyshortcuts="Space"
-          disabled={status.phase !== 'playing' || status.pulseSeconds > 0}
-          onPointerDown={(event) => {
-            event.preventDefault();
-            if (event.pointerType === 'touch' && event.button === 0) firePulse();
-          }} onClick={firePulse}
-          className={`${arenaButton} min-w-28 shrink-0 touch-manipulation text-center`}>
-          <span className="block">Companion pulse</span>
-          <span className="block text-xs font-semibold">{status.pulseSeconds > 0 ? `Ready in ${status.pulseSeconds}s` : 'Space or tap'}</span>
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {options.weapon !== undefined && (
+            <button type="button" aria-keyshortcuts="Shift" disabled={status.phase !== 'playing' || status.dashSeconds > 0}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                if (event.pointerType === 'touch' && event.button === 0) fireDash();
+              }} onClick={fireDash}
+              className="min-h-12 min-w-16 touch-manipulation rounded-xl border border-[#94d8e6] bg-[#204449] px-2 py-1 text-center font-extrabold text-[#e0faff] disabled:opacity-50">
+              <span className="block">Dash</span>
+              <span className="block text-xs font-semibold">{status.dashSeconds > 0 ? `${status.dashSeconds}s` : 'Shift'}</span>
+            </button>
+          )}
+          <button type="button" aria-keyshortcuts="Space"
+            disabled={status.phase !== 'playing' || status.pulseSeconds > 0}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              if (event.pointerType === 'touch' && event.button === 0) firePulse();
+            }} onClick={firePulse}
+            className={`${arenaButton} min-w-28 shrink-0 touch-manipulation text-center`}>
+            <span className="block">Companion pulse</span>
+            <span className="block text-xs font-semibold">{status.pulseSeconds > 0 ? `Ready in ${status.pulseSeconds}s` : 'Space or tap'}</span>
+          </button>
+        </div>
       </div>
       {ended && resultAction?.({
         won: status.phase === 'won', wave: status.wave, defeated: status.defeated, seconds: status.time,

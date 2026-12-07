@@ -1,18 +1,23 @@
 # Monster Arena art
-+
-+The five runtime WebP files live in `public/monster-arena/`. The two overhead floors are 1260 × 900. The sprite images use four even columns and transparent alpha.
-+
-+| Asset | Rows from top to bottom |
-+| --- | --- |
-+| companions.webp | Scout, Sporeling, Shellback, Bastion |
-+| enemies.webp | Drifter, Skitter, Capsule, Sentry |
-+| heavyweights.webp | Bulwark, Colony, Kiln Warden |
-+
-+The boss rows use idle, shift, wind-up and attack frames. The other rows use four movement frames. Attack geometry and vents are rendered above the floors to match collision checks.
-+
-+## Art briefs
-+
-+### microscope
+
+The runtime WebP files live in `public/monster-arena/`. The two overhead floors are 1260 × 900. The sprite images use four even columns and transparent alpha.
+
+| Asset | Rows from top to bottom |
+| --- | --- |
+| companions.webp | Scout, Sporeling, Shellback, Bastion |
+| enemies.webp | Drifter, Skitter, Capsule, Sentry |
+| heavyweights.webp | Bulwark, Colony, Kiln Warden |
+| reinforcements.webp | Needler, Medic, Ram |
+
+The boss rows use idle, shift, wind-up and attack frames. The other rows contain movement frames. Needler reuses its fourth frame at the third beat because the highest wing tip touches the sheet edge in frame three. Attack geometry and vents are rendered above the floors to match collision checks.
+
+## Art briefs
+
+### Reinforcements
+
+Use case: stylized concept for HSC Legends top-down arena. Production sprite atlas on genuine alpha background, 4 equal columns × 3 equal rows, all twelve separate sprites with generous clear gutters, no grid or text. Orthographic three-quarter overhead, facing slightly down-right; medium-high stylized painted detail with bold dark outlines and a readable silhouette at 35px. Row 1 Needler, magenta mantis-like hovering shard creature with asymmetric fanned needle fins and a rose-lit eye, four slight flight cycle frames. Row 2 Medic, pale mint and ivory jelly-like cell with a turquoise bioluminescent heart and three short wide legs, friendly-looking but strange, four bob/float frames, no cross or logo. Row 3 Ram, big ochre brutal four-legged larva/ram with dark obsidian hoof shapes and spiral horns, four gait frames. Preserve shape, facing, colours and scale within each row. Each shape fully inside its own equal cell, centre on row/cell, ink dark shadows and restrained highlights. Isolated silhouettes, no white edge, contact shadow, visible floor, UI, logos, particles, perspective drift, lettering, or border.
+
+### microscope
 
 Use case: stylized-concept. Final illustrated game environment background for HSC Legends, full bleed landscape close to 7:5 canvas. Strictly overhead, orthographic, high-end 2D hand-painted science-fantasy action roguelite art. A giant round microscope specimen platform occupying almost the whole room, matte dark teal numbered-free floor plates with a subtle grid and concentric brass rings, understated malachite agar stains, tiny glowing spores, dark polished steel rim. Layered perimeter details: condenser machinery, glass petri dishes, hoses, icy aqua and jade calibration lights at the corners. Raised details stay in a thin perimeter strip. The broad walkable centre must be clear, low contrast and dark teal-blue for bright enemies and attack warnings drawn later. Sweeping cyan light and subtle grain, strong authored staging, illustrated texture; completely flat overhead view so hit detection reads accurately. No characters, weapons, labels, text, UI, logos, deep perspective, or foreground object in the middle. Crisp details at the corners and matte negative space through the playfield.
 

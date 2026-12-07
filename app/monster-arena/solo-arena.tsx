@@ -174,7 +174,11 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
               <div><dt className="font-bold text-[#bd9cfb]">Capsule</dt><dd>Marks the floor under you. Leave the circle before it bursts.</dd></div>
               <div><dt className="font-bold text-[#9bdcfb]">Sentry</dt><dd>Holds back and fires down a marked lane. Flank it or interrupt it up close.</dd></div>
               <div><dt className="font-bold text-[#efb59f]">Bulwark</dt><dd>Blocks shots from the front while braced. Circle behind it or use Pulse.</dd></div>
+              <div><dt className="font-bold text-[#ffa3da]">Needler</dt><dd>Fires three moving needles. Dodge between them.</dd></div>
+              <div><dt className="font-bold text-[#a6ffdd]">Medic</dt><dd>Heals wounded enemies in its ring. Prioritise it or interrupt the channel.</dd></div>
+              <div><dt className="font-bold text-[#ffd298]">Ram</dt><dd>Leaps onto a marked spot. Dash clear before it lands.</dd></div>
             </dl>
+            <p className="pb-3 text-xs text-[#b4d3c9]">Green Repair cells restore health. Blue Charge cells recharge Pulse and Dash.</p>
           </details>
         )}
       </div>

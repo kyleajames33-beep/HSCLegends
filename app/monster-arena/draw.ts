@@ -1,19 +1,22 @@
 import {
   activeVent, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP,
   companionPosition, COMPANIONS, COMPANION_PULSE_ANIMATION, ENEMIES, heatGateRegions,
-  HEIGHT, isBoss, pulseRadius, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH, SENTRY_WINDUP, SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP,
+  HEIGHT, isBoss, MEDIC_RANGE, MEDIC_WINDUP, NEEDLER_WINDUP, pulseRadius, RAM_AIR_TIME, RAM_RADIUS, RAM_WINDUP, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH, SENTRY_WINDUP, SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP,
   SWEEP_HALF_WIDTH, THERMAL_VENTS, WEAPONS, WIDTH, type Arena, type ArenaMap, type Enemy, type Hazard, type Point,
 } from './game';
 
 const COMPANION_ROWS = { spore: 1, shell: 2, bastion: 3 } as const;
 const ENEMY_ROWS = { drifter: 0, skitter: 1, capsule: 2, sentry: 3 } as const;
 const HEAVY_ROWS = { bulwark: 0, colony: 1, kiln: 2 } as const;
+const REINFORCEMENT_ROWS = { needler: 0, medic: 1, ram: 2 } as const;
 
-export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) {
+export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, solo: boolean) {
   const floor = loadImage(`/monster-arena/${map}.webp`);
   const companions = loadImage('/monster-arena/companions.webp');
   const light = loadImage('/monster-arena/enemies.webp');
   const heavy = loadImage('/monster-arena/heavyweights.webp');
+  const reinforcements = solo ? loadImage('/monster-arena/reinforcements.webp') : null;
+  const assets = [floor, companions, light, heavy, reinforcements];
   const fallback = document.createElement('canvas');
   fallback.width = WIDTH;
   fallback.height = HEIGHT;
@@ -22,8 +25,8 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) 
 
   let stillFrame: { arena: Arena; phase: Arena['phase']; artReady: number } | null = null;
   return (arena: Arena) => {
-    const artReady = [floor, companions, light, heavy].reduce((mask, art, index) =>
-      art.naturalWidth ? mask | 1 << index : mask, 0);
+    const artReady = assets.reduce((mask, art, index) =>
+      art?.naturalWidth ? mask | 1 << index : mask, 0);
     if (arena.phase === 'playing') stillFrame = null;
     else {
       if (stillFrame?.arena === arena && stillFrame.phase === arena.phase && stillFrame.artReady === artReady) return;
@@ -37,6 +40,7 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) 
     paintVent(context, arena);
     if (arena.hazard) paintHazard(context, arena.hazard);
     paintCompanionPulse(context, arena);
+    paintFieldItems(context, arena);
     for (const enemy of arena.enemies) paintEnemyAttack(context, enemy);
     for (const enemy of arena.enemies) {
       const { colour, radius, health } = ENEMIES[enemy.kind];
@@ -48,9 +52,17 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) 
           paintCell(context, enemy, radius, colour, 12, arena.elapsed);
         }
       } else {
-        const drawn = enemy.kind === 'bulwark'
-          ? paintSprite(context, heavy, 3, HEAVY_ROWS.bulwark, frame, enemy, radius * 3.2, facing)
-          : paintSprite(context, light, 4, ENEMY_ROWS[enemy.kind], frame, enemy, radius * 3.35, facing);
+        const kind = enemy.kind;
+        let drawn: boolean;
+        if (kind === 'bulwark') {
+          drawn = paintSprite(context, heavy, 3, HEAVY_ROWS.bulwark, frame, enemy, radius * 3.2, facing);
+        } else if (kind === 'needler' || kind === 'medic' || kind === 'ram') {
+          const leap = enemy.attack?.kind === 'leap' ? enemy.attack.time : 0;
+          const lift = Math.max(0, Math.min(1, (leap - RAM_WINDUP) / RAM_AIR_TIME));
+          const point = { x: enemy.x, y: enemy.y - Math.sin(lift * Math.PI) * 38 };
+          const pose = kind === 'needler' && frame === 2 ? 3 : frame;
+          drawn = reinforcements !== null && paintSprite(context, reinforcements, 3, REINFORCEMENT_ROWS[kind], pose, point, radius * 3.4, facing);
+        } else drawn = paintSprite(context, light, 4, ENEMY_ROWS[kind], frame, enemy, radius * 3.35, facing);
         if (!drawn) paintCell(context, enemy, radius, enemy.hit ? '#fffbe8' : colour, 0, arena.elapsed);
       }
 
@@ -73,7 +85,21 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) 
       context.moveTo(spore.x - spore.velocity.x * trail, spore.y - spore.velocity.y * trail);
       context.lineTo(spore.x, spore.y);
       context.stroke();
-      circle(context, spore, weapon.radius * 0.73, weapon.colour);
+      if (spore.disc) {
+        context.lineWidth = 3;
+        circle(context, spore, 12);
+        context.strokeStyle = '#fff4c9';
+        circle(context, spore, 6);
+      } else circle(context, spore, weapon.radius * 0.73, weapon.colour);
+    }
+    for (const shot of arena.enemyShots ?? []) {
+      context.strokeStyle = '#ff76c8';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(shot.x - shot.velocity.x * 17, shot.y - shot.velocity.y * 17);
+      context.lineTo(shot.x, shot.y);
+      context.stroke();
+      circle(context, shot, 5, '#ffd8ed');
     }
     for (const arc of arena.arcs ?? []) {
       context.globalAlpha = arc.time / 0.15;
@@ -90,7 +116,7 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) 
       context.globalAlpha = 1 - impact.age / 0.26;
       context.strokeStyle = impact.colour;
       context.lineWidth = 3;
-      circle(context, impact, 8 + impact.age * 110);
+      circle(context, impact, impact.radius ? impact.radius * (0.52 + impact.age * 1.8) : 8 + impact.age * 110);
     }
     context.globalAlpha = 1;
     if (arena.shockwave > 0) {
@@ -118,7 +144,15 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap) 
       context.lineWidth = 3;
       circle(context, arena.player, 37);
     }
-    context.globalAlpha = arena.protection > 0 ? 0.7 : 1;
+    if (arena.dash) {
+      context.strokeStyle = '#a4efff90';
+      context.lineWidth = 16;
+      context.beginPath();
+      context.moveTo(arena.player.x - arena.dash.x * 46, arena.player.y - arena.dash.y * 46);
+      context.lineTo(arena.player.x, arena.player.y);
+      context.stroke();
+    }
+    context.globalAlpha = arena.protection > 0 || arena.dash ? 0.72 : 1;
     context.strokeStyle = '#a3f5ff';
     context.lineWidth = 2;
     circle(context, arena.player, 24);
@@ -278,6 +312,49 @@ function paintCompanionPulse(ctx: CanvasRenderingContext2D, arena: Arena) {
   ctx.restore();
 }
 
+function paintFieldItems(ctx: CanvasRenderingContext2D, arena: Arena) {
+  ctx.save();
+  for (const cell of arena.cells ?? []) {
+    ctx.globalAlpha = Math.min(1, cell.life / 2);
+    const point = { x: cell.x, y: cell.y + Math.sin(arena.elapsed * 6 + cell.x) * 3 };
+    circle(ctx, point, 13, '#102b39');
+    ctx.strokeStyle = cell.kind === 'repair' ? '#a8efb0' : '#91e2ff';
+    ctx.lineWidth = 2;
+    circle(ctx, point, 13);
+    ctx.beginPath();
+    if (cell.kind === 'repair') {
+      ctx.moveTo(point.x - 6, point.y);
+      ctx.lineTo(point.x + 6, point.y);
+      ctx.moveTo(point.x, point.y - 6);
+      ctx.lineTo(point.x, point.y + 6);
+    } else {
+      ctx.moveTo(point.x + 4, point.y - 7);
+      ctx.lineTo(point.x - 5, point.y + 1);
+      ctx.lineTo(point.x + 4, point.y + 1);
+      ctx.lineTo(point.x - 3, point.y + 7);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  for (const device of arena.devices ?? []) {
+    ctx.strokeStyle = device.kind === 'cryo' ? '#adf0ff' : '#ffc48e';
+    ctx.lineWidth = 2;
+    ctx.setLineDash(device.kind === 'cryo' || device.time > 5.15 ? [5, 5] : []);
+    if (device.kind === 'cryo') {
+      circle(ctx, device, device.radius, '#9bedff24');
+      circle(ctx, device, device.radius);
+      ctx.setLineDash([]);
+      circle(ctx, device, 9 + 18 * (1 - device.time / 0.46));
+    } else {
+      ctx.setLineDash([]);
+      circle(ctx, device, 14, '#432820');
+      circle(ctx, device, 14);
+      circle(ctx, device, 4, device.time > 5.15 ? '#ffc48e' : '#fa825c');
+    }
+  }
+  ctx.restore();
+}
+
 function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
   const attack = enemy.attack;
   if (!attack) return;
@@ -316,6 +393,39 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
     if (!fired) {
       ctx.fillStyle = '#a6eaff80';
       ctx.fillRect(0, -3, SENTRY_BEAM_REACH * attack.time / SENTRY_WINDUP, 6);
+    }
+  } else if (attack.kind === 'fan' && attack.time < NEEDLER_WINDUP) {
+    const angle = Math.atan2(attack.heading.y, attack.heading.x);
+    ctx.strokeStyle = '#ff94d2bc';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 7]);
+    for (let offset = -1; offset <= 1; offset++) {
+      const aim = angle + offset * 0.27;
+      ctx.beginPath();
+      ctx.moveTo(enemy.x, enemy.y);
+      ctx.lineTo(enemy.x + Math.cos(aim) * 245, enemy.y + Math.sin(aim) * 245);
+      ctx.stroke();
+    }
+  } else if (attack.kind === 'mend') {
+    const fired = attack.time >= MEDIC_WINDUP;
+    ctx.lineWidth = fired ? 5 : 2;
+    ctx.strokeStyle = '#96ffdb';
+    ctx.setLineDash(fired ? [] : [6, 8]);
+    circle(ctx, enemy, MEDIC_RANGE, fired ? '#9affd74a' : '#9affd71c');
+    circle(ctx, enemy, MEDIC_RANGE);
+  } else if (attack.kind === 'leap') {
+    const fired = attack.time >= RAM_WINDUP + RAM_AIR_TIME;
+    ctx.lineWidth = fired ? 5 : 2;
+    ctx.strokeStyle = '#ffbc83';
+    ctx.setLineDash(fired ? [] : [7, 6]);
+    circle(ctx, attack.target, RAM_RADIUS, fired ? '#ff936da8' : '#ff916039');
+    circle(ctx, attack.target, RAM_RADIUS);
+    if (!fired) {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(attack.target.x, attack.target.y, RAM_RADIUS - 7, -Math.PI / 2,
+        -Math.PI / 2 + 2 * Math.PI * Math.min(1, attack.time / (RAM_WINDUP + RAM_AIR_TIME)));
+      ctx.stroke();
     }
   } else if (attack.kind === 'brace') {
     const angle = Math.atan2(attack.heading.y, attack.heading.x);

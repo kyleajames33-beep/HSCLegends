@@ -432,3 +432,120 @@ test('difficulty scales incoming hits while preserving the class default', () =>
     assert.equal(arena.health, MAX_HEALTH - damage);
   }
 });
+
+test('the Cryo Mortar waits for impact, hits a cluster and slows the survivors', () => {
+  const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon: 'cryo' });
+  arena.nextSpawn = 30;
+  const target = { x: 570, y: 390, kind: 'capsule', health: 4, hit: 0, cooldown: 30 };
+  const nearby = { x: 595, y: 415, kind: 'capsule', health: 4, hit: 0, cooldown: 30 };
+  const far = { x: 728, y: 450, kind: 'capsule', health: 4, hit: 0, cooldown: 30 };
+  arena.enemies.push(target, nearby, far);
+  for (let frame = 0; frame < 20; frame++) stepArena(arena, tick, still);
+  assert.equal(target.health, 4);
+  assert.equal(arena.devices[0].kind, 'cryo');
+  for (let frame = 0; frame < 12; frame++) stepArena(arena, tick, still);
+  assert.equal(target.health, 2);
+  assert.equal(nearby.health, 2);
+  assert.equal(far.health, 4);
+  assert.ok(target.hit > 1);
+});
+
+test('the Gyro Disc can hit an enemy once on each leg before returning', () => {
+  const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon: 'disc' });
+  arena.nextSpawn = 30;
+  const target = { x: 538, y: 378, kind: 'capsule', health: 4, hit: 0, cooldown: 30 };
+  arena.enemies.push(target);
+  stepArena(arena, tick, still);
+  arena.attackTime = 30;
+  for (let frame = 0; frame < 35; frame++) stepArena(arena, tick, still);
+  assert.equal(target.health, 3);
+  for (let frame = 0; frame < 70; frame++) stepArena(arena, tick, still);
+  assert.equal(target.health, 2);
+  assert.equal(arena.spores.length, 0);
+});
+
+test('Proximity Mines wait to arm and burst only when a target enters range', () => {
+  const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon: 'mine' });
+  arena.nextSpawn = 30;
+  const target = { x: 590, y: 378, kind: 'capsule', health: 4, hit: 0, cooldown: 30 };
+  arena.enemies.push(target);
+  stepArena(arena, tick, still);
+  const mine = arena.devices[0];
+  assert.equal(mine.kind, 'mine');
+  target.x = mine.x + 40;
+  target.y = mine.y;
+  for (let frame = 0; frame < 15; frame++) stepArena(arena, tick, still);
+  assert.equal(target.health, 4, 'mine is arming');
+  for (let frame = 0; frame < 12; frame++) stepArena(arena, tick, still);
+  assert.equal(target.health, 1);
+  assert.equal(arena.devices.length, 0);
+});
+
+test('Needler fires a fan after its tell and Medic restores a nearby ally', () => {
+  const arena = newArena('playing');
+  arena.nextSpawn = 30;
+  arena.attackTime = 30;
+  const needler = { x: 190, y: 355, kind: 'needler', health: 2, hit: 0 };
+  const medic = { x: 270, y: 370, kind: 'medic', health: 3, hit: 0 };
+  const patient = { x: 281, y: 329, kind: 'capsule', health: 1, hit: 0, cooldown: 30 };
+  arena.enemies.push(needler, medic, patient);
+  stepArena(arena, tick, still);
+  assert.equal(needler.attack.kind, 'fan');
+  assert.equal(medic.attack.kind, 'mend');
+  for (let frame = 0; frame < 55; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.enemyShots.length, 3);
+  assert.equal(patient.health, 1);
+  assert.equal(arena.health, MAX_HEALTH);
+  for (let frame = 0; frame < 8; frame++) stepArena(arena, tick, still);
+  assert.equal(patient.health, 3);
+});
+
+test('a Ram marks a fixed landing and a Dash can get the player clear', () => {
+  for (const dodge of [false, true]) {
+    const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon: 'spore' });
+    arena.nextSpawn = 30;
+    arena.attackTime = 30;
+    arena.upgrades = ['lightstep', 'slipstream'];
+    const ram = { x: 255, y: 372, kind: 'ram', health: 4, hit: 0 };
+    arena.enemies.push(ram);
+    stepArena(arena, tick, still);
+    assert.equal(ram.attack.kind, 'leap');
+    for (let frame = 0; frame < 59; frame++) stepArena(arena, tick, still);
+    if (dodge) {
+      assert.ok(game.activateDash(arena, { x: 0, y: -1 }));
+      assert.equal(arena.dashCooldown, 4);
+      assert.equal(game.activateDash(arena, still), false);
+    }
+    for (let frame = 0; frame < 18; frame++) stepArena(arena, tick, still);
+    assert.equal(arena.health, MAX_HEALTH - (dodge ? 0 : 24));
+    if (dodge) assert.ok(arena.player.y < 250);
+  }
+});
+
+test('field cells and new research paths reward collecting and interrupting attacks', () => {
+  const arena = newArena('research', 'spore', { map: 'microscope', length: 'quick', weapon: 'spore' });
+  assert.ok(researchUpgrades([], true, true).includes('field-magnet'));
+  assert.equal(researchUpgrades([], true).includes('field-magnet'), false);
+  assert.ok(completeResearch(arena, 'field-magnet'));
+  arena.phase = 'research';
+  assert.ok(completeResearch(arena, 'salvage-shield'));
+  arena.nextSpawn = 30;
+  arena.attackTime = 30;
+  arena.health = 65;
+  arena.defeated = 3;
+  arena.enemies.push({ ...arena.player, x: arena.player.x + 60, kind: 'drifter', health: 0, hit: 0 });
+  stepArena(arena, tick, still);
+  assert.equal(arena.cells[0].kind, 'repair');
+  stepArena(arena, tick, still);
+  assert.equal(arena.health, 77);
+  assert.equal(arena.pulseGuard, 3);
+
+  arena.upgrades = ['capacitor', 'emergency-pulse'];
+  arena.enemies.push({ x: arena.player.x + 92, y: arena.player.y, kind: 'needler', health: 3,
+    hit: 0, attack: { kind: 'fan', heading: { x: -1, y: 0 }, time: 0.3 } });
+  assert.ok(activatePulse(arena));
+  assert.equal(arena.health, 85);
+  assert.equal(arena.pulseCooldown, 8);
+  assert.equal(arena.enemies[0].attack, undefined);
+  assert.equal(game.activateDash(newArena('playing'), still), false);
+});

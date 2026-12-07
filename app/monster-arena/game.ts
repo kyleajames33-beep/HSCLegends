@@ -15,14 +15,22 @@ export const SENTRY_WINDUP = 1.15;
 export const COMPANION_PULSE_RADIUS = 148;
 export const COMPANION_PULSE_COOLDOWN = 10;
 export const COMPANION_PULSE_ANIMATION = 0.34;
+export const DASH_TIME = 0.23;
+export const NEEDLER_WINDUP = 0.85;
+export const MEDIC_WINDUP = 0.95;
+export const MEDIC_RANGE = 148;
+export const RAM_WINDUP = 0.95;
+export const RAM_AIR_TIME = 0.25;
+export const RAM_RADIUS = 70;
 
 export type Point = { x: number; y: number };
 export type Phase = 'ready' | 'playing' | 'paused' | 'research' | 'won' | 'lost';
 export type Companion = 'spore' | 'shell' | 'bastion';
-export type Upgrade = 'spread' | 'quicken' | 'wide-pulse' | 'pierce' | 'feedback' | 'pulse-guard' | 'recover';
+export type Upgrade = 'spread' | 'quicken' | 'wide-pulse' | 'pierce' | 'feedback' | 'pulse-guard' | 'recover'
+  | 'capacitor' | 'emergency-pulse' | 'lightstep' | 'slipstream' | 'field-magnet' | 'salvage-shield';
 export type ArenaMap = 'microscope' | 'thermal';
 export type RunLength = 'full' | 'quick';
-export type Weapon = 'spore' | 'scatter' | 'lance' | 'arc';
+export type Weapon = 'spore' | 'scatter' | 'lance' | 'arc' | 'cryo' | 'disc' | 'mine';
 export type Difficulty = 'explorer' | 'standard' | 'expert';
 export type ArenaOptions = Readonly<{ map: ArenaMap; length: RunLength; weapon?: Weapon; difficulty?: Difficulty }>;
 
@@ -35,6 +43,12 @@ export const WEAPONS = {
     range: 425, gap: 1.03, speed: 990, damage: 2, spread: 0, radius: 5 },
   arc: { name: 'Arc coil', description: 'Shots jump across nearby enemies.', colour: '#dcb3ff',
     range: 245, gap: 0.62, speed: 740, damage: 1, spread: 0, radius: 8 },
+  cryo: { name: 'Cryo mortar', description: 'Lobs a delayed freeze burst into crowds.', colour: '#aceeff',
+    range: 342, gap: 0.94, speed: 385, damage: 2, spread: 0, radius: 79 },
+  disc: { name: 'Gyro disc', description: 'Hits going out and again on its return to you.', colour: '#ffe2a6',
+    range: 262, gap: 0.81, speed: 490, damage: 1, spread: 0, radius: 12 },
+  mine: { name: 'Proximity mines', description: 'Place traps between you and pursuers. Lead them over the mines.', colour: '#ffb47e',
+    range: 295, gap: 1.03, speed: 320, damage: 3, spread: 0, radius: 85 },
 } as const;
 
 export const DIFFICULTIES = {
@@ -72,22 +86,41 @@ export const UPGRADES: Record<Upgrade, { name: string; description: string }> = 
   feedback: { name: 'Feedback loop', description: 'Each hit recharges Pulse by 0.4 seconds.' },
   'pulse-guard': { name: 'Pulse guard', description: 'Pulse blocks one hit for the next four seconds.' },
   recover: { name: 'Field repair', description: 'Restore up to 30 health.' },
+  capacitor: { name: 'Capacitor', description: 'Pulse recharges two seconds sooner.' },
+  'emergency-pulse': { name: 'Emergency pulse', description: 'Recover 8 health when Pulse interrupts an attack.' },
+  lightstep: { name: 'Lightstep', description: 'Move 15% faster.' },
+  slipstream: { name: 'Slipstream', description: 'Dash recharges in four seconds.' },
+  'field-magnet': { name: 'Field magnet', description: 'Collect cells from farther away.' },
+  'salvage-shield': { name: 'Salvage shield', description: 'Collect a cell to block one hit in the next three seconds.' },
 };
+const SOLO_UPGRADES = ['capacitor', 'lightstep', 'field-magnet'] as const;
 const BASE_UPGRADES = ['spread', 'quicken', 'wide-pulse', 'recover'] as const;
 const SPECIALISATIONS: Partial<Record<Upgrade, Upgrade>> = {
   spread: 'pierce', quicken: 'feedback', 'wide-pulse': 'pulse-guard',
+  capacitor: 'emergency-pulse', lightstep: 'slipstream', 'field-magnet': 'salvage-shield',
 };
 
 export function specialisationFor(upgrade: Upgrade): Upgrade | undefined {
   return SPECIALISATIONS[upgrade];
 }
-type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | BossKind;
+
+export function upgradeDescription(upgrade: Upgrade, weapon?: Weapon) {
+  if (weapon === 'cryo' || weapon === 'mine') {
+    if (upgrade === 'spread') return weapon === 'cryo' ? 'Lob two weaker shells to either side.' : 'Place two weaker mines to either side.';
+    if (upgrade === 'pierce') return 'Increase each blast radius by 19.';
+  }
+  if (weapon === 'disc' && upgrade === 'pierce') return 'The disc can hit one more enemy on each leg.';
+  return UPGRADES[upgrade].description;
+}
+type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | 'needler' | 'medic' | 'ram' | BossKind;
 export function isBoss(kind: EnemyKind): kind is BossKind {
   return kind === 'colony' || kind === 'kiln';
 }
 type EnemyAttack =
-  | { kind: 'charge' | 'dash' | 'beam' | 'brace'; heading: Point; time: number }
-  | { kind: 'pulse'; target: Point; time: number };
+  | { kind: 'charge' | 'dash' | 'beam' | 'brace' | 'fan'; heading: Point; time: number }
+  | { kind: 'pulse'; target: Point; time: number }
+  | { kind: 'mend'; time: number }
+  | { kind: 'leap'; origin: Point; target: Point; time: number };
 
 export type Enemy = Point & {
   kind: EnemyKind;
@@ -139,13 +172,22 @@ export const ENEMIES = {
   capsule: { radius: 25, health: 4, speed: 42, damage: 16, colour: '#bd9cfb' },
   sentry: { radius: 25, health: 3, speed: 53, damage: 12, colour: '#9bdcfb' },
   bulwark: { radius: 27, health: 5, speed: 46, damage: 18, colour: '#efb59f' },
+  needler: { radius: 19, health: 2, speed: 67, damage: 11, colour: '#ffa3da' },
+  medic: { radius: 20, health: 3, speed: 62, damage: 8, colour: '#a6ffdd' },
+  ram: { radius: 26, health: 4, speed: 55, damage: 16, colour: '#ffd298' },
   colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
   kiln: { radius: 43, health: 66, speed: 45, damage: 18, colour: '#ffab73' },
 };
 
-type Spore = Point & { velocity: Point; life: number; pierced?: Enemy | null };
+type Spore = Point & {
+  velocity: Point; life: number; pierced?: Enemy | null;
+  disc?: { turnAt: number; returning: boolean; hit: Enemy[] };
+};
+type Device = Point & { kind: 'cryo' | 'mine'; time: number; damage: number; radius: number };
+type EnemyShot = Point & { velocity: Point; life: number };
+type Cell = Point & { kind: 'repair' | 'charge'; life: number };
 type Arc = { from: Point; to: Point; time: number };
-type Impact = Point & { age: number; colour: string };
+type Impact = Point & { age: number; colour: string; radius?: number };
 
 export type Arena = {
   phase: Phase;
@@ -180,6 +222,12 @@ export type Arena = {
   arcs?: Arc[];
   moving?: boolean;
   hazard: Hazard | null;
+  devices?: Device[];
+  enemyShots?: EnemyShot[];
+  cells?: Cell[];
+  dashCooldown?: number;
+  dash?: Point & { remaining: number };
+  heading?: Point;
 };
 
 export function newArena(
@@ -217,6 +265,11 @@ function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
     if (arena.spawned % 4 === 1) kind = 'sentry';
     if (arena.wave === 3 && arena.spawned % 4 === 2) kind = 'bulwark';
   }
+  if (arena.options.weapon !== undefined && arena.wave > 1 && index === 1) {
+    if (arena.spawned % 4 === 2 && arena.wave === 2) kind = 'needler';
+    if (arena.spawned % 4 === 3) kind = 'medic';
+    if (arena.wave === 3 && arena.spawned % 4 === 1) kind = 'ram';
+  }
   if (arena.options.difficulty === 'expert' && arena.wave === 3 && arena.spawned % 4 === 2 && index === 1) {
     kind = 'sentry';
   }
@@ -236,7 +289,7 @@ function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
 }
 
 function hurt(arena: Arena, damage: number) {
-  if (arena.protection > 0) return;
+  if (arena.protection > 0 || arena.dash) return;
   arena.protection = 0.75;
   if (arena.pulseGuard > 0) {
     arena.pulseGuard = 0;
@@ -296,6 +349,44 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
         enemy.attack = undefined;
         enemy.cooldown = 3.25;
       }
+    } else if (attack.kind === 'fan') {
+      if (before < NEEDLER_WINDUP && attack.time >= NEEDLER_WINDUP) {
+        const angle = Math.atan2(attack.heading.y, attack.heading.x);
+        arena.enemyShots ??= [];
+        for (let offset = -1; offset <= 1; offset++) {
+          const aim = angle + offset * 0.27;
+          arena.enemyShots.push({ x: enemy.x, y: enemy.y, velocity: { x: Math.cos(aim), y: Math.sin(aim) }, life: 2.5 });
+        }
+      }
+      if (attack.time >= NEEDLER_WINDUP + 0.17) {
+        enemy.attack = undefined;
+        enemy.cooldown = 3.5;
+      }
+    } else if (attack.kind === 'mend') {
+      if (before < MEDIC_WINDUP && attack.time >= MEDIC_WINDUP) {
+        for (const ally of arena.enemies) {
+          if (ally.kind === 'medic' || ally.health <= 0 || distance(ally, enemy) > MEDIC_RANGE) continue;
+          ally.health = Math.min(ENEMIES[ally.kind].health, ally.health + 2);
+        }
+      }
+      if (attack.time >= MEDIC_WINDUP + 0.25) {
+        enemy.attack = undefined;
+        enemy.cooldown = 4.1;
+      }
+    } else if (attack.kind === 'leap') {
+      const land = RAM_WINDUP + RAM_AIR_TIME;
+      if (attack.time >= RAM_WINDUP) {
+        const progress = Math.min(1, (attack.time - RAM_WINDUP) / RAM_AIR_TIME);
+        enemy.x = attack.origin.x + (attack.target.x - attack.origin.x) * progress;
+        enemy.y = attack.origin.y + (attack.target.y - attack.origin.y) * progress;
+      }
+      if (before < land && attack.time >= land && distance(player, attack.target) <= RAM_RADIUS + PLAYER_RADIUS) {
+        hurt(arena, 24);
+      }
+      if (attack.time >= land + 0.2) {
+        enemy.attack = undefined;
+        enemy.cooldown = 4.2;
+      }
     } else if (attack.kind === 'brace' && attack.time >= 1.15) {
       enemy.attack = undefined;
       enemy.cooldown = 2.6;
@@ -325,6 +416,19 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
       enemy.attack = { kind: 'beam', heading: toward, time: 0 };
       return;
     }
+    if (enemy.kind === 'needler' && gap <= 255) {
+      enemy.attack = { kind: 'fan', heading: toward, time: 0 };
+      return;
+    }
+    if (enemy.kind === 'medic' && arena.enemies.some((ally) => ally.kind !== 'medic' &&
+      ally.health > 0 && ally.health < ENEMIES[ally.kind].health && distance(ally, enemy) <= MEDIC_RANGE)) {
+      enemy.attack = { kind: 'mend', time: 0 };
+      return;
+    }
+    if (enemy.kind === 'ram' && gap <= 250) {
+      enemy.attack = { kind: 'leap', origin: { x: enemy.x, y: enemy.y }, target: { ...player }, time: 0 };
+      return;
+    }
     if (enemy.kind === 'bulwark' && gap <= 220) {
       enemy.attack = { kind: 'brace', heading: toward, time: 0 };
       return;
@@ -332,7 +436,8 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
   }
 
   const speedScale = DIFFICULTIES[arena.options.difficulty ?? 'standard'].speed;
-  const stop = enemy.kind === 'sentry' ? 205 : radius + PLAYER_RADIUS - 2;
+  const stop = enemy.kind === 'sentry' ? 205 : enemy.kind === 'needler' ? 145 :
+    enemy.kind === 'medic' ? 110 : radius + PLAYER_RADIUS - 2;
   const travel = Math.min(speed * speedScale * slow * dt, Math.max(0, gap - stop));
   enemy.x += toward.x * travel;
   enemy.y += toward.y * travel;
@@ -423,10 +528,30 @@ function fireAtNearest(arena: Arena, dt: number) {
   const spread = weapon.spread + arena.upgrades.filter((upgrade) => upgrade === 'spread').length;
   for (let offset = -spread; offset <= spread; offset++) {
     const angle = Math.atan2(aim.y, aim.x) + offset * 0.23;
-    const life = arena.options.weapon === undefined
-      ? (sporeling ? 0.7 : 0.36)
-      : (weapon.range * rangeScale + 34) / weapon.speed;
-    arena.spores.push({ ...origin, velocity: { x: Math.cos(angle), y: Math.sin(angle) }, life });
+    const velocity = { x: Math.cos(angle), y: Math.sin(angle) };
+    if (arena.options.weapon === 'cryo' || arena.options.weapon === 'mine') {
+      const kind = arena.options.weapon;
+      const separation = kind === 'cryo' ? 118 : 60;
+      const dropDistance = Math.min(76, distance(arena.player, target) * 0.42);
+      const centre = kind === 'cryo' ? target : {
+        x: arena.player.x + aim.x * dropDistance, y: arena.player.y + aim.y * dropDistance,
+      };
+      const x = Math.max(12, Math.min(WIDTH - 12, centre.x + (-aim.y * separation * offset)));
+      const y = Math.max(12, Math.min(HEIGHT - 12, centre.y + (aim.x * separation * offset)));
+      arena.devices ??= [];
+      if (arena.devices.length >= 9) arena.devices.shift();
+      arena.devices.push({
+        x, y, kind, time: kind === 'cryo' ? 0.46 : 5.5, damage: offset ? 1 : weapon.damage,
+        radius: weapon.radius + (arena.upgrades.includes('pierce') ? 19 : 0),
+      });
+    } else {
+      const life = arena.options.weapon === undefined
+        ? (sporeling ? 0.7 : 0.36)
+        : (weapon.range * rangeScale + 34) / weapon.speed;
+      if (arena.options.weapon === 'disc') {
+        arena.spores.push({ ...origin, velocity, life: 2.15, disc: { turnAt: 2.15 - life, returning: false, hit: [] } });
+      } else arena.spores.push({ ...origin, velocity, life });
+    }
   }
   const rapid = arena.upgrades.filter((upgrade) => upgrade === 'quicken').length;
   arena.attackTime = weapon.gap * (sporeling ? 1 : 0.37 / 0.48) / (1 + 0.3 * rapid);
@@ -479,17 +604,31 @@ function advanceSpores(arena: Arena, dt: number) {
     spore.life -= dt;
     if (spore.life <= 0) return false;
     const from = { x: spore.x, y: spore.y };
+    const disc = spore.disc;
+    if (disc) {
+      if (!disc.returning && spore.life <= disc.turnAt) {
+        disc.returning = true;
+        disc.hit = [];
+      }
+      if (disc.returning) {
+        if (distance(spore, arena.player) <= 19) return false;
+        spore.velocity = direction(spore, arena.player);
+      }
+    }
     spore.x += spore.velocity.x * weapon.speed * dt;
     spore.y += spore.velocity.y * weapon.speed * dt;
+    if (disc && disc.hit.length >= (arena.upgrades.includes('pierce') ? 3 : 2)) return true;
     const enemy = arena.enemies.find((candidate) =>
-      candidate !== spore.pierced && candidate.health > 0 &&
+      candidate !== spore.pierced && !disc?.hit.includes(candidate) && candidate.health > 0 &&
       distance(candidate, spore) <= ENEMIES[candidate.kind].radius + weapon.radius);
     if (!enemy) return true;
     if (blocksShot(enemy, from)) {
       arena.impacts.push({ x: spore.x, y: spore.y, age: 0, colour: '#efb59f' });
+      if (disc) { disc.hit.push(enemy); return true; }
       return false;
     }
     hitByShot(arena, enemy, weapon.damage);
+    if (disc) { disc.hit.push(enemy); return true; }
     if (arena.options.weapon === 'arc' && spore.pierced === undefined) chainArc(arena, enemy);
     if (spore.pierced === undefined && arena.upgrades.includes('pierce')) {
       spore.pierced = enemy;
@@ -499,6 +638,68 @@ function advanceSpores(arena: Arena, dt: number) {
   });
 }
 
+function advanceDevices(arena: Arena, dt: number) {
+  if (!arena.devices) return;
+  arena.devices = arena.devices.filter((device) => {
+    device.time -= dt;
+    if (device.kind === 'cryo' && device.time > 0) return true;
+    if (device.kind === 'mine') {
+      if (device.time <= 0) return false;
+      if (device.time > 5.15 || !arena.enemies.some((enemy) =>
+        enemy.health > 0 && distance(enemy, device) <= device.radius)) return true;
+    }
+    const cryo = device.kind === 'cryo';
+    arena.impacts.push({ x: device.x, y: device.y, age: 0, colour: WEAPONS[device.kind].colour,
+      radius: device.radius });
+    for (const enemy of arena.enemies) {
+      if (enemy.health <= 0 || distance(enemy, device) > device.radius) continue;
+      hitByShot(arena, enemy, device.damage);
+      if (cryo && !isBoss(enemy.kind)) enemy.hit = Math.max(enemy.hit, 1.6);
+    }
+    return false;
+  });
+}
+
+function advanceEnemyShots(arena: Arena, dt: number) {
+  if (!arena.enemyShots) return;
+  arena.enemyShots = arena.enemyShots.filter((shot) => {
+    shot.life -= dt;
+    if (shot.life <= 0) return false;
+    shot.x += shot.velocity.x * 238 * dt;
+    shot.y += shot.velocity.y * 238 * dt;
+    if (distance(shot, arena.player) <= PLAYER_RADIUS + 5) {
+      hurt(arena, 12);
+      return false;
+    }
+    return shot.x >= 0 && shot.x <= WIDTH && shot.y >= 0 && shot.y <= HEIGHT;
+  });
+}
+
+function advanceCells(arena: Arena, dt: number) {
+  if (!arena.cells) return;
+  const range = arena.upgrades.includes('field-magnet') ? 72 : 34;
+  arena.cells = arena.cells.filter((cell) => {
+    cell.life -= dt;
+    if (cell.life <= 0) return false;
+    if (distance(cell, arena.player) > range) return true;
+    if (cell.kind === 'repair') arena.health = Math.min(MAX_HEALTH, arena.health + 12);
+    else {
+      arena.pulseCooldown = Math.max(0, arena.pulseCooldown - 4);
+      arena.dashCooldown = Math.max(0, (arena.dashCooldown ?? 0) - 2);
+    }
+    if (arena.upgrades.includes('salvage-shield')) arena.pulseGuard = Math.max(arena.pulseGuard, 3);
+    return false;
+  });
+}
+
+export function activateDash(arena: Arena, movement: Point): boolean {
+  if (arena.phase !== 'playing' || arena.options.weapon === undefined || (arena.dashCooldown ?? 0) > 0) return false;
+  const vector = movement.x || movement.y ? direction({ x: 0, y: 0 }, movement) : arena.heading ?? { x: arena.facing, y: 0 };
+  arena.dash = { ...vector, remaining: DASH_TIME };
+  arena.dashCooldown = arena.upgrades.includes('slipstream') ? 4 : 7;
+  return true;
+}
+
 export function pulseRadius(arena: Arena) {
   return COMPANION_PULSE_RADIUS * (arena.upgrades.includes('wide-pulse') ? 1.4 : 1);
 }
@@ -506,22 +707,25 @@ export function pulseRadius(arena: Arena) {
 export function activatePulse(arena: Arena): boolean {
   if (arena.phase !== 'playing' || arena.pulseCooldown > 0) return false;
 
-  arena.pulseCooldown = COMPANION_PULSE_COOLDOWN;
+  arena.pulseCooldown = COMPANION_PULSE_COOLDOWN - (arena.upgrades.includes('capacitor') ? 2 : 0);
   arena.pulseUsed = true;
   const radius = pulseRadius(arena);
   arena.pulseEffect = { ...arena.player, remaining: COMPANION_PULSE_ANIMATION, radius };
   if (arena.upgrades.includes('pulse-guard')) arena.pulseGuard = 4;
+  let interrupted = false;
   for (const enemy of arena.enemies) {
     if (enemy.health <= 0 || distance(enemy, arena.player) > radius) continue;
 
     enemy.health -= isBoss(enemy.kind) ? 1 : 2;
     enemy.hit = 0.35;
     if (!isBoss(enemy.kind) && enemy.attack) {
+      interrupted = true;
       enemy.attack = undefined;
       enemy.cooldown = 2;
     }
     arena.impacts.push({ x: enemy.x, y: enemy.y, age: 0, colour: COMPANIONS[arena.companion].colour });
   }
+  if (interrupted && arena.upgrades.includes('emergency-pulse')) arena.health = Math.min(MAX_HEALTH, arena.health + 8);
   return true;
 }
 
@@ -542,11 +746,19 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   }
   arena.protection = Math.max(0, arena.protection - dt);
   const player = arena.player;
-  player.x = Math.max(PLAYER_RADIUS, Math.min(WIDTH - PLAYER_RADIUS, player.x + movement.x * 210 * dt));
-  player.y = Math.max(PLAYER_RADIUS, Math.min(HEIGHT - PLAYER_RADIUS, player.y + movement.y * 210 * dt));
-  arena.moving = movement.x !== 0 || movement.y !== 0;
+  const dash = arena.dash;
+  if (arena.dashCooldown) arena.dashCooldown = Math.max(0, arena.dashCooldown - dt);
+  const vector = dash ?? movement;
+  const speed = dash ? 640 : arena.upgrades.includes('lightstep') ? 242 : 210;
+  const moveTime = dash ? Math.min(dt, dash.remaining) : dt;
+  player.x = Math.max(PLAYER_RADIUS, Math.min(WIDTH - PLAYER_RADIUS, player.x + vector.x * speed * moveTime));
+  player.y = Math.max(PLAYER_RADIUS, Math.min(HEIGHT - PLAYER_RADIUS, player.y + vector.y * speed * moveTime));
+  arena.moving = vector.x !== 0 || vector.y !== 0;
+  if (arena.moving && !dash) arena.heading = vector;
   if (arena.arcs) arena.arcs = arena.arcs.filter((arc) => (arc.time -= dt) > 0);
-  if (movement.x) arena.facing = Math.sign(movement.x);
+  if (vector.x) arena.facing = Math.sign(vector.x);
+  advanceCells(arena, dt);
+  advanceEnemyShots(arena, dt);
 
   const vent = activeVent(arena);
   if (vent?.firing && vent.cycle !== arena.ventHitCycle && covers(player, THERMAL_VENTS[vent.index])) {
@@ -577,23 +789,36 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
     moveEnemy(arena, enemy, dt);
     if (enemy.health <= 0) continue;
     const { radius, damage } = ENEMIES[enemy.kind];
-    if (distance(enemy, player) < radius + PLAYER_RADIUS) hurt(arena, damage);
+    if (enemy.attack?.kind !== 'leap' && distance(enemy, player) < radius + PLAYER_RADIUS) hurt(arena, damage);
   }
   if (arena.health === 0) return;
   if (!recipe && arena.spawned > 0) updateBoss(arena, dt);
   if (arena.health === 0) return;
+  if (dash) {
+    dash.remaining -= dt;
+    if (dash.remaining <= 0) arena.dash = undefined;
+  }
 
   fireAtNearest(arena, dt);
   advanceSpores(arena, dt);
-  const alive = arena.enemies.filter((enemy) => enemy.health > 0);
-  arena.defeated += arena.enemies.length - alive.length;
-  arena.enemies = alive;
+  advanceDevices(arena, dt);
+  arena.enemies = arena.enemies.filter((enemy) => {
+    if (enemy.health > 0) return true;
+    arena.defeated++;
+    if (arena.options.weapon !== undefined && arena.defeated % 4 === 0 && !isBoss(enemy.kind)) {
+      arena.cells ??= [];
+      arena.cells.push({ x: enemy.x, y: enemy.y, kind: arena.defeated % 8 === 0 ? 'charge' : 'repair', life: 12 });
+    }
+    return false;
+  });
   arena.impacts = arena.impacts.filter((impact) => {
     impact.age += dt;
     return impact.age < 0.26;
   });
 
   if (arena.enemies.length || arena.spawned < (recipe?.length ?? 1)) return;
+  arena.enemyShots = undefined;
+  arena.devices = undefined;
   if (recipe) {
     if (arena.wave < WAVE_COUNT) {
       arena.phase = 'research';
@@ -617,19 +842,21 @@ function advanceWave(arena: Arena) {
   arena.health = Math.min(MAX_HEALTH, arena.health + 20);
 }
 
-export function researchUpgrades(upgrades: readonly Upgrade[], correct: boolean): readonly Upgrade[] {
+export function researchUpgrades(
+  upgrades: readonly Upgrade[], correct: boolean, solo = false,
+): readonly Upgrade[] {
   if (!correct) return ['recover'];
   const first = upgrades[0];
   const specialisation = specialisationFor(first);
-  if (specialisation) {
-    const available = BASE_UPGRADES.filter((upgrade) => upgrade !== 'wide-pulse' || first !== 'wide-pulse');
-    return [specialisation, ...available];
-  }
-  return BASE_UPGRADES;
+  const choices = solo ? [...BASE_UPGRADES, ...SOLO_UPGRADES] : BASE_UPGRADES;
+  if (!specialisation) return choices;
+  const available = choices.filter((upgrade) =>
+    upgrade !== first || first === 'spread' || first === 'quicken');
+  return [specialisation, ...available];
 }
 
 export function completeResearch(arena: Arena, upgrade: Upgrade): boolean {
-  if (arena.phase !== 'research' || !researchUpgrades(arena.upgrades, true).includes(upgrade)) return false;
+  if (arena.phase !== 'research' || !researchUpgrades(arena.upgrades, true, arena.options.weapon !== undefined).includes(upgrade)) return false;
   advanceWave(arena);
   if (upgrade === 'recover') arena.health = Math.min(MAX_HEALTH, arena.health + 30);
   else arena.upgrades = [...arena.upgrades, upgrade];
