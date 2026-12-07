@@ -364,3 +364,71 @@ test('a classroom checkpoint resumes paused with its run state and piercing book
   assert.ok(completeResearch(research, 'recover'));
   assert.equal(research.researchAnswer, null);
 });
+
+test('the scatter fans out while the lance punches harder and the coil chains', () => {
+  const choices = { spread: 'scatter', damage: 'lance', chain: 'arc' };
+  for (const [effect, weapon] of Object.entries(choices)) {
+    const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon });
+    arena.nextSpawn = 30;
+    const primary = { x: 505, y: 380, kind: 'capsule', health: 4, hit: 0, cooldown: 50 };
+    const middle = { x: 540, y: 440, kind: 'capsule', health: 4, hit: 0, cooldown: 50 };
+    const end = { x: 589, y: 448, kind: 'capsule', health: 4, hit: 0, cooldown: 50 };
+    arena.enemies.push(primary, middle, end);
+    stepArena(arena, tick, still);
+    assert.equal(arena.spores.length, effect === 'spread' ? 3 : 1);
+    if (effect === 'spread') continue;
+
+    for (let frame = 0; frame < 15; frame++) stepArena(arena, tick, still);
+    assert.equal(primary.health, effect === 'damage' ? 2 : 3);
+    assert.equal(middle.health, effect === 'chain' ? 3 : 4);
+    assert.equal(end.health, effect === 'chain' ? 3 : 4);
+  }
+});
+
+test('Sentry holds its aimed lane and can be dodged or interrupted', () => {
+  for (const reaction of ['stand', 'dodge', 'interrupt']) {
+    const arena = newArena('playing');
+    arena.nextSpawn = 30;
+    arena.attackTime = 30;
+    const sentry = { x: arena.player.x - (reaction === 'interrupt' ? 136 : 228), y: arena.player.y, kind: 'sentry', health: 3, hit: 0 };
+    arena.enemies.push(sentry);
+    stepArena(arena, tick, still);
+    assert.equal(sentry.attack.kind, 'beam');
+    assert.equal(arena.health, MAX_HEALTH);
+    if (reaction === 'interrupt') {
+      assert.equal(activatePulse(arena), true);
+      assert.equal(sentry.attack, undefined);
+    }
+    for (let i = 0; i < 80; i++) stepArena(arena, tick, reaction === 'dodge' ? { x: 0, y: 1 } : still);
+    assert.equal(arena.health, MAX_HEALTH - (reaction === 'stand' ? 20 : 0));
+  }
+});
+
+test('Bulwark stops a frontal shot but takes damage from behind', () => {
+  const arena = newArena('playing');
+  arena.nextSpawn = 30;
+  arena.attackTime = 30;
+  const tank = { x: 540, y: 372, kind: 'bulwark', health: 5, hit: 0 };
+  arena.enemies.push(tank);
+  stepArena(arena, tick, still);
+  assert.equal(tank.attack.kind, 'brace');
+
+  arena.spores.push({ x: 501, y: 372, velocity: { x: 1, y: 0 }, life: 0.4 });
+  stepArena(arena, tick, still);
+  assert.equal(tank.health, 5);
+  assert.equal(arena.spores.length, 0);
+
+  arena.spores.push({ x: 579, y: 372, velocity: { x: -1, y: 0 }, life: 0.4 });
+  stepArena(arena, tick, still);
+  assert.equal(tank.health, 4);
+});
+
+test('difficulty scales incoming hits while preserving the class default', () => {
+  for (const [difficulty, damage] of [['explorer', 8], ['standard', 12], ['expert', 16]]) {
+    const arena = newArena('playing', 'spore', { map: 'microscope', length: 'full', difficulty });
+    arena.attackTime = 30;
+    arena.enemies.push({ x: arena.player.x + 25, y: arena.player.y, kind: 'drifter', health: 1, hit: 0 });
+    stepArena(arena, tick, still);
+    assert.equal(arena.health, MAX_HEALTH - damage);
+  }
+});

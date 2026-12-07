@@ -9,6 +9,9 @@ export const SKITTER_DASH_SECONDS = 0.42;
 export const SKITTER_DASH_SPEED = 345;
 export const CAPSULE_WINDUP = 1.05;
 export const CAPSULE_PULSE_RADIUS = 64;
+export const SENTRY_BEAM_REACH = 390;
+export const SENTRY_BEAM_WIDTH = 22;
+export const SENTRY_WINDUP = 1.15;
 export const COMPANION_PULSE_RADIUS = 148;
 export const COMPANION_PULSE_COOLDOWN = 10;
 export const COMPANION_PULSE_ANIMATION = 0.34;
@@ -19,7 +22,26 @@ export type Companion = 'spore' | 'shell' | 'bastion';
 export type Upgrade = 'spread' | 'quicken' | 'wide-pulse' | 'pierce' | 'feedback' | 'pulse-guard' | 'recover';
 export type ArenaMap = 'microscope' | 'thermal';
 export type RunLength = 'full' | 'quick';
-export type ArenaOptions = Readonly<{ map: ArenaMap; length: RunLength }>;
+export type Weapon = 'spore' | 'scatter' | 'lance' | 'arc';
+export type Difficulty = 'explorer' | 'standard' | 'expert';
+export type ArenaOptions = Readonly<{ map: ArenaMap; length: RunLength; weapon?: Weapon; difficulty?: Difficulty }>;
+
+export const WEAPONS = {
+  spore: { name: 'Spore launcher', description: 'Quick, steady shots for moving fights.', colour: '#b7efaa',
+    range: 310, gap: 0.48, speed: 610, damage: 1, spread: 0, radius: 6 },
+  scatter: { name: 'Scatter blaster', description: 'A close-range fan for catching crowds.', colour: '#ffd48a',
+    range: 156, gap: 0.66, speed: 680, damage: 1, spread: 1, radius: 7 },
+  lance: { name: 'Ion lance', description: 'Hard, long-range hits with a slower cycle.', colour: '#83e7fe',
+    range: 425, gap: 1.03, speed: 990, damage: 2, spread: 0, radius: 5 },
+  arc: { name: 'Arc coil', description: 'Shots jump across nearby enemies.', colour: '#dcb3ff',
+    range: 245, gap: 0.62, speed: 740, damage: 1, spread: 0, radius: 8 },
+} as const;
+
+export const DIFFICULTIES = {
+  explorer: { name: 'Explorer', description: 'Slower enemies and lighter hits.', speed: 0.84, damage: 0.65 },
+  standard: { name: 'Standard', description: 'The classroom challenge.', speed: 1, damage: 1 },
+  expert: { name: 'Expert', description: 'Heavier hits, faster enemies and mixed Sentry–Bulwark groups.', speed: 1.15, damage: 1.35 },
+} as const;
 export const DEFAULT_ARENA_OPTIONS: ArenaOptions = { map: 'microscope', length: 'full' };
 
 type BossKind = 'colony' | 'kiln';
@@ -59,12 +81,12 @@ const SPECIALISATIONS: Partial<Record<Upgrade, Upgrade>> = {
 export function specialisationFor(upgrade: Upgrade): Upgrade | undefined {
   return SPECIALISATIONS[upgrade];
 }
-type EnemyKind = 'drifter' | 'skitter' | 'capsule' | BossKind;
+type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | BossKind;
 export function isBoss(kind: EnemyKind): kind is BossKind {
   return kind === 'colony' || kind === 'kiln';
 }
 type EnemyAttack =
-  | { kind: 'charge' | 'dash'; heading: Point; time: number }
+  | { kind: 'charge' | 'dash' | 'beam' | 'brace'; heading: Point; time: number }
   | { kind: 'pulse'; target: Point; time: number };
 
 export type Enemy = Point & {
@@ -115,11 +137,14 @@ export const ENEMIES = {
   drifter: { radius: 19, health: 2, speed: 58, damage: 12, colour: '#99e6a3' },
   skitter: { radius: 15, health: 1, speed: 100, damage: 12, colour: '#ffd27c' },
   capsule: { radius: 25, health: 4, speed: 42, damage: 16, colour: '#bd9cfb' },
+  sentry: { radius: 25, health: 3, speed: 53, damage: 12, colour: '#9bdcfb' },
+  bulwark: { radius: 27, health: 5, speed: 46, damage: 18, colour: '#efb59f' },
   colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
   kiln: { radius: 43, health: 66, speed: 45, damage: 18, colour: '#ffab73' },
 };
 
 type Spore = Point & { velocity: Point; life: number; pierced?: Enemy | null };
+type Arc = { from: Point; to: Point; time: number };
 type Impact = Point & { age: number; colour: string };
 
 export type Arena = {
@@ -152,6 +177,8 @@ export type Arena = {
   enemies: Enemy[];
   spores: Spore[];
   impacts: Impact[];
+  arcs?: Arc[];
+  moving?: boolean;
   hazard: Hazard | null;
 };
 
@@ -186,6 +213,13 @@ function distance(a: Point, b: Point) {
 function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
   const thermal = arena.options.map === 'thermal';
   const angle = (arena.spawned * 2.4 + arena.wave + index * 1.91 + (thermal ? Math.PI / 2 : 0)) % (2 * Math.PI);
+  if (arena.options.weapon !== undefined && arena.wave > 1 && index === 0) {
+    if (arena.spawned % 4 === 1) kind = 'sentry';
+    if (arena.wave === 3 && arena.spawned % 4 === 2) kind = 'bulwark';
+  }
+  if (arena.options.difficulty === 'expert' && arena.wave === 3 && arena.spawned % 4 === 2 && index === 1) {
+    kind = 'sentry';
+  }
   if (thermal && arena.wave > 1 && index === 0 && kind === 'drifter' && arena.spawned % 2 === 0) {
     kind = 'capsule';
   }
@@ -222,7 +256,7 @@ function hurt(arena: Arena, damage: number) {
     }
     return;
   }
-  arena.health = Math.max(0, arena.health - damage);
+  arena.health = Math.max(0, arena.health - Math.round(damage * DIFFICULTIES[arena.options.difficulty ?? 'standard'].damage));
   if (arena.health === 0) arena.phase = 'lost';
 }
 
@@ -248,6 +282,23 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
         enemy.attack = undefined;
         enemy.cooldown = 2.1;
       }
+    } else if (attack.kind === 'beam') {
+      if (before < SENTRY_WINDUP && attack.time >= SENTRY_WINDUP) {
+        const x = player.x - enemy.x;
+        const y = player.y - enemy.y;
+        const forward = x * attack.heading.x + y * attack.heading.y;
+        const across = Math.abs(y * attack.heading.x - x * attack.heading.y);
+        if (forward >= 0 && forward <= SENTRY_BEAM_REACH && across <= SENTRY_BEAM_WIDTH + PLAYER_RADIUS) {
+          hurt(arena, 20);
+        }
+      }
+      if (attack.time >= SENTRY_WINDUP + 0.2) {
+        enemy.attack = undefined;
+        enemy.cooldown = 3.25;
+      }
+    } else if (attack.kind === 'brace' && attack.time >= 1.15) {
+      enemy.attack = undefined;
+      enemy.cooldown = 2.6;
     } else if (attack.kind === 'pulse') {
       if (before < CAPSULE_WINDUP && attack.time >= CAPSULE_WINDUP && distance(player, attack.target) <= CAPSULE_PULSE_RADIUS + PLAYER_RADIUS) {
         hurt(arena, 14);
@@ -270,9 +321,19 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
       enemy.attack = { kind: 'pulse', target: { ...player }, time: 0 };
       return;
     }
+    if (enemy.kind === 'sentry' && gap <= 295) {
+      enemy.attack = { kind: 'beam', heading: toward, time: 0 };
+      return;
+    }
+    if (enemy.kind === 'bulwark' && gap <= 220) {
+      enemy.attack = { kind: 'brace', heading: toward, time: 0 };
+      return;
+    }
   }
 
-  const travel = Math.min(speed * slow * dt, Math.max(0, gap - radius - PLAYER_RADIUS + 2));
+  const speedScale = DIFFICULTIES[arena.options.difficulty ?? 'standard'].speed;
+  const stop = enemy.kind === 'sentry' ? 205 : radius + PLAYER_RADIUS - 2;
+  const travel = Math.min(speed * speedScale * slow * dt, Math.max(0, gap - stop));
   enemy.x += toward.x * travel;
   enemy.y += toward.y * travel;
 }
@@ -345,7 +406,10 @@ function fireAtNearest(arena: Arena, dt: number) {
   arena.attackTime = Math.max(0, arena.attackTime - dt);
   if (arena.attackTime > 0) return;
   const origin = companionPosition(arena);
-  let range = arena.companion === 'spore' ? 310 : 190;
+  const weapon = WEAPONS[arena.options.weapon ?? 'spore'];
+  const sporeling = arena.companion === 'spore';
+  const rangeScale = sporeling ? 1 : 0.61;
+  let range = weapon.range * rangeScale;
   let target: Enemy | undefined;
   for (const enemy of arena.enemies) {
     const gap = distance(origin, enemy);
@@ -356,35 +420,77 @@ function fireAtNearest(arena: Arena, dt: number) {
   }
   if (!target) return;
   const aim = direction(origin, target);
-  const spread = arena.upgrades.filter((upgrade) => upgrade === 'spread').length;
+  const spread = weapon.spread + arena.upgrades.filter((upgrade) => upgrade === 'spread').length;
   for (let offset = -spread; offset <= spread; offset++) {
     const angle = Math.atan2(aim.y, aim.x) + offset * 0.23;
-    arena.spores.push({ ...origin, velocity: { x: Math.cos(angle), y: Math.sin(angle) }, life: arena.companion === 'spore' ? 0.7 : 0.36 });
+    const life = arena.options.weapon === undefined
+      ? (sporeling ? 0.7 : 0.36)
+      : (weapon.range * rangeScale + 34) / weapon.speed;
+    arena.spores.push({ ...origin, velocity: { x: Math.cos(angle), y: Math.sin(angle) }, life });
   }
   const rapid = arena.upgrades.filter((upgrade) => upgrade === 'quicken').length;
-  arena.attackTime = (arena.companion === 'spore' ? 0.48 : 0.37) / (1 + 0.3 * rapid);
+  arena.attackTime = weapon.gap * (sporeling ? 1 : 0.37 / 0.48) / (1 + 0.3 * rapid);
+}
+
+function hitByShot(arena: Arena, enemy: Enemy, damage: number) {
+  enemy.health -= damage;
+  if (arena.upgrades.includes('feedback')) arena.pulseCooldown = Math.max(0, arena.pulseCooldown - 0.4);
+  enemy.hit = arena.companion === 'spore' ? 0.35 : 0.12;
+  if (arena.companion !== 'spore' && !arena.shield && distance(enemy, arena.player) <= 155) {
+    arena.shieldCharge++;
+    if (arena.shieldCharge >= 5) arena.shield = true;
+  }
+  arena.impacts.push({ x: enemy.x, y: enemy.y, age: 0, colour: ENEMIES[enemy.kind].colour });
+}
+
+function blocksShot(enemy: Enemy, from: Point) {
+  const attack = enemy.attack;
+  if (attack?.kind !== 'brace') return false;
+  const incoming = direction(enemy, from);
+  return incoming.x * attack.heading.x + incoming.y * attack.heading.y > 0.32;
+}
+
+function chainArc(arena: Arena, first: Enemy) {
+  let previous = first;
+  const hit = new Set([first]);
+  for (let jump = 0; jump < 2; jump++) {
+    let next: Enemy | undefined;
+    let gap = 104;
+    for (const enemy of arena.enemies) {
+      if (enemy.health <= 0 || hit.has(enemy) || blocksShot(enemy, previous)) continue;
+      const distanceFromPrevious = distance(enemy, previous);
+      if (distanceFromPrevious < gap) {
+        gap = distanceFromPrevious;
+        next = enemy;
+      }
+    }
+    if (!next) return;
+    arena.arcs ??= [];
+    arena.arcs.push({ from: { x: previous.x, y: previous.y }, to: { x: next.x, y: next.y }, time: 0.15 });
+    hitByShot(arena, next, 1);
+    hit.add(next);
+    previous = next;
+  }
 }
 
 function advanceSpores(arena: Arena, dt: number) {
+  const weapon = WEAPONS[arena.options.weapon ?? 'spore'];
   arena.spores = arena.spores.filter((spore) => {
     spore.life -= dt;
     if (spore.life <= 0) return false;
-    spore.x += spore.velocity.x * 610 * dt;
-    spore.y += spore.velocity.y * 610 * dt;
+    const from = { x: spore.x, y: spore.y };
+    spore.x += spore.velocity.x * weapon.speed * dt;
+    spore.y += spore.velocity.y * weapon.speed * dt;
     const enemy = arena.enemies.find((candidate) =>
       candidate !== spore.pierced && candidate.health > 0 &&
-      distance(candidate, spore) <= ENEMIES[candidate.kind].radius + 6);
+      distance(candidate, spore) <= ENEMIES[candidate.kind].radius + weapon.radius);
     if (!enemy) return true;
-    enemy.health--;
-    if (arena.upgrades.includes('feedback')) arena.pulseCooldown = Math.max(0, arena.pulseCooldown - 0.4);
-    enemy.hit = arena.companion === 'spore' ? 0.35 : 0.12;
-    if (arena.companion !== 'spore' && !arena.shield && distance(enemy, arena.player) <= 155) {
-      arena.shieldCharge++;
-      if (arena.shieldCharge >= 5) arena.shield = true;
+    if (blocksShot(enemy, from)) {
+      arena.impacts.push({ x: spore.x, y: spore.y, age: 0, colour: '#efb59f' });
+      return false;
     }
-    arena.impacts.push({
-      x: enemy.x, y: enemy.y, age: 0, colour: ENEMIES[enemy.kind].colour,
-    });
+    hitByShot(arena, enemy, weapon.damage);
+    if (arena.options.weapon === 'arc' && spore.pierced === undefined) chainArc(arena, enemy);
     if (spore.pierced === undefined && arena.upgrades.includes('pierce')) {
       spore.pierced = enemy;
       return true;
@@ -438,6 +544,8 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   const player = arena.player;
   player.x = Math.max(PLAYER_RADIUS, Math.min(WIDTH - PLAYER_RADIUS, player.x + movement.x * 210 * dt));
   player.y = Math.max(PLAYER_RADIUS, Math.min(HEIGHT - PLAYER_RADIUS, player.y + movement.y * 210 * dt));
+  arena.moving = movement.x !== 0 || movement.y !== 0;
+  if (arena.arcs) arena.arcs = arena.arcs.filter((arc) => (arc.time -= dt) > 0);
   if (movement.x) arena.facing = Math.sign(movement.x);
 
   const vent = activeVent(arena);

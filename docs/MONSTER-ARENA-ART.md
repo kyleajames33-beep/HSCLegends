@@ -1,0 +1,34 @@
+# Monster Arena art
++
++The five runtime WebP files live in `public/monster-arena/`. The two overhead floors are 1260 × 900. The sprite images use four even columns and transparent alpha.
++
++| Asset | Rows from top to bottom |
++| --- | --- |
++| companions.webp | Scout, Sporeling, Shellback, Bastion |
++| enemies.webp | Drifter, Skitter, Capsule, Sentry |
++| heavyweights.webp | Bulwark, Colony, Kiln Warden |
++
++The boss rows use idle, shift, wind-up and attack frames. The other rows use four movement frames. Attack geometry and vents are rendered above the floors to match collision checks.
++
++## Art briefs
++
++### microscope
+
+Use case: stylized-concept. Final illustrated game environment background for HSC Legends, full bleed landscape close to 7:5 canvas. Strictly overhead, orthographic, high-end 2D hand-painted science-fantasy action roguelite art. A giant round microscope specimen platform occupying almost the whole room, matte dark teal numbered-free floor plates with a subtle grid and concentric brass rings, understated malachite agar stains, tiny glowing spores, dark polished steel rim. Layered perimeter details: condenser machinery, glass petri dishes, hoses, icy aqua and jade calibration lights at the corners. Raised details stay in a thin perimeter strip. The broad walkable centre must be clear, low contrast and dark teal-blue for bright enemies and attack warnings drawn later. Sweeping cyan light and subtle grain, strong authored staging, illustrated texture; completely flat overhead view so hit detection reads accurately. No characters, weapons, labels, text, UI, logos, deep perspective, or foreground object in the middle. Crisp details at the corners and matte negative space through the playfield.
+
+### thermal
+
+Use case: stylized-concept. Final illustrated game environment background for HSC Legends, full bleed landscape close to 7:5. Strictly overhead orthographic hand-painted science-fantasy action roguelite art. A containment furnace lab built of slate purple ceramic tiles and dark rust-red cast iron, viewed straight down. Broad, open playable central floor in low-contrast dark plum, scratched ceramic tile pattern, patches of heat staining, thin brass piping and embossed arrowless gutter lines. Atmospheric edge lighting, ember glows in the perimeter, machines and coolant pipes tightly cropped on the outer edges. A deliberate warm contrast to a teal microscope room. Grates and active heat warnings are layered in by the engine so paint a continuous unobstructed central floor with no prominently marked vents. No characters, text, lettering, UI, signage, logos or perspective vanishing point. Tactile lighting and subtle painterly texture with readable floor.
+
+### companions
+
+Use case: stylized-concept. Shippable 2D raster sprite atlas on genuinely transparent pixel alpha. Square canvas, exact even 4 by 4 matrix of 16 separate equally-sized frames with centres at 12.5%, 37.5%, 62.5%, 87.5% of canvas across and down. No labels or borders. Each ROW is the same character held precisely on model and facing lower-right with a slight overhead three-quarter game view; frame columns 1–4 are the natural four-beat seamless walk/floating loop: neutral, step up, neutral with opposite foot, step down. Keep each silhouette from touching its cell edge, add generous fully transparent gutters and margin. Row 1 original teal-and-ivory field researcher bot with mint visor, short sturdy legs, twin tiny bronze sensor antennae. Row 2 Sporeling, a jaunty tiny white-stem mushroom critter with green rounded cap, yellow-green luminous spots and two dark eyes. Row 3 Shellback, plump low blue pillbug creature with sweeping glass shell plates and visible stubby legs. Row 4 Bastion, larger golden evolved beetle with amber luminous plates, slate body and two short horn ridges. Stylish readability at 45px, confident dark outlines, graphic high-quality hand-painted cel shading, science-fantasy HSC Legends original designs, no other objects, floor, contact shadows, text, sheet grids or watermarks. All four frames within each row use identical colours, proportions, line weight and scale.
+
+### foes
+
+Use case: stylized-concept. Shippable 2D raster enemy sprite atlas for an original science-fantasy action game. Genuine transparent alpha, square, exact even 4 by 4 grid of 16 independent equally-sized frames with centres at 12.5%, 37.5%, 62.5%, 87.5% horizontally and vertically. Each row is one enemy in four successive stances of the same seamless walk/floating loop, consistent pose framing, footprint, colours, and silhouette per row. Row 1 Drifter: squat bright jade amoeba with a round membrane and two visible nuclei, bobs. Row 2 Skitter: amber tri-legged bug with pointed triangular shell and two mandible sensors, skitters slightly. Row 3 Capsule: purple spiny ovoid with lilac aperture and ring bands, bobs. Row 4 Sentry: cool pale blue crystalline turret critter, bulky four-leg silhouette with a circular glowing core, a gentle up/down charge, distinct from the triangular skitter and purple capsule. Three-quarter slightly overhead, all facing bottom-right. Fine dark clean outlines and smooth multiply cel shadows, read clearly at 40px, jewel colours, polished game character design. Every sprite isolated with transparent margins in its own 25%-square cell. No grid marks, lettering, labels, stray effects, shadows on the ground, watermarks, or scenery.
+
+### heavyweights
+
+Use case: stylized-concept. Original four-frame sprite atlas for three HSC Legends arena enemies, production-ready genuinely transparent alpha. Landscape 4 columns by 3 equal square rows (4:3 canvas); cell centres evenly spaced at 12.5/37.5/62.5/87.5% horizontally and 16.7/50/83.3% vertically. All 12 images separate with generous blank transparent gutter and no grid or labels. In every row show same creature, scale and facing slightly lower-right from 3/4 overhead. Row 1 Bulwark, auburn ceramic tortoise tank, broad angular red/copper plates and a huge front shield integrated with body, squat tough legs. Four frames easy walk loop. Row 2 Colony boss, huge layered dark jade amoeba fungus with teal glowing core, layered glassy membrane and multiple crawling roots. Columns are idle, weight shift, visibly wind up for a burst, and the attack pose with core wide open. All effects contained. Row 3 Kiln Warden boss, bulky furnace automaton, massive shoulders and broad charcoal metal body with hot orange arc-lit furnace chest, squat heavy legs and grasping cast iron claws. Idle, heavy weight shift, wind-up, attack frame with open furnace chest. Rich hand-painted cel shading, dark readable outlines, aesthetically polished textured science-fantasy game art. Dramatically different silhouettes, same designs within row. No ground, scenery, contact shadow, extra particles outside silhouettes, words, logos or shading behind the characters.
+

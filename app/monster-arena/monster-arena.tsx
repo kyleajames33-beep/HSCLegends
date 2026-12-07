@@ -8,7 +8,7 @@ import type { ResearchQuestion } from '@/lib/monster-roster';
 import {
   activatePulse, ARENA_MAPS, bossMaxHealth, COMPANIONS, completeResearch, DEFAULT_ARENA_OPTIONS,
   direction, HEIGHT, isBoss, MAX_HEALTH, newArena, researchUpgrades, specialisationFor, stepArena, UPGRADES,
-  WAVE_COUNT, WIDTH, type Arena, type ArenaOptions, type Companion, type Phase, type Point, type Upgrade,
+  WAVE_COUNT, WEAPONS, WIDTH, type Arena, type ArenaOptions, type Companion, type Phase, type Point, type Upgrade,
 } from './game';
 
 const MOVEMENT = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd']);
@@ -256,7 +256,7 @@ export default function MonsterArena({
                   ? options.map === 'thermal'
                     ? 'Watch the grates. Move clear when they light up.'
                     : 'Move with WASD, arrows, or touch and hold. Trigger a pulse when enemies get close.'
-                  : COMPANIONS[companion].description}
+                  : `${WEAPONS[options.weapon ?? 'spore'].name} · ${COMPANIONS[companion].name}`}
               </p>
               {(!ended || allowReplay) && (
                 <button ref={action} type="button" onClick={() => changePhase('playing', status.phase !== 'paused')}
