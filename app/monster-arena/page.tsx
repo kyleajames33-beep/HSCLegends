@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import MonsterArena from './monster-arena';
+import SoloArena from './solo-arena';
 
 export const metadata: Metadata = { title: 'Monster Arena · HSC Legends' };
 
@@ -13,9 +13,12 @@ export default function MonsterArenaPage() {
         </Link>
         <div className="mb-4 mt-2">
           <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Monster Arena</h1>
-          <p className="mt-1 text-sm text-[#aacec2] sm:text-base">Survive the microscope colony with your spore companion.</p>
+          <p className="mt-1 text-sm text-[#aacec2] sm:text-base">Survive the microscope colony and train the creatures you discover.</p>
         </div>
-        <MonsterArena />
+        <SoloArena />
+        <Link href="/monster-arena/classroom" className="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-[#aacec2] underline">
+          Host or join a classroom run
+        </Link>
       </div>
     </main>
   );
