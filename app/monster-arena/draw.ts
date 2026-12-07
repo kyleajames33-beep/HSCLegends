@@ -1,6 +1,7 @@
 import {
-  BURST_RADIUS, companionPosition, COMPANIONS, ENEMIES, HEIGHT, SWEEP_HALF_WIDTH, WIDTH,
-  type Arena, type Hazard, type Point,
+  BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, companionPosition, COMPANIONS, ENEMIES, HEIGHT,
+  SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP, SWEEP_HALF_WIDTH, WIDTH,
+  type Arena, type Enemy, type Hazard, type Point,
 } from './game';
 
 type Art = {
@@ -32,6 +33,7 @@ export function createPainter(context: CanvasRenderingContext2D) {
     context.drawImage(backdrop, 0, 0);
 
     if (arena.hazard) paintHazard(context, arena.hazard);
+    for (const enemy of arena.enemies) paintEnemyAttack(context, enemy);
     for (const enemy of arena.enemies) {
       const { colour, radius, health } = ENEMIES[enemy.kind];
       if (enemy.kind === 'colony') {
@@ -160,6 +162,49 @@ function paintBackdrop(ctx: CanvasRenderingContext2D) {
     const point = { x: (i * 137) % WIDTH, y: (i * 107) % HEIGHT };
     circle(ctx, point, 0.8 + i % 4 * 0.65, i % 11 ? '#a6e9c923' : '#a6e9c955');
   }
+}
+
+function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
+  const attack = enemy.attack;
+  if (!attack) return;
+  ctx.save();
+  if (attack.kind === 'charge') {
+    const reach = SKITTER_DASH_SPEED * SKITTER_DASH_SECONDS;
+    const progress = attack.time / SKITTER_WINDUP;
+    ctx.translate(enemy.x, enemy.y);
+    ctx.rotate(Math.atan2(attack.heading.y, attack.heading.x));
+    ctx.fillStyle = '#ffd27c24';
+    ctx.fillRect(0, -18, reach, 36);
+    ctx.strokeStyle = '#ffd27c';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([9, 6]);
+    ctx.strokeRect(0, -18, reach, 36);
+    ctx.fillStyle = '#ffd27c75';
+    ctx.fillRect(0, -18, reach * progress, 36);
+  } else if (attack.kind === 'dash') {
+    ctx.strokeStyle = '#ffd27c80';
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(enemy.x - attack.heading.x * 28, enemy.y - attack.heading.y * 28);
+    ctx.lineTo(enemy.x, enemy.y);
+    ctx.stroke();
+  } else if (attack.kind === 'pulse') {
+    const fired = attack.time >= CAPSULE_WINDUP;
+    ctx.strokeStyle = '#e1cbff';
+    ctx.lineWidth = fired ? 4 : 2;
+    ctx.setLineDash(fired ? [] : [7, 6]);
+    circle(ctx, attack.target, CAPSULE_PULSE_RADIUS, fired ? '#b78bf099' : '#b78bf037');
+    circle(ctx, attack.target, CAPSULE_PULSE_RADIUS);
+    if (!fired) {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(attack.target.x, attack.target.y, CAPSULE_PULSE_RADIUS - 5, -Math.PI / 2,
+        -Math.PI / 2 + 2 * Math.PI * attack.time / CAPSULE_WINDUP);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 function paintHazard(ctx: CanvasRenderingContext2D, hazard: Hazard) {
