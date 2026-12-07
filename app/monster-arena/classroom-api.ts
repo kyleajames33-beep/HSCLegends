@@ -1,19 +1,39 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CLASS_QUESTION_SETS } from '@/lib/monster-roster';
+import type { ArenaOptions } from './game';
 import type { ArenaResult } from './monster-arena';
+
+export type ClassSettings = ArenaOptions & { questionSet: keyof typeof CLASS_QUESTION_SETS };
+export const DEFAULT_CLASS_SETTINGS: ClassSettings = { map: 'microscope', length: 'full', questionSet: 'reproduction' };
+
+export function roomSettings(value?: ClassSettings): ClassSettings {
+  return value ?? DEFAULT_CLASS_SETTINGS;
+}
 
 export type PlayerStatus = {
   alias: string;
   code: string;
   phase: 'lobby' | 'playing' | 'finished' | 'closed';
   result: ArenaResult | null;
+  settings?: ClassSettings;
 };
 
 type Score = { alias: string; cleared: boolean | null; wave: number | null; defeated: number | null; seconds: number | null };
-export type HostStatus = { code: string; started: boolean; players: Score[] };
+export type HostStatus = { code: string; started: boolean; players: Score[]; settings?: ClassSettings };
 export type HostAction = 'create' | 'start' | 'read' | 'close';
 
 export function hostRoom(client: SupabaseClient, action: HostAction) {
   return rpc<HostStatus | null>(client, 'monster_class_host', { p_action: action });
+}
+
+export function setupRoom(client: SupabaseClient, code: string | null, settings: ClassSettings) {
+  // Default rooms also work against installations waiting for the settings migration.
+  if (code === null && settings.map === 'microscope' && settings.length === 'full' && settings.questionSet === 'reproduction') {
+    return hostRoom(client, 'create');
+  }
+  return rpc<HostStatus>(client, 'monster_class_setup', {
+    p_code: code, p_question_set: settings.questionSet, p_map: settings.map, p_length: settings.length,
+  });
 }
 
 export function joinRoom(client: SupabaseClient, code: string, alias: string, ticket: string) {
