@@ -5,7 +5,7 @@ import { createPainter } from './draw';
 import ResearchCard, { arenaButton } from './research-card';
 import type { ResearchQuestion } from '@/lib/monster-roster';
 import {
-  COMPANIONS, completeResearch, direction, ENEMIES, HEIGHT, MAX_HEALTH,
+  activatePulse, COMPANIONS, completeResearch, direction, ENEMIES, HEIGHT, MAX_HEALTH,
   newArena, stepArena, UPGRADES, WAVE_COUNT, WIDTH,
   type Arena, type Companion, type Phase, type Point, type Upgrade,
 } from './game';
@@ -30,6 +30,7 @@ function readStatus(arena: Arena) {
   return {
     phase: arena.phase, health: arena.health, wave: arena.wave, defeated: arena.defeated,
     time: Math.floor(arena.elapsed), bossHealth: boss?.health ?? null,
+    pulseSeconds: Math.ceil(arena.pulseCooldown), pulseUsed: arena.pulseUsed,
   };
 }
 
@@ -100,7 +101,8 @@ export default function MonsterArena({
       const next = readStatus(game);
       if (next.phase !== previousStatus.phase || next.time !== previousStatus.time ||
           next.health !== previousStatus.health || next.wave !== previousStatus.wave ||
-          next.defeated !== previousStatus.defeated || next.bossHealth !== previousStatus.bossHealth) {
+          next.defeated !== previousStatus.defeated || next.bossHealth !== previousStatus.bossHealth ||
+          next.pulseSeconds !== previousStatus.pulseSeconds || next.pulseUsed !== previousStatus.pulseUsed) {
         previousStatus = next;
         setStatus(next);
       }
@@ -140,6 +142,13 @@ export default function MonsterArena({
     requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true }));
   }
 
+  function firePulse() {
+    const game = arena.current;
+    if (!game || !activatePulse(game)) return;
+    setStatus(readStatus(game));
+    canvas.current?.focus({ preventScroll: true });
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLCanvasElement>) {
     if (arena.current?.phase !== 'playing') return;
     if (event.key === 'Escape') {
@@ -147,9 +156,14 @@ export default function MonsterArena({
       return;
     }
     const key = event.key.toLowerCase();
-    if (!MOVEMENT.has(key) || event.metaKey || event.ctrlKey || event.altKey) return;
-    event.preventDefault();
-    keys.current.add(key);
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (key === ' ') {
+      event.preventDefault();
+      if (!event.repeat) firePulse();
+    } else if (MOVEMENT.has(key)) {
+      event.preventDefault();
+      keys.current.add(key);
+    }
   }
 
   function pointerTarget(event: PointerEvent<HTMLCanvasElement>) {
@@ -223,7 +237,9 @@ export default function MonsterArena({
                 {status.phase === 'won' ? 'Colony cleared' : status.phase === 'lost' ? 'Run over' : status.phase === 'paused' ? 'Paused' : 'Enter the arena'}
               </h2>
               <p className="my-2 text-sm text-[#b4d3c9] sm:my-3">
-                {ended ? `${status.defeated} defeated · ${clock}` : COMPANIONS[companion].description}
+                {ended ? `${status.defeated} defeated · ${clock}` : status.phase === 'ready'
+                  ? 'Move with WASD, arrows, or touch and hold. Trigger a pulse when enemies get close.'
+                  : COMPANIONS[companion].description}
               </p>
               {(!ended || allowReplay) && (
                 <button ref={action} type="button" onClick={() => changePhase('playing', status.phase !== 'paused')}
@@ -250,9 +266,23 @@ export default function MonsterArena({
           )}
         </ResearchCard>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-b-2xl border border-[#365951] bg-[#152c2e] px-3 py-2 text-xs text-[#b4d3c9] sm:px-5 sm:py-3 sm:text-sm">
-        <p id="arena-controls">Move with WASD or arrow keys, or touch and hold to steer.</p>
-        <p className="font-bold tabular-nums">{status.defeated} defeated · {clock}</p>
+      <div className="flex items-center justify-between gap-3 rounded-b-2xl border border-[#365951] bg-[#152c2e] px-3 py-2 text-xs text-[#b4d3c9] sm:px-5 sm:py-3 sm:text-sm">
+        <div className="space-y-1">
+          <p id="arena-controls">{status.phase === 'playing' && status.wave === 1 && !status.pulseUsed
+            ? 'Use Pulse when enemies cross the ring.'
+            : 'Move with WASD, arrows, or touch and hold.'}</p>
+          <p className="font-bold tabular-nums">{status.defeated} defeated · {clock}</p>
+        </div>
+        <button type="button" aria-keyshortcuts="Space"
+          disabled={status.phase !== 'playing' || status.pulseSeconds > 0}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            if (event.pointerType === 'touch' && event.button === 0) firePulse();
+          }} onClick={firePulse}
+          className={`${arenaButton} min-w-28 shrink-0 touch-manipulation text-center`}>
+          <span className="block">Companion pulse</span>
+          <span className="block text-xs font-semibold">{status.pulseSeconds > 0 ? `Ready in ${status.pulseSeconds}s` : 'Space or tap'}</span>
+        </button>
       </div>
       {ended && resultAction?.({
         won: status.phase === 'won', wave: status.wave, defeated: status.defeated, seconds: status.time,
