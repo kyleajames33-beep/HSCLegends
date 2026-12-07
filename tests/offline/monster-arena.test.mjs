@@ -117,3 +117,43 @@ test('Shellback blocks one hit and Bastion adds a damaging shockwave', () => {
     assert.equal(arena.enemies[0].health, before - (companion === 'bastion' ? 3 : 0));
   }
 });
+
+test('a Skitter marks a fixed line before dashing, so a sidestep works', () => {
+  const arena = newArena('playing');
+  arena.attackTime = 10;
+  arena.nextSpawn = 10;
+  const skitter = { x: arena.player.x - 120, y: arena.player.y, kind: 'skitter', health: 1, hit: 0 };
+  arena.enemies.push(skitter);
+  stepArena(arena, tick, still);
+  assert.equal(skitter.attack.kind, 'charge');
+
+  const y = skitter.y;
+  const x = skitter.x;
+  for (let i = 0; i < 24; i++) stepArena(arena, tick, { x: 0, y: 1 });
+  assert.equal(skitter.x, x, 'the wind-up holds the Skitter in place');
+  for (let i = 0; i < 48 && skitter.attack; i++) stepArena(arena, tick, still);
+  assert.equal(skitter.attack, undefined);
+  assert.ok(skitter.x > x + 100);
+  assert.ok(Math.abs(skitter.y - y) < 3, 'the dash sticks to the marked line');
+  assert.equal(arena.health, MAX_HEALTH);
+});
+
+test('a Capsule marks the ground, then deals damage once unless the player leaves', () => {
+  for (const dodge of [false, true]) {
+    const arena = newArena('playing');
+    arena.attackTime = 10;
+    arena.nextSpawn = 10;
+    const capsule = { x: arena.player.x - 165, y: arena.player.y, kind: 'capsule', health: 4, hit: 0 };
+    arena.enemies.push(capsule);
+    stepArena(arena, tick, still);
+    assert.equal(capsule.attack.kind, 'pulse');
+    const marker = capsule.attack.target;
+    for (let i = 0; i < 57; i++) stepArena(arena, tick, dodge ? { x: 0, y: -1 } : still);
+    assert.equal(arena.health, MAX_HEALTH, 'the ring gives the player time to move');
+    assert.equal(capsule.attack.target, marker, 'the marked spot stays fixed');
+    for (let i = 0; i < 23; i++) stepArena(arena, tick, still);
+    assert.equal(arena.health, MAX_HEALTH - (dodge ? 0 : 14));
+    assert.equal(capsule.attack, undefined);
+    assert.ok(capsule.cooldown > 0);
+  }
+});
