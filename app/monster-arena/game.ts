@@ -6,7 +6,21 @@ export const BURST_RADIUS = 102;
 export const SWEEP_HALF_WIDTH = 55;
 
 export type Point = { x: number; y: number };
-export type Phase = 'ready' | 'playing' | 'paused' | 'won' | 'lost';
+export type Phase = 'ready' | 'playing' | 'paused' | 'research' | 'won' | 'lost';
+export type Companion = 'spore' | 'shell' | 'bastion';
+export type Upgrade = 'spread' | 'quicken' | 'recover';
+
+export const COMPANIONS: Record<Companion, { name: string; description: string; colour: string }> = {
+  spore: { name: 'Sporeling', description: 'Long-range spores slow enemies on hit.', colour: '#b4eeaa' },
+  shell: { name: 'Shellback', description: 'Close-range shots build a shield that absorbs one hit.', colour: '#90dffa' },
+  bastion: { name: 'Bastion', description: 'Shield impacts send out a ring that damages nearby enemies.', colour: '#ffd78a' },
+};
+
+export const UPGRADES: Record<Upgrade, { name: string; description: string }> = {
+  spread: { name: 'Forked shot', description: 'Fire two extra shots at an angle.' },
+  quicken: { name: 'Rapid cycle', description: 'Fire 30% more often.' },
+  recover: { name: 'Field repair', description: 'Restore up to 30 health.' },
+};
 type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'colony';
 type Enemy = Point & {
   kind: EnemyKind;
@@ -21,17 +35,31 @@ export type Hazard = Point & {
 };
 
 const PLAYER_RADIUS = 20;
-const SPAWN_INTERVAL = 1.1;
-const WAVE_RECIPES: EnemyKind[][] = [
-  ['drifter', 'drifter', 'drifter', 'drifter', 'drifter', 'drifter'],
-  ['drifter', 'skitter', 'drifter', 'skitter', 'drifter', 'skitter', 'skitter', 'drifter'],
-  ['capsule', 'drifter', 'skitter', 'drifter', 'capsule', 'skitter', 'drifter', 'skitter', 'capsule', 'skitter'],
+const WAVE_RECIPES: EnemyKind[][][] = [
+  [
+    ['drifter', 'drifter'], ['drifter', 'drifter', 'skitter'], ['drifter', 'skitter', 'drifter'],
+    ['drifter', 'drifter', 'skitter'], ['drifter', 'skitter', 'skitter'],
+    ['skitter', 'drifter'], ['drifter', 'drifter', 'drifter'], ['drifter', 'skitter', 'drifter'],
+  ],
+  [
+    ['drifter', 'skitter', 'drifter'], ['capsule', 'drifter', 'skitter'], ['skitter', 'skitter', 'drifter'],
+    ['capsule', 'skitter', 'drifter'], ['capsule', 'skitter', 'skitter'], ['drifter', 'skitter', 'drifter'],
+    ['capsule', 'drifter', 'drifter'], ['skitter', 'skitter', 'skitter'], ['capsule', 'drifter', 'skitter'],
+  ],
+  [
+    ['capsule', 'drifter', 'skitter'], ['capsule', 'skitter', 'skitter'], ['drifter', 'capsule', 'drifter'],
+    ['capsule', 'skitter', 'skitter', 'drifter'], ['capsule', 'capsule', 'skitter'],
+    ['drifter', 'skitter', 'skitter', 'drifter'], ['capsule', 'capsule', 'skitter', 'skitter'],
+    ['capsule', 'skitter', 'drifter'], ['skitter', 'skitter', 'drifter'], ['capsule', 'capsule', 'skitter', 'skitter'],
+  ],
 ];
+const MAX_ACTIVE_SECONDS = 330;
+export const TOTAL_ENEMIES = WAVE_RECIPES.flat(2).length + 1;
 export const ENEMIES = {
   drifter: { radius: 19, health: 2, speed: 58, damage: 12, colour: '#99e6a3' },
   skitter: { radius: 15, health: 1, speed: 121, damage: 9, colour: '#ffd27c' },
   capsule: { radius: 25, health: 4, speed: 42, damage: 16, colour: '#bd9cfb' },
-  colony: { radius: 43, health: 44, speed: 38, damage: 20, colour: '#78f3d6' },
+  colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
 };
 
 type Spore = Point & { velocity: Point; life: number };
@@ -39,6 +67,11 @@ type Impact = Point & { age: number; colour: string };
 
 export type Arena = {
   phase: Phase;
+  companion: Companion;
+  upgrades: Upgrade[];
+  shield: boolean;
+  shieldCharge: number;
+  shockwave: number;
   player: Point;
   facing: number;
   health: number;
@@ -58,9 +91,9 @@ export type Arena = {
   hazard: Hazard | null;
 };
 
-export function newArena(phase: Phase = 'ready'): Arena {
+export function newArena(phase: Phase = 'ready', companion: Companion = 'spore'): Arena {
   return {
-    phase, player: { x: WIDTH / 2, y: HEIGHT * 0.62 }, facing: 1,
+    phase, companion, upgrades: [], shield: false, shieldCharge: 0, shockwave: 0, player: { x: WIDTH / 2, y: HEIGHT * 0.62 }, facing: 1,
     health: MAX_HEALTH, protection: 0, elapsed: 0, wave: 1, defeated: 0,
     waveTime: 0, spawned: 0, nextSpawn: 1, attackTime: 0, bossAttackTime: 0,
     bossPattern: 0, enemies: [], spores: [], impacts: [], hazard: null,
@@ -82,8 +115,8 @@ function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function spawn(arena: Arena, kind: EnemyKind): Enemy {
-  const angle = (arena.spawned * 2.4 + arena.wave) % (2 * Math.PI);
+function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
+  const angle = (arena.spawned * 2.4 + arena.wave + index * 1.91) % (2 * Math.PI);
   const radius = ENEMIES[kind].radius;
   return {
     x: WIDTH / 2 + (WIDTH / 2 - radius) * Math.cos(angle),
@@ -94,15 +127,29 @@ function spawn(arena: Arena, kind: EnemyKind): Enemy {
 
 function hurt(arena: Arena, damage: number) {
   if (arena.protection > 0) return;
-  arena.health = Math.max(0, arena.health - damage);
   arena.protection = 0.75;
+  if (arena.shield) {
+    arena.shield = false;
+    arena.shieldCharge = 0;
+    if (arena.companion === 'bastion') {
+      arena.shockwave = 0.35;
+      for (const enemy of arena.enemies) {
+        if (distance(enemy, arena.player) <= 133) {
+          enemy.health -= 3;
+          enemy.hit = 0.2;
+        }
+      }
+    }
+    return;
+  }
+  arena.health = Math.max(0, arena.health - damage);
   if (arena.health === 0) arena.phase = 'lost';
 }
 
 function moveEnemy(enemy: Enemy, player: Point, dt: number) {
   const toward = direction(enemy, player);
   const { speed, radius } = ENEMIES[enemy.kind];
-  const travel = Math.min(speed * dt, Math.max(0, distance(enemy, player) - radius - PLAYER_RADIUS + 2));
+  const travel = Math.min(speed * (enemy.hit > 0 && enemy.kind !== 'colony' ? 0.62 : 1) * dt, Math.max(0, distance(enemy, player) - radius - PLAYER_RADIUS + 2));
   enemy.x += toward.x * travel;
   enemy.y += toward.y * travel;
   enemy.hit = Math.max(0, enemy.hit - dt);
@@ -137,7 +184,7 @@ function fireAtNearest(arena: Arena, dt: number) {
   arena.attackTime = Math.max(0, arena.attackTime - dt);
   if (arena.attackTime > 0) return;
   const origin = companionPosition(arena);
-  let range = 290;
+  let range = arena.companion === 'spore' ? 310 : 190;
   let target: Enemy | undefined;
   for (const enemy of arena.enemies) {
     const gap = distance(origin, enemy);
@@ -147,8 +194,14 @@ function fireAtNearest(arena: Arena, dt: number) {
     }
   }
   if (!target) return;
-  arena.spores.push({ ...origin, velocity: direction(origin, target), life: 0.65 });
-  arena.attackTime = 0.48;
+  const aim = direction(origin, target);
+  const spread = arena.upgrades.filter((upgrade) => upgrade === 'spread').length;
+  for (let offset = -spread; offset <= spread; offset++) {
+    const angle = Math.atan2(aim.y, aim.x) + offset * 0.23;
+    arena.spores.push({ ...origin, velocity: { x: Math.cos(angle), y: Math.sin(angle) }, life: arena.companion === 'spore' ? 0.7 : 0.36 });
+  }
+  const rapid = arena.upgrades.filter((upgrade) => upgrade === 'quicken').length;
+  arena.attackTime = (arena.companion === 'spore' ? 0.48 : 0.37) / (1 + 0.3 * rapid);
 }
 
 function advanceSpores(arena: Arena, dt: number) {
@@ -161,7 +214,11 @@ function advanceSpores(arena: Arena, dt: number) {
       candidate.health > 0 && distance(candidate, spore) <= ENEMIES[candidate.kind].radius + 6);
     if (!enemy) return true;
     enemy.health--;
-    enemy.hit = 0.13;
+    enemy.hit = arena.companion === 'spore' ? 0.35 : 0.12;
+    if (arena.companion !== 'spore' && !arena.shield && distance(enemy, arena.player) <= 155) {
+      arena.shieldCharge++;
+      if (arena.shieldCharge >= 5) arena.shield = true;
+    }
     arena.impacts.push({
       x: enemy.x, y: enemy.y, age: 0, colour: ENEMIES[enemy.kind].colour,
     });
@@ -172,7 +229,12 @@ function advanceSpores(arena: Arena, dt: number) {
 export function stepArena(arena: Arena, dt: number, movement: Point) {
   if (arena.phase !== 'playing') return;
   arena.elapsed += dt;
+  if (arena.elapsed >= MAX_ACTIVE_SECONDS) {
+    arena.phase = 'lost';
+    return;
+  }
   arena.waveTime += dt;
+  arena.shockwave = Math.max(0, arena.shockwave - dt);
   arena.protection = Math.max(0, arena.protection - dt);
   const player = arena.player;
   player.x = Math.max(PLAYER_RADIUS, Math.min(WIDTH - PLAYER_RADIUS, player.x + movement.x * 210 * dt));
@@ -181,9 +243,10 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
 
   const recipe = WAVE_RECIPES[arena.wave - 1];
   if (recipe && arena.spawned < recipe.length && arena.waveTime >= arena.nextSpawn) {
-    arena.enemies.push(spawn(arena, recipe[arena.spawned]));
+    const group = recipe[arena.spawned];
+    arena.enemies.push(...group.map((kind, index) => spawn(arena, kind, index)));
     arena.spawned++;
-    arena.nextSpawn += SPAWN_INTERVAL;
+    arena.nextSpawn += 8;
   }
   if (!recipe && arena.spawned === 0 && arena.waveTime >= 1.5) {
     arena.enemies.push({ x: WIDTH / 2, y: 104, kind: 'colony', health: ENEMIES.colony.health, hit: 0 });
@@ -211,14 +274,32 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
 
   if (arena.enemies.length || arena.spawned < (recipe?.length ?? 1)) return;
   if (recipe) {
-    arena.wave++;
-    arena.waveTime = 0;
-    arena.spawned = 0;
-    arena.nextSpawn = 1.5;
-    arena.spores = [];
-    arena.health = Math.min(MAX_HEALTH, arena.health + 20);
+    if (arena.wave < WAVE_COUNT) {
+      arena.phase = 'research';
+      arena.spores = [];
+    } else {
+      advanceWave(arena);
+    }
   } else {
     arena.hazard = null;
     arena.phase = 'won';
   }
+}
+
+function advanceWave(arena: Arena) {
+  arena.wave++;
+  arena.waveTime = 0;
+  arena.spawned = 0;
+  arena.nextSpawn = 1.5;
+  arena.spores = [];
+  arena.health = Math.min(MAX_HEALTH, arena.health + 20);
+}
+
+export function completeResearch(arena: Arena, upgrade: Upgrade): boolean {
+  if (arena.phase !== 'research') return false;
+  advanceWave(arena);
+  if (upgrade === 'recover') arena.health = Math.min(MAX_HEALTH, arena.health + 30);
+  else arena.upgrades.push(upgrade);
+  arena.phase = 'playing';
+  return true;
 }
