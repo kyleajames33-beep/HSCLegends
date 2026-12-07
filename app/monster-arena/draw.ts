@@ -1,5 +1,5 @@
 import {
-  BURST_RADIUS, companionPosition, ENEMIES, HEIGHT, SWEEP_HALF_WIDTH, WIDTH,
+  BURST_RADIUS, companionPosition, COMPANIONS, ENEMIES, HEIGHT, SWEEP_HALF_WIDTH, WIDTH,
   type Arena, type Hazard, type Point,
 } from './game';
 
@@ -21,7 +21,14 @@ export function createPainter(context: CanvasRenderingContext2D) {
   const background = backdrop.getContext('2d');
   if (background) paintBackdrop(background);
 
+  let stillFrame: { arena: Arena; phase: Arena['phase']; scoutLoaded: boolean } | null = null;
   return (arena: Arena) => {
+    const scoutLoaded = art.scout.naturalWidth > 0;
+    if (arena.phase === 'playing') stillFrame = null;
+    else {
+      if (stillFrame?.arena === arena && stillFrame.phase === arena.phase && stillFrame.scoutLoaded === scoutLoaded) return;
+      stillFrame = { arena, phase: arena.phase, scoutLoaded };
+    }
     context.drawImage(backdrop, 0, 0);
 
     if (arena.hazard) paintHazard(context, arena.hazard);
@@ -45,6 +52,7 @@ export function createPainter(context: CanvasRenderingContext2D) {
       }
     }
 
+    const companion = COMPANIONS[arena.companion];
     for (const spore of arena.spores) {
       context.strokeStyle = '#64b9a0';
       context.lineWidth = 4;
@@ -52,7 +60,7 @@ export function createPainter(context: CanvasRenderingContext2D) {
       context.moveTo(spore.x - spore.velocity.x * 18, spore.y - spore.velocity.y * 18);
       context.lineTo(spore.x, spore.y);
       context.stroke();
-      circle(context, spore, 6, '#c6ffb8');
+      circle(context, spore, 6, companion.colour);
     }
     for (const impact of arena.impacts) {
       context.globalAlpha = 1 - impact.age / 0.26;
@@ -61,7 +69,22 @@ export function createPainter(context: CanvasRenderingContext2D) {
       circle(context, impact, 8 + impact.age * 110);
     }
     context.globalAlpha = 1;
-    paintCompanion(context, companionPosition(arena), arena.elapsed);
+    if (arena.shockwave > 0) {
+      context.globalAlpha = arena.shockwave / 0.35;
+      context.strokeStyle = companion.colour;
+      context.lineWidth = 5;
+      circle(context, arena.player, 20 + (1 - arena.shockwave / 0.35) * 113);
+      context.globalAlpha = 1;
+    }
+    paintCompanion(context, companionPosition(arena), arena);
+    if (arena.shield || arena.shieldCharge) {
+      context.strokeStyle = companion.colour;
+      context.lineWidth = arena.shield ? 5 : 3;
+      context.beginPath();
+      context.arc(arena.player.x, arena.player.y, 30, -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * (arena.shield ? 1 : arena.shieldCharge / 5));
+      context.stroke();
+    }
     context.globalAlpha = arena.protection > 0 ? 0.7 : 1;
     context.strokeStyle = '#a3f5ff';
     context.lineWidth = 2;
@@ -209,9 +232,26 @@ function paintCell(
   ctx.restore();
 }
 
-function paintCompanion(ctx: CanvasRenderingContext2D, point: Point, time: number) {
+function paintCompanion(ctx: CanvasRenderingContext2D, point: Point, arena: Arena) {
   ctx.save();
-  ctx.translate(point.x, point.y + Math.sin(time * 8) * 3);
+  ctx.translate(point.x, point.y + Math.sin(arena.elapsed * 8) * 3);
+  if (arena.companion !== 'spore') {
+    ctx.strokeStyle = COMPANIONS[arena.companion].colour;
+    ctx.lineWidth = 2.5;
+    circle(ctx, { x: 0, y: 0 }, 15, '#122638');
+    circle(ctx, { x: 0, y: 0 }, 15);
+    ctx.beginPath();
+    ctx.moveTo(-8, -5);
+    ctx.lineTo(0, -10);
+    ctx.lineTo(8, -5);
+    ctx.lineTo(6, 6);
+    ctx.lineTo(0, 10);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   circle(ctx, { x: 0, y: 0 }, 13, '#285b49');
   ctx.fillStyle = '#b4eeaa';
   ctx.beginPath();
