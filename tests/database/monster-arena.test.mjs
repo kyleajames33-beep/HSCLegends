@@ -5,14 +5,16 @@ import { PGlite } from '@electric-sql/pglite';
 import { SPECIMEN_SETS } from '../../lib/specimens.mjs';
 import { loadSourceModule } from '../support/source-harness.mjs';
 
-const { TOTAL_ENEMIES } = loadSourceModule('app/monster-arena/game.ts');
+const { QUICK_TOTAL_ENEMIES, TOTAL_ENEMIES } = loadSourceModule('app/monster-arena/game.ts');
 const migrations = new URL('../../supabase/migrations/', import.meta.url);
 const host = '00000000-0000-0000-0000-000000000001';
 const stranger = '00000000-0000-0000-0000-000000000002';
 const ticket = '00000000-0000-4000-8000-000000000010';
 const secondTicket = '00000000-0000-4000-8000-000000000011';
 
-async function fixture() {
+const settingsMigration = new URL('20261208000000_monster_arena_room_settings.sql', migrations);
+
+async function fixture(includeSettings = true) {
   const db = new PGlite();
   await db.exec(`
     create role anon; create role authenticated;
@@ -35,6 +37,7 @@ async function fixture() {
   for (const file of ['20261207000000_monster_arena_roster.sql', '20261207000100_monster_arena_classroom.sql']) {
     await db.exec(readFileSync(new URL(file, migrations), 'utf8'));
   }
+  if (includeSettings) await db.exec(readFileSync(settingsMigration, 'utf8'));
   return db;
 }
 
@@ -119,5 +122,50 @@ test('a host starts a shared room and guests submit one result each using privat
     await hostAction('close');
     await as(db, null);
     assert.equal((await status(ticket)).phase, 'closed');
+  } finally { await db.close(); }
+});
+
+test('room settings preserve an existing lobby and lock the selected format at start', async () => {
+  const db = await fixture(false);
+  try {
+    const room = (action) => call(db, 'monster_class_host($1)', [action]);
+    const setup = (code, set, map, length) =>
+      call(db, 'monster_class_setup($1,$2,$3,$4)', [code, set, map, length]);
+    const read = () => call(db, 'monster_class_status($1)', [ticket]);
+    const finish = (count, seconds) =>
+      call(db, 'monster_class_finish($1,true,4,$2,$3)', [ticket, count, seconds]);
+
+    await as(db, host);
+    const legacy = await room('create');
+    await as(db, null);
+    await call(db, 'monster_class_join($1,$2,$3)', [legacy.code, 'Quick Guest', ticket]);
+    await db.exec('reset role;');
+    await db.exec(readFileSync(settingsMigration, 'utf8'));
+    await as(db, null);
+    assert.deepEqual((await read()).settings, { questionSet: 'reproduction', map: 'microscope', length: 'full' });
+    await assert.rejects(setup(legacy.code, 'equilibrium', 'thermal', 'quick'), /permission denied/);
+
+    await as(db, stranger);
+    await assert.rejects(setup(legacy.code, 'equilibrium', 'thermal', 'quick'), /room unavailable/);
+    await as(db, host);
+    await assert.rejects(setup(legacy.code, 'invalid', 'thermal', 'quick'), /invalid room settings/);
+    const changed = await setup(legacy.code, 'equilibrium', 'thermal', 'quick');
+    const expected = { questionSet: 'equilibrium', map: 'thermal', length: 'quick' };
+    assert.deepEqual(changed.settings, expected);
+    assert.equal(changed.players.length, 1);
+    assert.deepEqual((await setup(null, 'reproduction', 'microscope', 'full')).settings, expected);
+    await as(db, null);
+    assert.deepEqual((await read()).settings, expected);
+    await as(db, host);
+    assert.deepEqual((await room('start')).settings, expected);
+    await assert.rejects(setup(legacy.code, 'reproduction', 'microscope', 'full'), /settings lock/);
+
+    await as(db, null);
+    assert.equal((await read()).phase, 'playing');
+    await assert.rejects(finish(TOTAL_ENEMIES, 80), /invalid run result/);
+    await assert.rejects(finish(QUICK_TOTAL_ENEMIES, 181), /invalid run result/);
+    const result = await finish(QUICK_TOTAL_ENEMIES, 89);
+    assert.deepEqual(result.result, { won: true, wave: 4, defeated: QUICK_TOTAL_ENEMIES, seconds: 89 });
+    assert.deepEqual(await finish(QUICK_TOTAL_ENEMIES, 88), result);
   } finally { await db.close(); }
 });
