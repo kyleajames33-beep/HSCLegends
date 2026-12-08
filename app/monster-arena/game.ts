@@ -28,6 +28,14 @@ export const SKIMMER_REACH = 181;
 export const PRISM_WINDUP = 0.24;
 export const SURGE_DURATION = 2.1;
 export const POOL_RADIUS = 64;
+export const SNARE_WINDUP = 0.95;
+export const SNARE_RADIUS = 74;
+export const BRISTLE_DELAY = 1;
+export const BRISTLE_RADIUS = 85;
+export const REFLECT_WINDUP = 0.65;
+export const MINE_ARMED_TIME = 5.15;
+export const RELAY_RANGE = 133;
+export const PRISM_ECHO_DELAY = 0.29;
 export const TIDAL_CHANNELS = [188, 405] as const;
 export const CHANNEL_HALF_WIDTH = 20;
 const SURGE_GAP = 85;
@@ -37,7 +45,8 @@ export type Point = { x: number; y: number };
 export type Phase = 'ready' | 'playing' | 'paused' | 'research' | 'won' | 'lost';
 export type Companion = 'spore' | 'shell' | 'bastion';
 export type Upgrade = 'spread' | 'quicken' | 'wide-pulse' | 'pierce' | 'feedback' | 'pulse-guard' | 'recover'
-  | 'capacitor' | 'emergency-pulse' | 'lightstep' | 'slipstream' | 'field-magnet' | 'salvage-shield';
+  | 'capacitor' | 'emergency-pulse' | 'lightstep' | 'slipstream' | 'field-magnet' | 'salvage-shield' | WeaponTuning;
+type WeaponTuning = `tune-${Weapon}`;
 export type ClassroomMap = 'microscope' | 'thermal';
 export type ArenaMap = ClassroomMap | 'tidal';
 export type RunLength = 'full' | 'quick';
@@ -105,7 +114,24 @@ export const COMPANIONS: Record<Companion, { name: string; description: string; 
   bastion: { name: 'Bastion', description: 'Shield impacts send out a ring that damages nearby enemies.', colour: '#ffd78a' },
 };
 
+const WEAPON_TUNING: Record<WeaponTuning, { name: string; description: string }> = {
+  'tune-spore': { name: 'Spore bloom', description: 'Each shot bursts on its first hit, damaging other enemies within 52.' },
+  'tune-scatter': { name: 'Tight choke', description: 'A narrower fan reaches 30% farther.' },
+  'tune-lance': { name: 'Phase lance', description: 'Pass through the first enemy and punch through shields.' },
+  'tune-arc': { name: 'Storm coil', description: 'Chain to up to four additional enemies, with longer jumps.' },
+  'tune-cryo': { name: 'Deep freeze', description: 'Each blast slows regular enemies for 3 seconds.' },
+  'tune-disc': { name: 'Recall edge', description: 'The returning disc deals 3 damage per hit.' },
+  'tune-mine': { name: 'Relay mines', description: 'A blast triggers nearby armed mines, even outside enemy range.' },
+  'tune-prism': { name: 'Prism echo', description: 'The same lane fires a second time for 1 damage.' },
+  'tune-foam': { name: 'Adhesive foam', description: 'Patches last a second longer and their slow clings for a second after each hit.' },
+};
+
+export function tuningFor(weapon: Weapon): WeaponTuning {
+  return `tune-${weapon}`;
+}
+
 export const UPGRADES: Record<Upgrade, { name: string; description: string }> = {
+  ...WEAPON_TUNING,
   spread: { name: 'Forked shot', description: 'Fire two extra shots at an angle.' },
   quicken: { name: 'Rapid cycle', description: 'Fire 30% more often.' },
   'wide-pulse': { name: 'Wide pulse', description: 'Increase pulse radius by 40%.' },
@@ -147,13 +173,16 @@ export function upgradeDescription(upgrade: Upgrade, weapon?: Weapon) {
   if (weapon === 'disc' && upgrade === 'pierce') return 'The disc can hit one more enemy on each leg.';
   return UPGRADES[upgrade].description;
 }
-type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | 'needler' | 'medic' | 'ram' | 'skimmer' | BossKind;
+const ELITE_BY_MAP = { microscope: 'lineweaver', thermal: 'bristleback', tidal: 'mirrorwing' } as const;
+type Elite = (typeof ELITE_BY_MAP)[ArenaMap];
+type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | 'needler' | 'medic' | 'ram' | 'skimmer' | Elite | BossKind;
 export function isBoss(kind: EnemyKind): kind is BossKind {
   return kind === 'colony' || kind === 'kiln' || kind === 'tideback';
 }
 type EnemyAttack =
   | { kind: 'charge' | 'dash' | 'beam' | 'brace' | 'fan'; heading: Point; time: number }
-  | { kind: 'pulse'; target: Point; time: number }
+  | { kind: 'pulse' | 'snare'; target: Point; time: number }
+  | { kind: 'reflect'; heading: Point; time: number; reflected?: boolean }
   | { kind: 'mend'; time: number }
   | { kind: 'ripple'; time: number; hit?: boolean }
   | { kind: 'leap'; origin: Point; target: Point; time: number };
@@ -164,6 +193,7 @@ export type Enemy = Point & {
   hit: number;
   attack?: EnemyAttack;
   cooldown?: number;
+  frost?: number;
 };
 
 type Telegraph = { windup: number; time: number };
@@ -214,6 +244,9 @@ export const ENEMIES = {
   medic: { radius: 20, health: 3, speed: 62, damage: 8, colour: '#a6ffdd' },
   ram: { radius: 26, health: 4, speed: 55, damage: 16, colour: '#ffd298' },
   skimmer: { radius: 21, health: 3, speed: 79, damage: 12, colour: '#b5c6ff' },
+  lineweaver: { radius: 24, health: 5, speed: 70, damage: 12, colour: '#bbd6a4' },
+  bristleback: { radius: 28, health: 7, speed: 61, damage: 17, colour: '#ff9061' },
+  mirrorwing: { radius: 26, health: 6, speed: 76, damage: 13, colour: '#dfb8ff' },
   tideback: { radius: 45, health: 68, speed: 40, damage: 18, colour: '#86e5ff' },
   colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
   kiln: { radius: 43, health: 66, speed: 45, damage: 18, colour: '#ffab73' },
@@ -225,12 +258,13 @@ type Spore = Point & {
 };
 type Device = Point & { kind: 'cryo' | 'mine' | 'foam'; time: number; damage: number; radius: number };
 type Prism = {
-  origin: Point; headings: Point[]; time: number; range: number; radius: number; damage: number;
+  origin: Point; headings: Point[]; time: number; range: number; radius: number; damage: number; echo?: boolean;
 };
 type TrialState = {
   kind: FieldTrial; time: number; progress: number; outcome: 'active' | 'cleared' | 'missed';
 };
-type EnemyShot = Point & { velocity: Point; life: number };
+type EnemyShot = Point & { velocity: Point; life: number; reflected?: boolean };
+type GroundZone = Point & { kind: 'snare' | 'bristle'; age: number };
 type Cell = Point & { kind: 'repair' | 'charge'; life: number };
 type Arc = { from: Point; to: Point; time: number };
 type Impact = Point & { age: number; colour: string; radius?: number };
@@ -272,6 +306,7 @@ export type Arena = {
   prism?: Prism;
   trial?: TrialState;
   enemyShots?: EnemyShot[];
+  zones?: GroundZone[];
   cells?: Cell[];
   dashCooldown?: number;
   dash?: Point & { remaining: number };
@@ -327,6 +362,10 @@ function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
   if (arena.options.map === 'tidal' && arena.wave > 1 && index === 2 && arena.spawned % 2 === 0) {
     kind = 'skimmer';
   }
+  if (arena.options.weapon !== undefined && arena.wave === 3 && index === 2 &&
+    (arena.spawned === 2 || arena.spawned === 7)) {
+    kind = ELITE_BY_MAP[arena.options.map];
+  }
   const radius = ENEMIES[kind].radius;
   if (arena.wave === 1 && arena.spawned === 0) {
     return { x: WIDTH / 2 + (index === 0 ? -128 : 128), y: HEIGHT * 0.62 - 94,
@@ -368,7 +407,7 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
   const { player } = arena;
   const gap = distance(enemy, player);
   const { speed, radius } = ENEMIES[enemy.kind];
-  const slow = enemy.hit > 0 && !isBoss(enemy.kind) ? 0.62 : 1;
+  const slow = (enemy.frost ?? 0) > arena.elapsed ? 0.4 : enemy.hit > 0 && !isBoss(enemy.kind) ? 0.62 : 1;
   enemy.hit = Math.max(0, enemy.hit - dt);
   enemy.cooldown = Math.max(0, (enemy.cooldown ?? 0) - dt);
 
@@ -448,6 +487,14 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
         enemy.attack = undefined;
         enemy.cooldown = 3.7;
       }
+    } else if (attack.kind === 'snare' && attack.time >= SNARE_WINDUP) {
+      arena.zones ??= [];
+      arena.zones.push({ ...attack.target, kind: 'snare', age: 0 });
+      enemy.attack = undefined;
+      enemy.cooldown = 4.25;
+    } else if (attack.kind === 'reflect' && attack.time >= REFLECT_WINDUP + 1.25) {
+      enemy.attack = undefined;
+      enemy.cooldown = 3.6;
     } else if (attack.kind === 'brace' && attack.time >= 1.15) {
       enemy.attack = undefined;
       enemy.cooldown = 2.6;
@@ -494,6 +541,14 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
       enemy.attack = { kind: 'ripple', time: 0 };
       return;
     }
+    if (enemy.kind === 'lineweaver' && gap <= 250) {
+      enemy.attack = { kind: 'snare', target: { ...player }, time: 0 };
+      return;
+    }
+    if (enemy.kind === 'mirrorwing' && gap <= 245) {
+      enemy.attack = { kind: 'reflect', heading: toward, time: 0 };
+      return;
+    }
     if (enemy.kind === 'bulwark' && gap <= 220) {
       enemy.attack = { kind: 'brace', heading: toward, time: 0 };
       return;
@@ -502,7 +557,7 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
 
   const speedScale = DIFFICULTIES[arena.options.difficulty ?? 'standard'].speed;
   const stop = enemy.kind === 'sentry' ? 205 : enemy.kind === 'needler' ? 145 :
-    enemy.kind === 'medic' ? 110 : radius + PLAYER_RADIUS - 2;
+    enemy.kind === 'medic' ? 110 : enemy.kind === 'lineweaver' ? 150 : radius + PLAYER_RADIUS - 2;
   const travel = Math.min(speed * speedScale * slow * dt, Math.max(0, gap - stop));
   enemy.x += toward.x * travel;
   enemy.y += toward.y * travel;
@@ -628,13 +683,14 @@ function updateBoss(arena: Arena, dt: number) {
 
 function fireAtNearest(arena: Arena, dt: number) {
   arena.attackTime = Math.max(0, arena.attackTime - dt);
-  if (arena.attackTime > 0) return;
+  if (arena.attackTime > 0 || arena.prism) return;
   const origin = companionPosition(arena);
   const weaponId = arena.options.weapon;
   const weapon = WEAPONS[weaponId ?? 'spore'];
   const sporeling = arena.companion === 'spore';
-  const rangeScale = sporeling ? 1 : 0.61;
-  let range = weapon.range * rangeScale;
+  const choke = arena.upgrades.includes('tune-scatter');
+  const reach = weapon.range * (sporeling ? 1 : 0.61) * (choke ? 1.3 : 1);
+  let range = reach;
   let target: Enemy | undefined;
   for (const enemy of arena.enemies) {
     const gap = distance(origin, enemy);
@@ -650,12 +706,12 @@ function fireAtNearest(arena: Arena, dt: number) {
   const piercing = arena.upgrades.includes('pierce');
   if (weaponId === 'prism') {
     arena.prism = {
-      origin, headings: [], time: 0, range: weapon.range * rangeScale,
+      origin, headings: [], time: 0, range: reach, echo: arena.upgrades.includes('tune-prism'),
       radius: weapon.radius + (piercing ? 14 : 0), damage: weapon.damage,
     };
   }
   for (let offset = -spread; offset <= spread; offset++) {
-    const directionAngle = angle + offset * 0.23;
+    const directionAngle = angle + offset * (choke ? 0.14 : 0.23);
     const velocity = { x: Math.cos(directionAngle), y: Math.sin(directionAngle) };
     if (arena.prism && weaponId === 'prism') {
       arena.prism.headings.push(velocity);
@@ -671,13 +727,13 @@ function fireAtNearest(arena: Arena, dt: number) {
       arena.devices ??= [];
       if (arena.devices.length >= 9) arena.devices.shift();
       arena.devices.push({
-        x, y, kind, time: kind === 'cryo' ? 0.46 : kind === 'mine' ? 5.5 : 1.65,
+        x, y, kind, time: kind === 'cryo' ? 0.46 : kind === 'mine' ? 5.5 : arena.upgrades.includes('tune-foam') ? 2.65 : 1.65,
         damage: offset ? 1 : weapon.damage, radius: weapon.radius + (piercing ? 19 : 0),
       });
     } else {
       const life = arena.options.weapon === undefined
         ? (sporeling ? 0.7 : 0.36)
-        : (weapon.range * rangeScale + 34) / weapon.speed;
+        : (reach + 34) / weapon.speed;
       if (arena.options.weapon === 'disc') {
         arena.spores.push({ ...origin, velocity, life: 2.15, disc: { turnAt: 2.15 - life, returning: false, hit: [] } });
       } else arena.spores.push({ ...origin, velocity, life });
@@ -690,7 +746,7 @@ function fireAtNearest(arena: Arena, dt: number) {
 function hitByShot(arena: Arena, enemy: Enemy, damage: number) {
   enemy.health -= damage;
   if (arena.upgrades.includes('feedback')) arena.pulseCooldown = Math.max(0, arena.pulseCooldown - 0.4);
-  enemy.hit = arena.companion === 'spore' ? 0.35 : 0.12;
+  enemy.hit = Math.max(enemy.hit, arena.companion === 'spore' ? 0.35 : 0.12);
   if (arena.companion !== 'spore' && !arena.shield && distance(enemy, arena.player) <= 155) {
     arena.shieldCharge++;
     if (arena.shieldCharge >= 5) arena.shield = true;
@@ -700,7 +756,7 @@ function hitByShot(arena: Arena, enemy: Enemy, damage: number) {
 
 function blocksShot(enemy: Enemy, from: Point) {
   const attack = enemy.attack;
-  if (attack?.kind !== 'brace') return false;
+  if (attack?.kind !== 'brace' && !(attack?.kind === 'reflect' && attack.time >= REFLECT_WINDUP)) return false;
   const incoming = direction(enemy, from);
   return incoming.x * attack.heading.x + incoming.y * attack.heading.y > 0.32;
 }
@@ -708,9 +764,10 @@ function blocksShot(enemy: Enemy, from: Point) {
 function chainArc(arena: Arena, first: Enemy) {
   let previous = first;
   const hit = new Set([first]);
-  for (let jump = 0; jump < 2; jump++) {
+  const storm = arena.upgrades.includes('tune-arc');
+  for (let jump = 0; jump < (storm ? 4 : 2); jump++) {
     let next: Enemy | undefined;
-    let gap = 104;
+    let gap = storm ? 128 : 104;
     for (const enemy of arena.enemies) {
       if (enemy.health <= 0 || hit.has(enemy) || blocksShot(enemy, previous)) continue;
       const distanceFromPrevious = distance(enemy, previous);
@@ -730,6 +787,8 @@ function chainArc(arena: Arena, first: Enemy) {
 
 function advanceSpores(arena: Arena, dt: number) {
   const weapon = WEAPONS[arena.options.weapon ?? 'spore'];
+  const phaseLance = arena.upgrades.includes('tune-lance');
+  const canPierce = phaseLance || arena.upgrades.includes('pierce');
   arena.spores = arena.spores.filter((spore) => {
     spore.life -= dt;
     if (spore.life <= 0) return false;
@@ -752,15 +811,31 @@ function advanceSpores(arena: Arena, dt: number) {
       candidate !== spore.pierced && !disc?.hit.includes(candidate) && candidate.health > 0 &&
       distance(candidate, spore) <= ENEMIES[candidate.kind].radius + weapon.radius);
     if (!enemy) return true;
-    if (blocksShot(enemy, from)) {
+    if (!phaseLance && blocksShot(enemy, from)) {
+      const attack = enemy.attack;
+      if (attack?.kind === 'reflect' && !attack.reflected) {
+        attack.reflected = true;
+        const dot = attack.heading.x * spore.velocity.x + attack.heading.y * spore.velocity.y;
+        const velocity = { x: spore.velocity.x - 2 * dot * attack.heading.x,
+          y: spore.velocity.y - 2 * dot * attack.heading.y };
+        arena.enemyShots ??= [];
+        arena.enemyShots.push({ x: spore.x, y: spore.y, velocity, life: 2, reflected: true });
+      }
       arena.impacts.push({ x: spore.x, y: spore.y, age: 0, colour: '#efb59f' });
       if (disc) { disc.hit.push(enemy); return true; }
       return false;
     }
-    hitByShot(arena, enemy, weapon.damage);
+    const damage = disc?.returning && arena.upgrades.includes('tune-disc') ? 3 : weapon.damage;
+    hitByShot(arena, enemy, damage);
     if (disc) { disc.hit.push(enemy); return true; }
     if (arena.options.weapon === 'arc' && spore.pierced === undefined) chainArc(arena, enemy);
-    if (spore.pierced === undefined && arena.upgrades.includes('pierce')) {
+    if (spore.pierced === undefined && arena.upgrades.includes('tune-spore')) {
+      arena.impacts.push({ x: enemy.x, y: enemy.y, age: 0, colour: weapon.colour, radius: 52 });
+      for (const neighbour of arena.enemies) {
+        if (neighbour !== enemy && neighbour.health > 0 && distance(enemy, neighbour) <= 52) hitByShot(arena, neighbour, 1);
+      }
+    }
+    if (spore.pierced === undefined && canPierce) {
       spore.pierced = enemy;
       return true;
     }
@@ -773,7 +848,10 @@ function advancePrism(arena: Arena, dt: number) {
   if (!beam) return;
   const before = beam.time;
   beam.time += dt;
-  if (before < PRISM_WINDUP && beam.time >= PRISM_WINDUP) {
+  const first = before < PRISM_WINDUP && beam.time >= PRISM_WINDUP;
+  const repeatAt = PRISM_WINDUP + PRISM_ECHO_DELAY;
+  const repeat = beam.echo && before < repeatAt && beam.time >= repeatAt;
+  if (first || repeat) {
     for (const enemy of arena.enemies) {
       if (enemy.health <= 0 || blocksShot(enemy, beam.origin)) continue;
       const x = enemy.x - beam.origin.x;
@@ -783,14 +861,31 @@ function advancePrism(arena: Arena, dt: number) {
         const forward = x * heading.x + y * heading.y;
         return forward >= 0 && forward <= beam.range + radius &&
           Math.abs(y * heading.x - x * heading.y) <= beam.radius + radius;
-      })) hitByShot(arena, enemy, beam.damage);
+      })) hitByShot(arena, enemy, (first ? beam.damage : 0) + (repeat ? 1 : 0));
     }
   }
-  if (beam.time >= PRISM_WINDUP + 0.17) arena.prism = undefined;
+  if (beam.time >= (beam.echo ? repeatAt : PRISM_WINDUP) + 0.17) arena.prism = undefined;
+}
+
+function relayChain(arena: Arena, devices: Device[], dt: number) {
+  const armed = devices.filter((device) => device.kind === 'mine' && device.time - dt > 0 &&
+    device.time - dt <= MINE_ARMED_TIME);
+  const triggered = new Set(armed.filter((mine) =>
+    arena.enemies.some((enemy) => enemy.health > 0 && distance(enemy, mine) <= mine.radius)));
+  // Newly triggered mines relay in the same frame, including later links in the chain.
+  for (const mine of triggered) {
+    for (const neighbour of armed) {
+      if (distance(mine, neighbour) <= RELAY_RANGE) triggered.add(neighbour);
+    }
+  }
+  return triggered;
 }
 
 function advanceDevices(arena: Arena, dt: number) {
   if (!arena.devices) return;
+  const relay = arena.upgrades.includes('tune-mine') ? relayChain(arena, arena.devices, dt) : undefined;
+  const freeze = arena.upgrades.includes('tune-cryo');
+  const adhesive = arena.upgrades.includes('tune-foam');
   arena.devices = arena.devices.filter((device) => {
     const before = device.time;
     device.time -= dt;
@@ -800,7 +895,7 @@ function advanceDevices(arena: Arena, dt: number) {
         for (const enemy of arena.enemies) {
           if (enemy.health <= 0 || distance(enemy, device) > device.radius) continue;
           hitByShot(arena, enemy, device.damage);
-          if (!isBoss(enemy.kind)) enemy.hit = Math.max(enemy.hit, 0.5);
+          if (!isBoss(enemy.kind)) enemy.hit = Math.max(enemy.hit, adhesive ? 1 : 0.5);
         }
       }
       return true;
@@ -808,8 +903,8 @@ function advanceDevices(arena: Arena, dt: number) {
     if (device.kind === 'cryo' && device.time > 0) return true;
     if (device.kind === 'mine') {
       if (device.time <= 0) return false;
-      if (device.time > 5.15 || !arena.enemies.some((enemy) =>
-        enemy.health > 0 && distance(enemy, device) <= device.radius)) return true;
+      if (device.time > MINE_ARMED_TIME || !(relay ? relay.has(device) : arena.enemies.some((enemy) =>
+        enemy.health > 0 && distance(enemy, device) <= device.radius))) return true;
     }
     const cryo = device.kind === 'cryo';
     arena.impacts.push({ x: device.x, y: device.y, age: 0, colour: WEAPONS[device.kind].colour,
@@ -817,7 +912,10 @@ function advanceDevices(arena: Arena, dt: number) {
     for (const enemy of arena.enemies) {
       if (enemy.health <= 0 || distance(enemy, device) > device.radius) continue;
       hitByShot(arena, enemy, device.damage);
-      if (cryo && !isBoss(enemy.kind)) enemy.hit = Math.max(enemy.hit, 1.6);
+      if (cryo && !isBoss(enemy.kind)) {
+        enemy.hit = Math.max(enemy.hit, 1.6);
+        if (freeze) enemy.frost = arena.elapsed + 3;
+      }
     }
     return false;
   });
@@ -831,10 +929,23 @@ function advanceEnemyShots(arena: Arena, dt: number) {
     shot.x += shot.velocity.x * 238 * dt;
     shot.y += shot.velocity.y * 238 * dt;
     if (distance(shot, arena.player) <= PLAYER_RADIUS + 5) {
-      hurt(arena, 12);
+      hurt(arena, shot.reflected ? 15 : 12);
       return false;
     }
     return shot.x >= 0 && shot.x <= WIDTH && shot.y >= 0 && shot.y <= HEIGHT;
+  });
+}
+
+function advanceZones(arena: Arena, dt: number) {
+  if (!arena.zones) return;
+  arena.zones = arena.zones.filter((zone) => {
+    const before = zone.age;
+    zone.age += dt;
+    if (zone.kind === 'snare') return zone.age < 3;
+    if (before < BRISTLE_DELAY && zone.age >= BRISTLE_DELAY && distance(arena.player, zone) <= BRISTLE_RADIUS + PLAYER_RADIUS) {
+      hurt(arena, 24);
+    }
+    return zone.age < BRISTLE_DELAY + 0.28;
   });
 }
 
@@ -880,7 +991,7 @@ export function activatePulse(arena: Arena): boolean {
     if (enemy.health <= 0 || distance(enemy, arena.player) > radius) continue;
 
     enemy.health -= isBoss(enemy.kind) ? 1 : 2;
-    enemy.hit = 0.35;
+    enemy.hit = Math.max(enemy.hit, 0.35);
     if (!isBoss(enemy.kind) && enemy.attack) {
       interrupted = true;
       enemy.attack = undefined;
@@ -935,7 +1046,8 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   const dash = arena.dash;
   if (arena.dashCooldown) arena.dashCooldown = Math.max(0, arena.dashCooldown - dt);
   const vector = dash ?? movement;
-  const speed = dash ? 640 : arena.upgrades.includes('lightstep') ? 242 : 210;
+  const snared = !dash && arena.zones?.some((zone) => zone.kind === 'snare' && distance(player, zone) <= SNARE_RADIUS);
+  const speed = dash ? 640 : (arena.upgrades.includes('lightstep') ? 242 : 210) * (snared ? 0.55 : 1);
   const moveTime = dash ? Math.min(dt, dash.remaining) : dt;
   const channel = !dash && arena.options.map === 'tidal'
     ? TIDAL_CHANNELS.findIndex((y) => Math.abs(player.y - y) <= CHANNEL_HALF_WIDTH) : -1;
@@ -949,6 +1061,7 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   advanceTrial(arena, dt);
   advanceCells(arena, dt);
   advanceEnemyShots(arena, dt);
+  advanceZones(arena, dt);
 
   const vent = activeVent(arena);
   if (vent?.firing && vent.cycle !== arena.ventHitCycle && covers(player, THERMAL_VENTS[vent.index])) {
@@ -996,6 +1109,10 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   arena.enemies = arena.enemies.filter((enemy) => {
     if (enemy.health > 0) return true;
     arena.defeated++;
+    if (enemy.kind === 'bristleback') {
+      arena.zones ??= [];
+      arena.zones.push({ x: enemy.x, y: enemy.y, kind: 'bristle', age: 0 });
+    }
     if (arena.options.weapon !== undefined && arena.defeated % 4 === 0 && !isBoss(enemy.kind)) {
       arena.cells ??= [];
       arena.cells.push({ x: enemy.x, y: enemy.y, kind: arena.defeated % 8 === 0 ? 'charge' : 'repair', life: 12 });
@@ -1007,8 +1124,9 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
     return impact.age < 0.26;
   });
 
-  if (arena.enemies.length || arena.spawned < (recipe?.length ?? 1)) return;
+  if (arena.enemies.length || arena.spawned < (recipe?.length ?? 1) || arena.zones?.some((zone) => zone.kind === 'bristle')) return;
   arena.enemyShots = undefined;
+  arena.zones = undefined;
   arena.devices = undefined;
   arena.prism = undefined;
   if (arena.trial?.outcome === 'active') arena.trial.outcome = 'missed';
@@ -1040,20 +1158,23 @@ function advanceWave(arena: Arena) {
 }
 
 export function researchUpgrades(
-  upgrades: readonly Upgrade[], correct: boolean, solo = false,
+  upgrades: readonly Upgrade[], correct: boolean, solo = false, tuning?: Weapon,
 ): readonly Upgrade[] {
   if (!correct) return ['recover'];
   const first = upgrades[0];
   const specialisation = specialisationFor(first);
   const choices = solo ? [...BASE_UPGRADES, ...SOLO_UPGRADES] : BASE_UPGRADES;
-  if (!specialisation) return choices;
-  const available = choices.filter((upgrade) =>
-    upgrade !== first || first === 'spread' || first === 'quicken');
-  return [specialisation, ...available];
+  const available: Upgrade[] = solo && tuning ? [tuningFor(tuning)] : [];
+  if (specialisation) available.push(specialisation);
+  available.push(...choices.filter((upgrade) =>
+    !specialisation || upgrade !== first || first === 'spread' || first === 'quicken'));
+  return available;
 }
 
 export function completeResearch(arena: Arena, upgrade: Upgrade): boolean {
-  if (arena.phase !== 'research' || !researchUpgrades(arena.upgrades, true, arena.options.weapon !== undefined).includes(upgrade)) return false;
+  const weapon = arena.options.weapon;
+  if (arena.phase !== 'research' ||
+    !researchUpgrades(arena.upgrades, true, weapon !== undefined, arena.wave === 2 ? weapon : undefined).includes(upgrade)) return false;
   advanceWave(arena);
   if (upgrade === 'recover') arena.health = Math.min(MAX_HEALTH, arena.health + 30);
   else arena.upgrades = [...arena.upgrades, upgrade];

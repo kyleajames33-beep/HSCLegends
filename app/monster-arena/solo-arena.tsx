@@ -11,7 +11,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import MonsterArena from './monster-arena';
 import {
-  ARENA_MAPS, COMPANIONS, DEFAULT_ARENA_OPTIONS, DIFFICULTIES, FIELD_TRIALS, WEAPONS,
+  ARENA_MAPS, COMPANIONS, DEFAULT_ARENA_OPTIONS, DIFFICULTIES, FIELD_TRIALS, tuningFor, UPGRADES, WEAPONS,
   type ArenaMap, type ArenaOptions, type Companion, type Difficulty, type FieldTrial, type Phase, type Weapon,
 } from './game';
 import ResearchCard, { arenaButton } from './research-card';
@@ -209,6 +209,9 @@ const FIELD_GUIDE = [
   ['Medic', 'Heals enemies in its ring. Interrupt it or take it out first.', 'reinforcements', 1, 3],
   ['Ram', 'Leaps onto a marked spot. Dash clear before it lands.', 'reinforcements', 2, 3],
   ['Skimmer', 'Retreat beyond the ripple or dash through it.', 'tidal-sprites', 1, 2],
+  ['Lineweaver', 'Microscope Lab. Leave the marked web before it snares you, or Dash out.', 'elites', 0, 3],
+  ['Bristleback', 'Thermal Lab. Move clear of its quills after it goes down.', 'elites', 1, 3],
+  ['Mirrorwing', 'Tidal Greenhouse. Flank its mirror plates or interrupt it with Pulse.', 'elites', 2, 3],
   ['Colony', 'Move out of its bursts and watch for the lane sweeps.', 'heavyweights', 1, 3],
   ['Kiln Warden', 'Cross into the safe lane before the sweep fires.', 'heavyweights', 2, 3],
   ['Tideback', 'Follow the safe gap through the surge, then dodge the marked pools.', 'tidal-sprites', 0, 2],
@@ -223,6 +226,7 @@ function SpritePortrait({ atlas, row, rows }: { atlas: string; row: number; rows
 const PICK_BUTTON = 'rounded-md border border-[#52615f] px-3 py-2 text-left aria-pressed:border-[#c0dedb] aria-pressed:bg-[#34484a]';
 
 function RunSettings({ options, select }: { options: ArenaOptions; select: (next: ArenaOptions) => void }) {
+  const tuning = UPGRADES[tuningFor(options.weapon ?? 'spore')];
   return (
     <details className="mb-3 rounded-md border border-[#475656] bg-[#202a2e] px-3">
       <summary className="cursor-pointer py-3 text-sm font-bold text-[#f2f0eb]">
@@ -269,6 +273,10 @@ function RunSettings({ options, select }: { options: ArenaOptions; select: (next
               </button>
             ))}
           </div>
+          <p className="mt-2 text-xs text-[#b6c2c0]">
+            Answer correctly at the second research break to unlock <strong className="text-[#c6e3df]">{tuning.name}</strong>.
+            {' '}{tuning.description}
+          </p>
         </fieldset>
         <fieldset>
           <legend className="mb-1 text-xs font-bold text-[#b7c7c4]">Difficulty</legend>

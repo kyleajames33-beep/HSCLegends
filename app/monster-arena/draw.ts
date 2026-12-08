@@ -1,9 +1,9 @@
 import {
-  activeVent, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, CHANNEL_HALF_WIDTH, currentDirection,
+  activeVent, BRISTLE_DELAY, BRISTLE_RADIUS, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, CHANNEL_HALF_WIDTH, currentDirection,
   companionPosition, COMPANIONS, COMPANION_PULSE_ANIMATION, ENEMIES, heatGateRegions,
   HEIGHT, isBoss, MEDIC_RANGE, MEDIC_WINDUP, NEEDLER_WINDUP, pulseRadius, RAM_AIR_TIME, RAM_RADIUS, RAM_WINDUP, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH, SENTRY_WINDUP, SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP,
-  POOL_RADIUS, PRISM_WINDUP, SAMPLE_PADS, SAMPLE_RADIUS, SKIMMER_REACH, SKIMMER_WINDUP, skimmerRippleRadius,
-  SURVEY_RADIUS, SURVEY_SECONDS, SURVEY_ZONE, surgeRegions, SWEEP_HALF_WIDTH, THERMAL_VENTS, TIDAL_CHANNELS,
+  MINE_ARMED_TIME, POOL_RADIUS, PRISM_ECHO_DELAY, PRISM_WINDUP, REFLECT_WINDUP, RELAY_RANGE, SAMPLE_PADS, SAMPLE_RADIUS, SKIMMER_REACH, SKIMMER_WINDUP, skimmerRippleRadius,
+  SNARE_RADIUS, SNARE_WINDUP, SURVEY_RADIUS, SURVEY_SECONDS, SURVEY_ZONE, surgeRegions, SWEEP_HALF_WIDTH, THERMAL_VENTS, TIDAL_CHANNELS,
   WEAPONS, WIDTH, type Arena, type ArenaMap, type Enemy, type Hazard, type Point,
 } from './game';
 
@@ -11,6 +11,7 @@ const COMPANION_ROWS = { spore: 1, shell: 2, bastion: 3 } as const;
 const ENEMY_ROWS = { drifter: 0, skitter: 1, capsule: 2, sentry: 3 } as const;
 const HEAVY_ROWS = { bulwark: 0, colony: 1, kiln: 2 } as const;
 const REINFORCEMENT_ROWS = { needler: 0, medic: 1, ram: 2 } as const;
+const ELITE_ROWS = { lineweaver: 0, bristleback: 1, mirrorwing: 2 } as const;
 
 export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, solo: boolean) {
   const floor = loadImage(`/monster-arena/${map}.webp`);
@@ -19,7 +20,8 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
   const heavy = loadImage('/monster-arena/heavyweights.webp');
   const reinforcements = solo ? loadImage('/monster-arena/reinforcements.webp') : null;
   const tidal = map === 'tidal' ? loadImage('/monster-arena/tidal-sprites.webp') : null;
-  const assets = [floor, companions, light, heavy, reinforcements, tidal];
+  const elites = solo ? loadImage('/monster-arena/elites.webp') : null;
+  const assets = [floor, companions, light, heavy, reinforcements, tidal, elites];
   const fallback = document.createElement('canvas');
   fallback.width = WIDTH;
   fallback.height = HEIGHT;
@@ -50,16 +52,21 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
     paintVent(context, arena);
     if (arena.hazard) paintHazard(context, arena.hazard);
     paintCompanionPulse(context, arena);
+    paintZones(context, arena);
     paintFieldItems(context, arena);
     for (const enemy of arena.enemies) paintEnemyAttack(context, enemy);
     const pet = companionPosition(arena);
-    for (const enemy of arena.enemies) paintFooting(context, enemy, ENEMIES[enemy.kind].radius, 0.23);
+    for (const enemy of arena.enemies) {
+      paintFooting(context, enemy, ENEMIES[enemy.kind].radius, 0.23, (enemy.frost ?? 0) > arena.elapsed);
+    }
     paintFooting(context, pet, 16, 0.24);
     paintFooting(context, arena.player, 21, 0.3);
     for (const enemy of arena.enemies) {
       const { colour, radius, health } = ENEMIES[enemy.kind];
       const frame = Math.floor(arena.elapsed * (enemy.kind === 'skitter' ? 12 : 7) + enemy.x * 0.02) % 4;
-      const facing = enemy.attack?.kind === 'brace' ? Math.sign(enemy.attack.heading.x) : Math.sign(arena.player.x - enemy.x);
+      const attack = enemy.attack;
+      const facing = attack?.kind === 'brace' || attack?.kind === 'reflect'
+        ? Math.sign(attack.heading.x) : Math.sign(arena.player.x - enemy.x);
       if (isBoss(enemy.kind)) {
         const pose = arena.hazard ? arena.hazard.time >= arena.hazard.windup ? 3 : 2 : frame % 2;
         const drawn = enemy.kind === 'tideback'
@@ -73,6 +80,11 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
         let drawn: boolean;
         if (kind === 'skimmer') {
           drawn = tidal !== null && paintSprite(context, tidal, 2, 1, frame, enemy, radius * 3.9, facing);
+        } else if (kind === 'lineweaver' || kind === 'bristleback' || kind === 'mirrorwing') {
+          const pose = attack?.kind === 'snare' ? (attack.time >= SNARE_WINDUP * 0.65 ? 3 : 2)
+            : attack?.kind === 'reflect' ? (attack.time >= REFLECT_WINDUP ? 3 : 2)
+              : kind === 'bristleback' ? frame : frame % 2;
+          drawn = elites !== null && paintSprite(context, elites, 3, ELITE_ROWS[kind], pose, enemy, radius * 3.6, facing);
         } else if (kind === 'bulwark') {
           drawn = paintSprite(context, heavy, 3, HEAVY_ROWS.bulwark, frame, enemy, radius * 3.2, facing);
         } else if (kind === 'needler' || kind === 'medic' || kind === 'ram') {
@@ -104,7 +116,7 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       context.moveTo(spore.x - spore.velocity.x * trail, spore.y - spore.velocity.y * trail);
       context.lineTo(spore.x, spore.y);
       context.stroke();
-      context.strokeStyle = weapon.colour;
+      context.strokeStyle = spore.disc?.returning && arena.upgrades.includes('tune-disc') ? '#fcad79' : weapon.colour;
       context.lineWidth = weaponId === 'scatter' ? 3 : 4;
       context.beginPath();
       context.moveTo(spore.x - spore.velocity.x * trail, spore.y - spore.velocity.y * trail);
@@ -118,13 +130,13 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       } else circle(context, spore, weapon.radius * 0.73, weapon.colour);
     }
     for (const shot of arena.enemyShots ?? []) {
-      context.strokeStyle = '#952e6b';
+      context.strokeStyle = shot.reflected ? '#4c3d96' : '#952e6b';
       context.lineWidth = 4;
       context.beginPath();
       context.moveTo(shot.x - shot.velocity.x * 17, shot.y - shot.velocity.y * 17);
       context.lineTo(shot.x, shot.y);
       context.stroke();
-      circle(context, shot, 5, '#ffd8ed');
+      circle(context, shot, 5, shot.reflected ? '#eee1ff' : '#ffd8ed');
     }
     for (const arc of arena.arcs ?? []) {
       context.globalAlpha = arc.time / 0.15;
@@ -190,13 +202,23 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
   };
 }
 
-function paintFooting(ctx: CanvasRenderingContext2D, point: Point, radius: number, opacity: number) {
+function paintFooting(ctx: CanvasRenderingContext2D, point: Point, radius: number, opacity: number, frozen = false) {
   ctx.save();
   ctx.globalAlpha = opacity;
   ctx.fillStyle = '#202e2d';
   ctx.beginPath();
   ctx.ellipse(point.x + radius * 0.18, point.y + radius * 0.69, radius * 0.88, radius * 0.36, 0, 0, Math.PI * 2);
   ctx.fill();
+  if (frozen) {
+    ctx.globalAlpha = 0.88;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#315b78';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = '#d9f8ff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -420,13 +442,14 @@ function paintTrial(ctx: CanvasRenderingContext2D, trial: Arena['trial']) {
 
 function paintPrism(ctx: CanvasRenderingContext2D, beam: Arena['prism']) {
   if (!beam) return;
-  const fired = beam.time >= PRISM_WINDUP;
+  const echo = beam.echo && beam.time >= PRISM_WINDUP + 0.17;
+  const fired = beam.time >= (echo ? PRISM_WINDUP + PRISM_ECHO_DELAY : PRISM_WINDUP);
   ctx.save();
   for (const heading of beam.headings) {
     ctx.save();
     ctx.translate(beam.origin.x, beam.origin.y);
     ctx.rotate(Math.atan2(heading.y, heading.x));
-    ctx.fillStyle = fired ? '#f4b8ffd8' : '#9e4fd138';
+    ctx.fillStyle = fired ? (echo ? '#c5a7ffca' : '#f4b8ffd8') : '#9e4fd138';
     ctx.strokeStyle = fired ? '#712396' : '#5e307d';
     ctx.lineWidth = fired ? 3 : 2;
     ctx.setLineDash(fired ? [] : [7, 6]);
@@ -437,6 +460,50 @@ function paintPrism(ctx: CanvasRenderingContext2D, beam: Arena['prism']) {
       ctx.fillRect(0, -2, beam.range, 4);
     }
     ctx.restore();
+  }
+  ctx.restore();
+}
+
+function paintWeb(ctx: CanvasRenderingContext2D, point: Point, radius: number) {
+  ctx.beginPath();
+  for (let arm = 0; arm < 8; arm++) {
+    const angle = arm * Math.PI / 4;
+    ctx.moveTo(point.x, point.y);
+    ctx.lineTo(point.x + Math.cos(angle) * radius, point.y + Math.sin(angle) * radius);
+  }
+  ctx.stroke();
+  circle(ctx, point, radius * 0.5);
+}
+
+function paintZones(ctx: CanvasRenderingContext2D, arena: Arena) {
+  ctx.save();
+  for (const zone of arena.zones ?? []) {
+    if (zone.kind === 'snare') {
+      ctx.strokeStyle = '#353f48';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.72 * Math.min(1, (3 - zone.age) * 2);
+      circle(ctx, zone, SNARE_RADIUS, '#899ba0a8');
+      circle(ctx, zone, SNARE_RADIUS);
+      paintWeb(ctx, zone, SNARE_RADIUS);
+    } else {
+      ctx.globalAlpha = 1;
+      const erupting = zone.age >= BRISTLE_DELAY;
+      ctx.strokeStyle = '#8f3321';
+      ctx.lineWidth = erupting ? 5 : 3;
+      ctx.setLineDash(erupting ? [] : [7, 5]);
+      circle(ctx, zone, BRISTLE_RADIUS, erupting ? '#ef9a76cc' : '#f4866157');
+      circle(ctx, zone, BRISTLE_RADIUS);
+      ctx.setLineDash([]);
+      const radius = BRISTLE_RADIUS * Math.min(1, zone.age / BRISTLE_DELAY);
+      circle(ctx, zone, radius);
+      ctx.beginPath();
+      for (let spoke = 0; spoke < 12; spoke++) {
+        const angle = spoke * Math.PI / 6;
+        ctx.moveTo(zone.x + Math.cos(angle) * radius * 0.78, zone.y + Math.sin(angle) * radius * 0.78);
+        ctx.lineTo(zone.x + Math.cos(angle) * radius, zone.y + Math.sin(angle) * radius);
+      }
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -465,10 +532,26 @@ function paintFieldItems(ctx: CanvasRenderingContext2D, arena: Arena) {
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  if (arena.upgrades.includes('tune-mine')) {
+    const mines = arena.devices?.filter((device) => device.kind === 'mine' && device.time <= MINE_ARMED_TIME) ?? [];
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#964e36';
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    for (const [index, mine] of mines.entries()) {
+      for (const other of mines.slice(index + 1)) {
+        if (Math.hypot(mine.x - other.x, mine.y - other.y) <= RELAY_RANGE) {
+          ctx.moveTo(mine.x, mine.y);
+          ctx.lineTo(other.x, other.y);
+        }
+      }
+    }
+    ctx.stroke();
+  }
   for (const device of arena.devices ?? []) {
     ctx.strokeStyle = device.kind === 'cryo' ? '#adf0ff' : '#ffc48e';
     ctx.lineWidth = 2;
-    ctx.setLineDash(device.kind === 'cryo' || device.time > 5.15 ? [5, 5] : []);
+    ctx.setLineDash(device.kind === 'cryo' || device.time > MINE_ARMED_TIME ? [5, 5] : []);
     if (device.kind === 'cryo') {
       circle(ctx, device, device.radius, '#9bedff24');
       circle(ctx, device, device.radius);
@@ -497,7 +580,7 @@ function paintFieldItems(ctx: CanvasRenderingContext2D, arena: Arena) {
       ctx.setLineDash([]);
       circle(ctx, device, 14, '#432820');
       circle(ctx, device, 14);
-      circle(ctx, device, 4, device.time > 5.15 ? '#ffc48e' : '#fa825c');
+      circle(ctx, device, 4, device.time > MINE_ARMED_TIME ? '#ffc48e' : '#fa825c');
     }
   }
   ctx.restore();
@@ -573,6 +656,28 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
       ctx.beginPath();
       ctx.arc(attack.target.x, attack.target.y, RAM_RADIUS - 7, -Math.PI / 2,
         -Math.PI / 2 + 2 * Math.PI * Math.min(1, attack.time / (RAM_WINDUP + RAM_AIR_TIME)));
+      ctx.stroke();
+    }
+  } else if (attack.kind === 'snare') {
+    ctx.strokeStyle = '#394754';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    circle(ctx, attack.target, SNARE_RADIUS, '#677e8b4f');
+    circle(ctx, attack.target, SNARE_RADIUS);
+    ctx.setLineDash([]);
+    paintWeb(ctx, attack.target, SNARE_RADIUS * attack.time / SNARE_WINDUP);
+  } else if (attack.kind === 'reflect') {
+    const active = attack.time >= REFLECT_WINDUP;
+    const angle = Math.atan2(attack.heading.y, attack.heading.x);
+    ctx.strokeStyle = active ? '#6253a0' : '#52436d';
+    ctx.lineWidth = active ? 7 : 3;
+    ctx.setLineDash(active ? [] : [6, 5]);
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, 39, angle - 1.24, angle + 1.24);
+    ctx.stroke();
+    if (active) {
+      ctx.strokeStyle = '#e9ddff';
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
   } else if (attack.kind === 'brace') {

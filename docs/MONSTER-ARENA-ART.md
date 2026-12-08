@@ -14,12 +14,13 @@ The runtime WebP files are in `public/monster-arena/`. Floors are 1260 × 900. S
 | heavyweights.webp | Bulwark, Colony, Kiln Warden |
 | reinforcements.webp | Needler, Medic, Ram |
 | tidal-sprites.webp | Tideback, Skimmer |
+| elites.webp | Lineweaver, Bristleback, Mirrorwing |
 
 ## In-game composition
 
 Keep the central floor open and low contrast. Put visually dense equipment, vegetation and architectural shadows at the margins. Register the greenhouse channels to the current bands defined in `game.ts`. The renderer draws arrows, vents, field-trial pads and attack warnings above the floor.
 
-Orient creatures to the lower right in three-quarter overhead view. The renderer mirrors each frame for leftward facing and draws a contact shadow at the creature's position. Boss rows are idle, weight shift, wind-up and release. Other rows use a four-frame movement cycle. Check that moving parts clear the cell edges and that the planted feet land at a similar height. Pack the sheet into even cells without stretching individual creatures.
+Orient creatures to the lower right in three-quarter overhead view. The renderer mirrors each frame for leftward facing and draws a contact shadow at the creature's position. Boss rows are idle, weight shift, wind-up and release. Regular enemies use four-frame movement cycles. Lineweaver and Mirrorwing use the last two cells for their attack poses. Check that moving parts clear the cell edges and that the planted feet land at a similar height. Pack the sheet into even cells without stretching individual creatures.
 
 ## Character briefs
 
@@ -29,3 +30,4 @@ Orient creatures to the lower right in three-quarter overhead view. The renderer
 - Bulwark wears overlapping brick-coloured armour. Colony is a mineralised organism with branching roots and narrow mouths. Kiln Warden has a broad fired-clay body and a furnace aperture.
 - Needler carries a fan of ivory barbs under its wings. Medic's blue sacs hang below a pale carapace. Ram has curled horns and a heavy segmented back.
 - Tideback is an estuary turtle with a mineral shell and webbed claws. Skimmer is a long-legged blue pond insect.
+- Lineweaver is a copper and moss-green insect with tall spinnerets. Bristleback has a sweep of pale quills over a rust-coloured shell. Mirrorwing folds smoky violet and silver plates together as it reflects shots.

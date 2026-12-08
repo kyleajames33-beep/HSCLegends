@@ -676,3 +676,193 @@ test('Hold position counts only time inside the circle and can expire', () => {
     assert.equal(arena.phase, 'playing');
   }
 });
+
+test('a weapon upgrade is exclusive to its second solo research break', () => {
+  for (const weapon of Object.keys(game.WEAPONS)) {
+    const arena = newArena('research', 'spore', { map: 'microscope', length: 'quick', weapon });
+    const tuning = game.tuningFor(weapon);
+    assert.equal(researchUpgrades([], true, true).includes(tuning), false);
+    assert.equal(completeResearch(arena, tuning), false);
+    assert.equal(completeResearch(arena, 'quicken'), true);
+    arena.phase = 'research';
+    assert.equal(researchUpgrades(arena.upgrades, true, true, weapon)[0], tuning);
+    assert.equal(researchUpgrades(arena.upgrades, false, true, weapon).join(), 'recover');
+    assert.equal(completeResearch(arena, 'tune-does-not-exist'), false);
+    assert.equal(completeResearch(arena, tuning), true);
+    assert.deepEqual(Array.from(arena.upgrades), ['quicken', tuning]);
+  }
+  assert.deepEqual(Array.from(researchUpgrades([], true, false, 'arc')), ['spread', 'quicken', 'wide-pulse', 'recover']);
+});
+
+function weaponTestArena(weapon) {
+  const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon });
+  arena.player = { x: 500, y: 300 };
+  arena.nextSpawn = 30;
+  arena.attackTime = 30;
+  arena.upgrades.push(game.tuningFor(weapon));
+  return arena;
+}
+
+test('tuned spores bloom, Scatter reaches farther and the phase bolt pierces shields', () => {
+  const spore = weaponTestArena('spore');
+  spore.enemies.push(
+    { x: 227, y: 300, kind: 'drifter', health: 3, hit: 0 },
+    { x: 268, y: 300, kind: 'drifter', health: 3, hit: 0 },
+    { x: 227, y: 390, kind: 'drifter', health: 3, hit: 0 },
+  );
+  spore.spores.push({ x: 205, y: 300, velocity: { x: 1, y: 0 }, life: 1 });
+  stepArena(spore, tick, still);
+  assert.deepEqual(Array.from(spore.enemies, (enemy) => enemy.health), [2, 2, 3]);
+
+  const scatter = weaponTestArena('scatter');
+  scatter.attackTime = 0;
+  const from = game.companionPosition(scatter);
+  scatter.enemies.push({ x: from.x - 185, y: from.y, kind: 'drifter', health: 4, hit: 0 });
+  stepArena(scatter, tick, still);
+  assert.equal(scatter.spores.length, 3);
+  assert.ok(Math.abs(scatter.spores[0].velocity.y) < 0.15);
+
+  const lance = weaponTestArena('lance');
+  lance.enemies.push(
+    { x: 227, y: 300, kind: 'bulwark', health: 5, hit: 0, attack: { kind: 'brace', heading: { x: -1, y: 0 }, time: 0 } },
+    { x: 292, y: 300, kind: 'drifter', health: 3, hit: 0 },
+  );
+  lance.spores.push({ x: 190, y: 300, velocity: { x: 1, y: 0 }, life: 1 });
+  for (let frame = 0; frame < 9; frame++) stepArena(lance, tick, still);
+  assert.deepEqual(Array.from(lance.enemies, (enemy) => enemy.health), [3, 1]);
+  assert.equal(lance.spores.length, 0);
+});
+
+test('Storm coil takes four jumps and Recall edge deals extra damage once per enemy', () => {
+  const storm = weaponTestArena('arc');
+  storm.enemies = [150, 220, 300, 370, 453, 540].map((x) =>
+    ({ x, y: 300, kind: 'drifter', health: 4, hit: 0 }));
+  storm.spores.push({ x: 124, y: 300, velocity: { x: 1, y: 0 }, life: 1 });
+  stepArena(storm, tick, still);
+  assert.equal(storm.arcs.length, 4);
+  assert.deepEqual(storm.enemies.map((enemy) => enemy.health), [3, 3, 3, 3, 3, 4]);
+
+  const disc = weaponTestArena('disc');
+  const enemy = { x: 155, y: 300, kind: 'drifter', health: 8, hit: 0 };
+  disc.enemies.push(enemy);
+  disc.spores.push({ x: 119, y: 300, velocity: { x: 1, y: 0 }, life: 1, disc: { returning: true, turnAt: 1, hit: [] } });
+  for (let frame = 0; frame < 8; frame++) stepArena(disc, tick, still);
+  assert.equal(enemy.health, 5);
+});
+
+test('Deep freeze slows only regular enemies and Adhesive foam gives an extra second', () => {
+  const cryo = weaponTestArena('cryo');
+  cryo.enemies.push(
+    { x: 227, y: 300, kind: 'drifter', health: 8, hit: 0 },
+    { x: 245, y: 300, kind: 'colony', health: 40, hit: 0 },
+  );
+  cryo.devices = [{ x: 227, y: 300, kind: 'cryo', time: tick * 0.5, damage: 2, radius: 79 }];
+  stepArena(cryo, tick, still);
+  assert.equal(cryo.enemies[0].frost, cryo.elapsed + 3);
+  assert.equal(cryo.enemies[1].frost, undefined);
+  const before = cryo.enemies[0].x;
+  stepArena(cryo, tick, still);
+  assert.ok(Math.abs(cryo.enemies[0].x - before - game.ENEMIES.drifter.speed * 0.4 * tick) < 0.0001);
+
+  const foam = weaponTestArena('foam');
+  foam.attackTime = 0;
+  foam.enemies.push({ x: 280, y: 300, kind: 'capsule', health: 7, hit: 0 });
+  stepArena(foam, tick, still);
+  assert.ok(foam.devices[0].time > 2.6);
+  foam.attackTime = 20;
+  for (let i = 0; i < 10; i++) stepArena(foam, tick, still);
+  assert.ok(foam.enemies[0].hit > 0.9);
+});
+
+test('Relay mines detonate the connected armed chain but leave unarmed and distant mines', () => {
+  const arena = weaponTestArena('mine');
+  arena.enemies.push({ x: 109, y: 300, kind: 'drifter', health: 8, hit: 0 });
+  arena.devices = [90, 218, 347, 475, 680].map((x, index) =>
+    ({ x, y: 300, kind: 'mine', time: index === 3 ? 5.45 : 3, damage: 3, radius: 85 }));
+  stepArena(arena, tick, still);
+  assert.deepEqual(Array.from(arena.devices, (mine) => mine.x), [475, 680]);
+  assert.equal(arena.enemies[0].health, 5);
+});
+
+test('Prism echo repeats exactly once at the original line', () => {
+  const arena = weaponTestArena('prism');
+  arena.enemies.push(
+    { x: 287, y: 300, kind: 'drifter', health: 8, hit: 0 },
+    { x: 287, y: 410, kind: 'drifter', health: 8, hit: 0 },
+  );
+  arena.prism = { origin: { x: 200, y: 300 }, headings: [ { x: 1, y: 0 } ],
+    time: 0, range: 270, radius: 10, damage: 2, echo: true };
+  for (let frame = 0; frame < 20; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.enemies[0].health, 6);
+  for (let frame = 0; frame < 30; frame++) stepArena(arena, tick, still);
+  assert.deepEqual(Array.from(arena.enemies, (enemy) => enemy.health), [5, 8]);
+  assert.equal(arena.prism, undefined);
+});
+
+test('a wave-three elite takes one spawn slot and depends on the solo arena', () => {
+  for (const [map, kind] of [['microscope', 'lineweaver'], ['thermal', 'bristleback'], ['tidal', 'mirrorwing']]) {
+    const arena = newArena('playing', 'spore', { map, length: 'quick', weapon: 'prism' });
+    arena.wave = 3;
+    arena.spawned = 2;
+    arena.nextSpawn = 0;
+    stepArena(arena, tick, still);
+    assert.equal(arena.enemies.length, 3);
+    assert.equal(arena.enemies[2].kind, kind);
+  }
+  const classroom = newArena('playing');
+  classroom.wave = 3;
+  classroom.spawned = 2;
+  classroom.nextSpawn = 0;
+  stepArena(classroom, tick, still);
+  assert.equal(classroom.enemies[2].kind, 'drifter');
+});
+
+test('a Lineweaver web slows movement after its tell and Dash ignores the snare', () => {
+  const arena = weaponTestArena('spore');
+  arena.enemies.push({ x: 300, y: 300, kind: 'lineweaver', health: 5, hit: 0 });
+  arena.player = { x: 425, y: 300 };
+  stepArena(arena, tick, still);
+  assert.equal(arena.enemies[0].attack.kind, 'snare');
+  assert.equal(arena.zones, undefined);
+  for (let frame = 0; frame < 60; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.zones[0].kind, 'snare');
+  const before = arena.player.x;
+  stepArena(arena, tick, { x: 1, y: 0 });
+  assert.ok(Math.abs(arena.player.x - before - 210 * 0.55 * tick) < 0.0001);
+  assert.equal(game.activateDash(arena, { x: 1, y: 0 }), true);
+  const dashOrigin = arena.player.x;
+  stepArena(arena, tick, still);
+  assert.ok(Math.abs(arena.player.x - dashOrigin - 640 * tick) < 0.0001);
+});
+
+test('a defeated Bristleback gives a visible warning before a single volley', () => {
+  const arena = weaponTestArena('foam');
+  arena.wave = 3;
+  arena.spawned = 4;
+  arena.enemies.push({ x: 495, y: 300, kind: 'bristleback', health: 0, hit: 0 });
+  stepArena(arena, tick, still);
+  assert.equal(arena.defeated, 1);
+  assert.equal(arena.wave, 3);
+  assert.equal(arena.health, MAX_HEALTH);
+  assert.equal(arena.zones[0].kind, 'bristle');
+  for (let frame = 0; frame < 64; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH - 24);
+  assert.equal(arena.wave, 3);
+  for (let frame = 0; frame < 21; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH - 4);
+  assert.equal(arena.wave, 4);
+});
+
+test('Mirrorwing reflects one frontal projectile per stance and exposes its rear', () => {
+  const arena = weaponTestArena('scatter');
+  const enemy = { x: 285, y: 300, kind: 'mirrorwing', health: 6, hit: 0,
+    attack: { kind: 'reflect', time: game.REFLECT_WINDUP, heading: { x: -1, y: 0 } } };
+  arena.enemies.push(enemy);
+  for (let i = 0; i < 2; i++) arena.spores.push({ x: 253, y: 300, velocity: { x: 1, y: 0 }, life: 1 });
+  arena.spores.push({ x: 317, y: 300, velocity: { x: -1, y: 0 }, life: 1 });
+  stepArena(arena, tick, still);
+  assert.equal(arena.enemyShots.length, 1);
+  assert.equal(arena.enemyShots[0].reflected, true);
+  assert.equal(arena.enemyShots[0].velocity.x, -1);
+  assert.equal(enemy.health, 5);
+});
