@@ -14,6 +14,13 @@ import { celebrate } from '@/lib/confetti';
 import { getCampaign, campaignDefeat, recordCampaignClear, campaignLeaderboard, type CampaignBoss, type DefeatResult, type ClearRow } from '@/lib/campaign';
 import { campaignLoot, cardImageSrc, RARITY, type PullCard } from '@/lib/cards';
 import { bossLore } from '@/lib/boss-lore';
+import { getMonsterRoster, type MonsterRoster } from '@/lib/monster-roster';
+
+const CAMPAIGN_COMPANIONS = {
+  shell: { label: 'Shellback', description: 'Start each battle with a shield.' },
+  bastion: { label: 'Bastion', description: 'Counter a charged attack when you Block.' },
+};
+type CampaignCompanion = keyof typeof CAMPAIGN_COMPANIONS;
 
 const label = (s: Subject) => SUBJECTS.find((x) => x.id === s)?.label ?? s;
 
@@ -36,6 +43,11 @@ type Answered = { correct: boolean; picked: number; blocked?: boolean; timeout?:
 export default function CampaignPage() {
   const sb = useMemo(() => createClient(), []);
   const { user, loading } = useUser();
+
+  const [roster, setRoster] = useState<{ owner: string; data: MonsterRoster } | null>(null);
+  const [companion, setCompanion] = useState<CampaignCompanion | null>(null);
+  const [battleCompanion, setBattleCompanion] = useState<CampaignCompanion | null>(null);
+  const owned = roster?.owner === user?.id ? roster?.data : null;
 
   const [bosses, setBosses] = useState<CampaignBoss[]>([]);
   const [active, setActive] = useState<Subject | null>(null);
@@ -79,6 +91,16 @@ export default function CampaignPage() {
   useEffect(() => {
     if (!user) return;
     getCampaign(sb).then(setBosses).catch((e) => setErr(msg(e)));
+  }, [sb, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const owner = user.id;
+    let active = true;
+    getMonsterRoster(sb).then((data) => {
+      if (active) setRoster({ owner, data });
+    }).catch(() => {});
+    return () => { active = false; };
   }, [sb, user]);
 
   // Remember the player's chosen fighter character.
@@ -138,7 +160,10 @@ export default function CampaignPage() {
     setBhp(boss.max_hp); setBmax(boss.max_hp); setStage(boss.stage);
     setAnswered(null); setVictory(null); setLoot(null); setQi(0);
     setElapsed(0); setMyClear(0); setClears([]);
-    setPlayerHp(PLAYER_MAX_HP); setCombo(0); setAp(0); setShielded(false); setRunFailed(false);
+    const canEquip = companion === 'shell' ? owned?.captured : companion === 'bastion' && owned?.evolved;
+    const equipped = canEquip ? companion : null;
+    setBattleCompanion(equipped);
+    setPlayerHp(PLAYER_MAX_HP); setCombo(0); setAp(0); setShielded(equipped === 'shell'); setRunFailed(false);
     setTimeLeft(QUESTION_TIME);
     defeatedRef.current = false;
     setBossCharging(false);
@@ -249,7 +274,13 @@ export default function CampaignPage() {
     setAp((a) => a - BLOCK_COST);
     setShielded(true);
     setPlayerHp((p) => Math.min(PLAYER_MAX_HP, p + BLOCK_HEAL));
-    if (bossCharging) setBossCharging(false); // negate the telegraphed hit
+    if (bossCharging) {
+      setBossCharging(false);
+      if (battleCompanion === 'bastion') {
+        applyToBoss(12);
+        return;
+      }
+    }
     setFlash('blue');
     window.setTimeout(() => setFlash(null), 500);
   }
@@ -268,10 +299,12 @@ export default function CampaignPage() {
       setBosses((bs) => bs.map((b) =>
         b.subject === subj ? { ...b, stage: d.stage, max_hp: d.max_hp, hp: d.max_hp, defeated_count: b.defeated_count + 1 } : b));
       campaignLoot(sb).then(setLoot).catch(() => {}); // free Legend card drop
-      recordCampaignClear(sb, subj, clearedStage, clearMs)
-        .then(() => campaignLeaderboard(sb, subj, 5))
-        .then(setClears)
-        .catch(() => {});
+      if (!battleCompanion) {
+        recordCampaignClear(sb, subj, clearedStage, clearMs)
+          .then(() => campaignLeaderboard(sb, subj, 5))
+          .then(setClears)
+          .catch(() => {});
+      }
     } catch (e) {
       setErr(msg(e));
       setVictory({ stage: stage + 1, max_hp: 100 * (stage + 1), reward: 0 });
@@ -316,7 +349,7 @@ export default function CampaignPage() {
       <Shell wide>
         <div className="flex items-center justify-between text-sm text-muted">
           <button onClick={toMap} className="underline">← Map</button>
-          <span>{label(active)} · Stage {stage}</span>
+          <span>{label(active)} · Stage {stage}{battleCompanion && ` · ${CAMPAIGN_COMPANIONS[battleCompanion].label}`}</span>
         </div>
 
         {flash && (
@@ -537,6 +570,24 @@ export default function CampaignPage() {
           ))}
         </div>
       </div>
+
+      {owned?.captured && (
+        <fieldset className="mt-4 rounded-xl border border-rule p-3">
+          <legend className="px-1 font-display font-bold">Campaign companion</legend>
+          <p className="mb-2 text-sm text-inksoft">Companion runs are unranked.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={companion === null} onClick={() => setCompanion(null)}
+              className="rounded-xl border border-rule p-2 aria-pressed:bg-parchment-deep">Solo</button>
+            {(['shell', ...(owned.evolved ? ['bastion'] : [])] as CampaignCompanion[]).map((kind) => (
+              <button key={kind} type="button" aria-pressed={companion === kind} onClick={() => setCompanion(kind)}
+                className="rounded-xl border border-rule p-2 text-left aria-pressed:bg-parchment-deep">
+                <span className="block font-bold">{CAMPAIGN_COMPANIONS[kind].label}</span>
+                <span className="block text-xs">{CAMPAIGN_COMPANIONS[kind].description}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       {/* The journey — a winding path of subject bosses */}
       <div className="relative mx-auto mt-6 w-full max-w-md">
