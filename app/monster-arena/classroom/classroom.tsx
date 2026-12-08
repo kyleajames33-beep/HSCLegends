@@ -192,7 +192,7 @@ function SettingsForm({ initial, busy, label, save }: {
         <label className="grid gap-1 text-sm font-bold">Arena
           <select className={selectClass} value={settings.map} disabled={busy}
             onChange={(event) => setSettings({ ...settings, map: event.target.value as ClassSettings['map'] })}>
-            {Object.entries(ARENA_MAPS).map(([id, map]) => <option key={id} value={id}>{map.name}</option>)}
+            {(['microscope', 'thermal'] as const).map((id) => <option key={id} value={id}>{ARENA_MAPS[id].name}</option>)}
           </select>
         </label>
         <label className="grid gap-1 text-sm font-bold">Run length

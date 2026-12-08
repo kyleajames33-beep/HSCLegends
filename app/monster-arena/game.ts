@@ -22,17 +22,31 @@ export const MEDIC_RANGE = 148;
 export const RAM_WINDUP = 0.95;
 export const RAM_AIR_TIME = 0.25;
 export const RAM_RADIUS = 70;
+export const SKIMMER_WINDUP = 0.8;
+export const SKIMMER_SWEEP_TIME = 0.86;
+export const SKIMMER_REACH = 181;
+export const PRISM_WINDUP = 0.24;
+export const SURGE_DURATION = 2.1;
+export const POOL_RADIUS = 64;
+export const TIDAL_CHANNELS = [188, 405] as const;
+export const CHANNEL_HALF_WIDTH = 20;
+const SURGE_GAP = 85;
+const SURGE_HALF_WIDTH = 21;
 
 export type Point = { x: number; y: number };
 export type Phase = 'ready' | 'playing' | 'paused' | 'research' | 'won' | 'lost';
 export type Companion = 'spore' | 'shell' | 'bastion';
 export type Upgrade = 'spread' | 'quicken' | 'wide-pulse' | 'pierce' | 'feedback' | 'pulse-guard' | 'recover'
   | 'capacitor' | 'emergency-pulse' | 'lightstep' | 'slipstream' | 'field-magnet' | 'salvage-shield';
-export type ArenaMap = 'microscope' | 'thermal';
+export type ClassroomMap = 'microscope' | 'thermal';
+export type ArenaMap = ClassroomMap | 'tidal';
 export type RunLength = 'full' | 'quick';
-export type Weapon = 'spore' | 'scatter' | 'lance' | 'arc' | 'cryo' | 'disc' | 'mine';
+export type Weapon = 'spore' | 'scatter' | 'lance' | 'arc' | 'cryo' | 'disc' | 'mine' | 'prism' | 'foam';
 export type Difficulty = 'explorer' | 'standard' | 'expert';
-export type ArenaOptions = Readonly<{ map: ArenaMap; length: RunLength; weapon?: Weapon; difficulty?: Difficulty }>;
+export type FieldTrial = 'sample' | 'hold';
+export type ArenaOptions = Readonly<{
+  map: ArenaMap; length: RunLength; weapon?: Weapon; difficulty?: Difficulty; trial?: FieldTrial;
+}>;
 
 export const WEAPONS = {
   spore: { name: 'Spore launcher', description: 'Quick, steady shots for moving fights.', colour: '#b7efaa',
@@ -49,6 +63,15 @@ export const WEAPONS = {
     range: 262, gap: 0.81, speed: 490, damage: 1, spread: 0, radius: 12 },
   mine: { name: 'Proximity mines', description: 'Place traps between you and pursuers. Lead them over the mines.', colour: '#ffb47e',
     range: 295, gap: 1.03, speed: 320, damage: 3, spread: 0, radius: 85 },
+  prism: { name: 'Prism beam', description: 'Charge a beam that cuts through enemies in a line.', colour: '#f8bcff',
+    range: 375, gap: 0.96, speed: 0, damage: 2, spread: 0, radius: 10 },
+  foam: { name: 'Foam sprayer', description: 'Coat the floor with lingering foam that slows and damages enemies.', colour: '#d8fda6',
+    range: 275, gap: 1.14, speed: 0, damage: 1, spread: 0, radius: 76 },
+} as const;
+
+export const FIELD_TRIALS = {
+  sample: { name: 'Sample sweep', description: 'Visit both sample pads in 16 seconds in wave 2.' },
+  hold: { name: 'Hold position', description: 'Spend 6 seconds inside the survey zone within 18 seconds in wave 2.' },
 } as const;
 
 export const DIFFICULTIES = {
@@ -58,17 +81,21 @@ export const DIFFICULTIES = {
 } as const;
 export const DEFAULT_ARENA_OPTIONS: ArenaOptions = { map: 'microscope', length: 'full' };
 
-type BossKind = 'colony' | 'kiln';
+type BossKind = 'colony' | 'kiln' | 'tideback';
 export const ARENA_MAPS: Record<ArenaMap, {
-  name: string; description: string; boss: BossKind; bossName: string; sprite: 'biology' | 'chemistry';
+  name: string; description: string; boss: BossKind; bossName: string;
 }> = {
   microscope: {
     name: 'Microscope Lab', description: 'Open floor with room to kite enemy waves.',
-    boss: 'colony', bossName: 'Colony', sprite: 'biology',
+    boss: 'colony', bossName: 'Colony',
   },
   thermal: {
     name: 'Thermal Lab', description: 'Dodge hot vents and find the Kiln Warden’s safe lane.',
-    boss: 'kiln', bossName: 'Kiln Warden', sprite: 'chemistry',
+    boss: 'kiln', bossName: 'Kiln Warden',
+  },
+  tidal: {
+    name: 'Tidal Greenhouse', description: 'Cross shifting currents and dodge Tideback’s surges.',
+    boss: 'tideback', bossName: 'Tideback',
   },
 };
 
@@ -109,17 +136,26 @@ export function upgradeDescription(upgrade: Upgrade, weapon?: Weapon) {
     if (upgrade === 'spread') return weapon === 'cryo' ? 'Lob two weaker shells to either side.' : 'Place two weaker mines to either side.';
     if (upgrade === 'pierce') return 'Increase each blast radius by 19.';
   }
+  if (weapon === 'prism') {
+    if (upgrade === 'spread') return 'Split the beam into three lanes. Each enemy takes one hit per volley.';
+    if (upgrade === 'pierce') return 'Widen each beam by 28.';
+  }
+  if (weapon === 'foam') {
+    if (upgrade === 'spread') return 'Coat a wider area with two extra patches of foam.';
+    if (upgrade === 'pierce') return 'Increase the radius of each patch by 19.';
+  }
   if (weapon === 'disc' && upgrade === 'pierce') return 'The disc can hit one more enemy on each leg.';
   return UPGRADES[upgrade].description;
 }
-type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | 'needler' | 'medic' | 'ram' | BossKind;
+type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | 'needler' | 'medic' | 'ram' | 'skimmer' | BossKind;
 export function isBoss(kind: EnemyKind): kind is BossKind {
-  return kind === 'colony' || kind === 'kiln';
+  return kind === 'colony' || kind === 'kiln' || kind === 'tideback';
 }
 type EnemyAttack =
   | { kind: 'charge' | 'dash' | 'beam' | 'brace' | 'fan'; heading: Point; time: number }
   | { kind: 'pulse'; target: Point; time: number }
   | { kind: 'mend'; time: number }
+  | { kind: 'ripple'; time: number; hit?: boolean }
   | { kind: 'leap'; origin: Point; target: Point; time: number };
 
 export type Enemy = Point & {
@@ -132,7 +168,9 @@ export type Enemy = Point & {
 
 type Telegraph = { windup: number; time: number };
 type SafeLane = { shape: 'gates'; axis: 'x' | 'y'; lane: number } & Telegraph;
-export type Hazard = (Point & { shape: 'burst' | 'row' | 'column' } & Telegraph) | SafeLane;
+type Surge = { shape: 'surge'; axis: 'x' | 'y'; gap: number; hit?: boolean } & Telegraph;
+type Pools = { shape: 'pools'; centres: Point[] } & Telegraph;
+export type Hazard = (Point & { shape: 'burst' | 'row' | 'column' } & Telegraph) | SafeLane | Surge | Pools;
 export type ArenaRect = Point & { width: number; height: number };
 
 export const THERMAL_VENTS: readonly ArenaRect[] = [
@@ -175,6 +213,8 @@ export const ENEMIES = {
   needler: { radius: 19, health: 2, speed: 67, damage: 11, colour: '#ffa3da' },
   medic: { radius: 20, health: 3, speed: 62, damage: 8, colour: '#a6ffdd' },
   ram: { radius: 26, health: 4, speed: 55, damage: 16, colour: '#ffd298' },
+  skimmer: { radius: 21, health: 3, speed: 79, damage: 12, colour: '#b5c6ff' },
+  tideback: { radius: 45, health: 68, speed: 40, damage: 18, colour: '#86e5ff' },
   colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
   kiln: { radius: 43, health: 66, speed: 45, damage: 18, colour: '#ffab73' },
 };
@@ -183,7 +223,13 @@ type Spore = Point & {
   velocity: Point; life: number; pierced?: Enemy | null;
   disc?: { turnAt: number; returning: boolean; hit: Enemy[] };
 };
-type Device = Point & { kind: 'cryo' | 'mine'; time: number; damage: number; radius: number };
+type Device = Point & { kind: 'cryo' | 'mine' | 'foam'; time: number; damage: number; radius: number };
+type Prism = {
+  origin: Point; headings: Point[]; time: number; range: number; radius: number; damage: number;
+};
+type TrialState = {
+  kind: FieldTrial; time: number; progress: number; outcome: 'active' | 'cleared' | 'missed';
+};
 type EnemyShot = Point & { velocity: Point; life: number };
 type Cell = Point & { kind: 'repair' | 'charge'; life: number };
 type Arc = { from: Point; to: Point; time: number };
@@ -223,6 +269,8 @@ export type Arena = {
   moving?: boolean;
   hazard: Hazard | null;
   devices?: Device[];
+  prism?: Prism;
+  trial?: TrialState;
   enemyShots?: EnemyShot[];
   cells?: Cell[];
   dashCooldown?: number;
@@ -275,6 +323,9 @@ function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
   }
   if (thermal && arena.wave > 1 && index === 0 && kind === 'drifter' && arena.spawned % 2 === 0) {
     kind = 'capsule';
+  }
+  if (arena.options.map === 'tidal' && arena.wave > 1 && index === 2 && arena.spawned % 2 === 0) {
+    kind = 'skimmer';
   }
   const radius = ENEMIES[kind].radius;
   if (arena.wave === 1 && arena.spawned === 0) {
@@ -387,6 +438,16 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
         enemy.attack = undefined;
         enemy.cooldown = 4.2;
       }
+    } else if (attack.kind === 'ripple') {
+      if (attack.time >= SKIMMER_WINDUP && !attack.hit &&
+        gap + PLAYER_RADIUS >= skimmerRippleRadius(before) && gap - PLAYER_RADIUS <= skimmerRippleRadius(attack.time)) {
+        attack.hit = true;
+        hurt(arena, 15);
+      }
+      if (attack.time >= SKIMMER_WINDUP + SKIMMER_SWEEP_TIME) {
+        enemy.attack = undefined;
+        enemy.cooldown = 3.7;
+      }
     } else if (attack.kind === 'brace' && attack.time >= 1.15) {
       enemy.attack = undefined;
       enemy.cooldown = 2.6;
@@ -429,6 +490,10 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
       enemy.attack = { kind: 'leap', origin: { x: enemy.x, y: enemy.y }, target: { ...player }, time: 0 };
       return;
     }
+    if (enemy.kind === 'skimmer' && gap <= 154) {
+      enemy.attack = { kind: 'ripple', time: 0 };
+      return;
+    }
     if (enemy.kind === 'bulwark' && gap <= 220) {
       enemy.attack = { kind: 'brace', heading: toward, time: 0 };
       return;
@@ -441,6 +506,14 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
   const travel = Math.min(speed * speedScale * slow * dt, Math.max(0, gap - stop));
   enemy.x += toward.x * travel;
   enemy.y += toward.y * travel;
+}
+
+export function skimmerRippleRadius(time: number) {
+  return SKIMMER_REACH * Math.max(0, Math.min(1, (time - SKIMMER_WINDUP) / SKIMMER_SWEEP_TIME));
+}
+
+export function currentDirection(elapsed: number, channel: number) {
+  return (Math.floor(elapsed / 6) + channel) % 2 === 0 ? 1 : -1;
 }
 
 export function activeVent(arena: Arena) {
@@ -463,6 +536,20 @@ export function heatGateRegions(hazard: SafeLane): ArenaRect[] {
     : { x: 0, y: lane * width / 3, width: WIDTH, height: width / 3 });
 }
 
+export function surgeRegions(hazard: Surge, previousTime = hazard.time): ArenaRect[] {
+  const horizontal = hazard.axis === 'y';
+  const travel = horizontal ? HEIGHT : WIDTH;
+  const cross = horizontal ? WIDTH : HEIGHT;
+  const front = (time: number) =>
+    Math.min(1, Math.max(0, (time - hazard.windup) / SURGE_DURATION)) * travel;
+  const start = front(previousTime) - SURGE_HALF_WIDTH;
+  const end = front(hazard.time) + SURGE_HALF_WIDTH;
+  return [[0, hazard.gap - SURGE_GAP], [hazard.gap + SURGE_GAP, cross]]
+    .map(([from, to]) => horizontal
+      ? { x: from, y: start, width: to - from, height: end - start }
+      : { x: start, y: from, width: end - start, height: to - from });
+}
+
 function covers(point: Point, region: ArenaRect) {
   return point.x >= region.x && point.x < region.x + region.width &&
     point.y >= region.y && point.y < region.y + region.height;
@@ -473,17 +560,32 @@ function updateBoss(arena: Arena, dt: number) {
     const hazard = arena.hazard;
     const oldTime = hazard.time;
     hazard.time += dt;
-    if (oldTime < hazard.windup && hazard.time >= hazard.windup) {
-      const hit = hazard.shape === 'gates'
-        ? heatGateRegions(hazard).some((region) => covers(arena.player, region))
-        : hazard.shape === 'burst'
-          ? distance(arena.player, hazard) <= BURST_RADIUS + PLAYER_RADIUS
-          : hazard.shape === 'row'
-            ? Math.abs(arena.player.y - hazard.y) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS
-            : Math.abs(arena.player.x - hazard.x) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS;
-      if (hit) hurt(arena, hazard.shape === 'burst' ? 24 : 30);
+    if (hazard.shape === 'surge') {
+      if (hazard.time >= hazard.windup && !hazard.hit &&
+        surgeRegions(hazard, oldTime).some((region) => covers(arena.player, region))) {
+        hazard.hit = true;
+        hurt(arena, 25);
+      }
+      if (hazard.time >= hazard.windup + SURGE_DURATION) arena.hazard = null;
+    } else if (hazard.shape === 'pools') {
+      if (oldTime < hazard.windup && hazard.time >= hazard.windup &&
+        hazard.centres.some((centre) => distance(arena.player, centre) <= POOL_RADIUS + PLAYER_RADIUS)) {
+        hurt(arena, 22);
+      }
+      if (hazard.time >= hazard.windup + 0.24) arena.hazard = null;
+    } else {
+      if (oldTime < hazard.windup && hazard.time >= hazard.windup) {
+        const hit = hazard.shape === 'gates'
+          ? heatGateRegions(hazard).some((region) => covers(arena.player, region))
+          : hazard.shape === 'burst'
+            ? distance(arena.player, hazard) <= BURST_RADIUS + PLAYER_RADIUS
+            : hazard.shape === 'row'
+              ? Math.abs(arena.player.y - hazard.y) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS
+              : Math.abs(arena.player.x - hazard.x) <= SWEEP_HALF_WIDTH + PLAYER_RADIUS;
+        if (hit) hurt(arena, hazard.shape === 'burst' ? 24 : 30);
+      }
+      if (hazard.time >= hazard.windup + 0.24) arena.hazard = null;
     }
-    if (hazard.time >= hazard.windup + 0.24) arena.hazard = null;
   }
 
   arena.bossAttackTime -= dt;
@@ -491,7 +593,24 @@ function updateBoss(arena: Arena, dt: number) {
   const boss = arena.enemies[0];
   if (!boss || boss.health <= 0 || !isBoss(boss.kind)) return;
   const enraged = boss.health <= bossMaxHealth(arena) / 2;
-  if (boss.kind === 'kiln') {
+  if (boss.kind === 'tideback') {
+    if (arena.bossPattern % 2 === 0) {
+      const axis = arena.bossPattern % 4 === 0 ? 'y' : 'x';
+      const cross = axis === 'y' ? WIDTH : HEIGHT;
+      const position = axis === 'y' ? arena.player.x : arena.player.y;
+      const gap = cross * (position > cross / 2 ? 0.39 : 0.61);
+      arena.hazard = { shape: 'surge', axis, gap, time: 0, windup: enraged ? 1.1 : 1.45 };
+      arena.bossAttackTime = enraged ? 4.25 : 4.8;
+    } else {
+      const x = Math.max(75, Math.min(WIDTH - 75, arena.player.x));
+      const y = Math.max(75, Math.min(HEIGHT - 75, arena.player.y));
+      const side = x > WIDTH / 2 ? -1 : 1;
+      const vertical = y > HEIGHT / 2 ? -1 : 1;
+      const centres = [{ x, y }, { x: x + side * 172, y }, { x, y: y + vertical * 172 }];
+      arena.hazard = { shape: 'pools', centres, time: 0, windup: enraged ? 0.86 : 1.13 };
+      arena.bossAttackTime = enraged ? 3 : 3.75;
+    }
+  } else if (boss.kind === 'kiln') {
     // Alternate gate sweeps on both axes, with an adjacent escape lane.
     // Leave time to read the cue even from the far edge of the current lane.
     const axis = arena.bossPattern % 2 === 0 ? 'x' : 'y';
@@ -511,7 +630,8 @@ function fireAtNearest(arena: Arena, dt: number) {
   arena.attackTime = Math.max(0, arena.attackTime - dt);
   if (arena.attackTime > 0) return;
   const origin = companionPosition(arena);
-  const weapon = WEAPONS[arena.options.weapon ?? 'spore'];
+  const weaponId = arena.options.weapon;
+  const weapon = WEAPONS[weaponId ?? 'spore'];
   const sporeling = arena.companion === 'spore';
   const rangeScale = sporeling ? 1 : 0.61;
   let range = weapon.range * rangeScale;
@@ -526,14 +646,24 @@ function fireAtNearest(arena: Arena, dt: number) {
   if (!target) return;
   const aim = direction(origin, target);
   const spread = weapon.spread + arena.upgrades.filter((upgrade) => upgrade === 'spread').length;
+  const angle = Math.atan2(aim.y, aim.x);
+  const piercing = arena.upgrades.includes('pierce');
+  if (weaponId === 'prism') {
+    arena.prism = {
+      origin, headings: [], time: 0, range: weapon.range * rangeScale,
+      radius: weapon.radius + (piercing ? 14 : 0), damage: weapon.damage,
+    };
+  }
   for (let offset = -spread; offset <= spread; offset++) {
-    const angle = Math.atan2(aim.y, aim.x) + offset * 0.23;
-    const velocity = { x: Math.cos(angle), y: Math.sin(angle) };
-    if (arena.options.weapon === 'cryo' || arena.options.weapon === 'mine') {
-      const kind = arena.options.weapon;
-      const separation = kind === 'cryo' ? 118 : 60;
+    const directionAngle = angle + offset * 0.23;
+    const velocity = { x: Math.cos(directionAngle), y: Math.sin(directionAngle) };
+    if (arena.prism && weaponId === 'prism') {
+      arena.prism.headings.push(velocity);
+    } else if (weaponId === 'cryo' || weaponId === 'mine' || weaponId === 'foam') {
+      const kind = weaponId;
+      const separation = kind === 'cryo' ? 118 : kind === 'foam' ? 96 : 60;
       const dropDistance = Math.min(76, distance(arena.player, target) * 0.42);
-      const centre = kind === 'cryo' ? target : {
+      const centre = kind !== 'mine' ? target : {
         x: arena.player.x + aim.x * dropDistance, y: arena.player.y + aim.y * dropDistance,
       };
       const x = Math.max(12, Math.min(WIDTH - 12, centre.x + (-aim.y * separation * offset)));
@@ -541,8 +671,8 @@ function fireAtNearest(arena: Arena, dt: number) {
       arena.devices ??= [];
       if (arena.devices.length >= 9) arena.devices.shift();
       arena.devices.push({
-        x, y, kind, time: kind === 'cryo' ? 0.46 : 5.5, damage: offset ? 1 : weapon.damage,
-        radius: weapon.radius + (arena.upgrades.includes('pierce') ? 19 : 0),
+        x, y, kind, time: kind === 'cryo' ? 0.46 : kind === 'mine' ? 5.5 : 1.65,
+        damage: offset ? 1 : weapon.damage, radius: weapon.radius + (piercing ? 19 : 0),
       });
     } else {
       const life = arena.options.weapon === undefined
@@ -638,10 +768,43 @@ function advanceSpores(arena: Arena, dt: number) {
   });
 }
 
+function advancePrism(arena: Arena, dt: number) {
+  const beam = arena.prism;
+  if (!beam) return;
+  const before = beam.time;
+  beam.time += dt;
+  if (before < PRISM_WINDUP && beam.time >= PRISM_WINDUP) {
+    for (const enemy of arena.enemies) {
+      if (enemy.health <= 0 || blocksShot(enemy, beam.origin)) continue;
+      const x = enemy.x - beam.origin.x;
+      const y = enemy.y - beam.origin.y;
+      const radius = ENEMIES[enemy.kind].radius;
+      if (beam.headings.some((heading) => {
+        const forward = x * heading.x + y * heading.y;
+        return forward >= 0 && forward <= beam.range + radius &&
+          Math.abs(y * heading.x - x * heading.y) <= beam.radius + radius;
+      })) hitByShot(arena, enemy, beam.damage);
+    }
+  }
+  if (beam.time >= PRISM_WINDUP + 0.17) arena.prism = undefined;
+}
+
 function advanceDevices(arena: Arena, dt: number) {
   if (!arena.devices) return;
   arena.devices = arena.devices.filter((device) => {
+    const before = device.time;
     device.time -= dt;
+    if (device.kind === 'foam') {
+      if (device.time <= 0) return false;
+      if (Math.floor(device.time * 2) < Math.floor(before * 2)) {
+        for (const enemy of arena.enemies) {
+          if (enemy.health <= 0 || distance(enemy, device) > device.radius) continue;
+          hitByShot(arena, enemy, device.damage);
+          if (!isBoss(enemy.kind)) enemy.hit = Math.max(enemy.hit, 0.5);
+        }
+      }
+      return true;
+    }
     if (device.kind === 'cryo' && device.time > 0) return true;
     if (device.kind === 'mine') {
       if (device.time <= 0) return false;
@@ -729,6 +892,29 @@ export function activatePulse(arena: Arena): boolean {
   return true;
 }
 
+export const SAMPLE_PADS: readonly Point[] = [{ x: 195, y: 203 }, { x: 645, y: 410 }];
+export const SURVEY_ZONE: Point = { x: 420, y: 283 };
+export const SAMPLE_RADIUS = 32;
+export const SURVEY_RADIUS = 80;
+export const SURVEY_SECONDS = 6;
+
+function advanceTrial(arena: Arena, dt: number) {
+  const trial = arena.trial;
+  if (!trial || trial.outcome !== 'active') return;
+  trial.time = Math.max(0, trial.time - dt);
+  if (trial.kind === 'sample') {
+    if (distance(SAMPLE_PADS[trial.progress], arena.player) <= SAMPLE_RADIUS) trial.progress++;
+  } else if (distance(SURVEY_ZONE, arena.player) <= SURVEY_RADIUS) {
+    trial.progress = Math.min(SURVEY_SECONDS, trial.progress + dt);
+  }
+  if (trial.progress >= (trial.kind === 'sample' ? SAMPLE_PADS.length : SURVEY_SECONDS)) {
+    trial.outcome = 'cleared';
+    arena.health = Math.min(MAX_HEALTH, arena.health + 18);
+    arena.pulseCooldown = 0;
+    arena.dashCooldown = 0;
+  } else if (trial.time === 0) trial.outcome = 'missed';
+}
+
 export function stepArena(arena: Arena, dt: number, movement: Point) {
   if (arena.phase !== 'playing') return;
   arena.elapsed += dt;
@@ -751,12 +937,16 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   const vector = dash ?? movement;
   const speed = dash ? 640 : arena.upgrades.includes('lightstep') ? 242 : 210;
   const moveTime = dash ? Math.min(dt, dash.remaining) : dt;
-  player.x = Math.max(PLAYER_RADIUS, Math.min(WIDTH - PLAYER_RADIUS, player.x + vector.x * speed * moveTime));
+  const channel = !dash && arena.options.map === 'tidal'
+    ? TIDAL_CHANNELS.findIndex((y) => Math.abs(player.y - y) <= CHANNEL_HALF_WIDTH) : -1;
+  const current = channel < 0 ? 0 : 65 * currentDirection(arena.elapsed, channel);
+  player.x = Math.max(PLAYER_RADIUS, Math.min(WIDTH - PLAYER_RADIUS, player.x + (vector.x * speed + current) * moveTime));
   player.y = Math.max(PLAYER_RADIUS, Math.min(HEIGHT - PLAYER_RADIUS, player.y + vector.y * speed * moveTime));
   arena.moving = vector.x !== 0 || vector.y !== 0;
   if (arena.moving && !dash) arena.heading = vector;
   if (arena.arcs) arena.arcs = arena.arcs.filter((arc) => (arc.time -= dt) > 0);
   if (vector.x) arena.facing = Math.sign(vector.x);
+  advanceTrial(arena, dt);
   advanceCells(arena, dt);
   advanceEnemyShots(arena, dt);
 
@@ -801,6 +991,7 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
 
   fireAtNearest(arena, dt);
   advanceSpores(arena, dt);
+  advancePrism(arena, dt);
   advanceDevices(arena, dt);
   arena.enemies = arena.enemies.filter((enemy) => {
     if (enemy.health > 0) return true;
@@ -819,6 +1010,8 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   if (arena.enemies.length || arena.spawned < (recipe?.length ?? 1)) return;
   arena.enemyShots = undefined;
   arena.devices = undefined;
+  arena.prism = undefined;
+  if (arena.trial?.outcome === 'active') arena.trial.outcome = 'missed';
   if (recipe) {
     if (arena.wave < WAVE_COUNT) {
       arena.phase = 'research';
@@ -834,6 +1027,10 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
 
 function advanceWave(arena: Arena) {
   arena.wave++;
+  const trial = arena.options.trial;
+  if (arena.wave === 2 && trial) {
+    arena.trial = { kind: trial, time: trial === 'sample' ? 16 : 18, progress: 0, outcome: 'active' };
+  }
   arena.researchAnswer = null;
   arena.waveTime = 0;
   arena.spawned = 0;

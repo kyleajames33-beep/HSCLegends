@@ -549,3 +549,130 @@ test('field cells and new research paths reward collecting and interrupting atta
   assert.equal(arena.enemies[0].attack, undefined);
   assert.equal(game.activateDash(newArena('playing'), still), false);
 });
+
+test('Tidal currents switch direction and Dash crosses without drift', () => {
+  const arena = newArena('playing', 'spore', { map: 'tidal', length: 'quick', weapon: 'spore' });
+  arena.player.y = game.TIDAL_CHANNELS[0];
+  const start = arena.player.x;
+  stepArena(arena, 0.1, still);
+  assert.ok(arena.player.x > start);
+  arena.elapsed = 6;
+  stepArena(arena, 0.1, still);
+  assert.equal(arena.player.x, start);
+  assert.ok(game.activateDash(arena, { x: 0, y: 1 }));
+  stepArena(arena, 0.1, still);
+  assert.equal(arena.player.x, start);
+  assert.equal(arena.player.y, game.TIDAL_CHANNELS[0] + 64);
+});
+
+test('Tideback alternates surges and pools, with real gaps in the moving fronts', () => {
+  for (const dodge of [true, false]) {
+    const arena = newArena('playing', 'spore', { map: 'tidal', length: 'quick', weapon: 'prism' });
+    arena.wave = WAVE_COUNT + 1;
+    arena.spawned = 1;
+    arena.attackTime = 20;
+    arena.player = { x: 120, y: 270 };
+    arena.enemies = [{ x: 820, y: 570, kind: 'tideback', health: bossMaxHealth(arena), hit: 0 }];
+    stepArena(arena, tick, still);
+    assert.equal(arena.hazard.shape, 'surge');
+    assert.equal(arena.hazard.axis, 'y');
+    if (dodge) arena.player.x = arena.hazard.gap;
+
+    for (let frame = 0; frame < 200; frame++) stepArena(arena, tick, still);
+    assert.equal(arena.health, dodge ? 100 : 75, 'the front intersects each unprotected scout at most once');
+    while (arena.bossPattern === 1) stepArena(arena, tick, still);
+    assert.equal(arena.hazard.shape, 'pools');
+    assert.equal(arena.hazard.centres.length, 3);
+    assert.equal(arena.hazard.time, 0);
+    arena.player = { x: arena.player.x, y: arena.player.y - 130 };
+    while (arena.bossPattern === 2) stepArena(arena, tick, still);
+    assert.equal(arena.hazard.shape, 'surge');
+    assert.equal(arena.hazard.axis, 'x');
+  }
+});
+
+test('a Skimmer ripple damages a player only as the moving ring reaches them', () => {
+  const arena = newArena('playing', 'spore', { map: 'tidal', length: 'quick', weapon: 'spore' });
+  arena.attackTime = 10;
+  arena.nextSpawn = 20;
+  const skimmer = { x: 300, y: arena.player.y, kind: 'skimmer', health: 4, hit: 0 };
+  arena.enemies.push(skimmer);
+  stepArena(arena, tick, still);
+  assert.equal(skimmer.attack.kind, 'ripple');
+  for (let frame = 0; frame < 60; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH);
+  for (let frame = 0; frame < 60; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH - 15);
+});
+
+test('Prism winds up and hits aligned enemies once across a forked volley', () => {
+  const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon: 'prism' });
+  arena.nextSpawn = 20;
+  arena.upgrades.push('spread', 'pierce');
+  const origin = game.companionPosition(arena);
+  const enemies = [[91, 0], [167, 0], [289, -129]].map(([x, y]) =>
+    ({ x: origin.x + x, y: origin.y + y, kind: 'drifter', health: 8, hit: 0 }));
+  arena.enemies.push(...enemies);
+  stepArena(arena, tick, still);
+  assert.equal(arena.prism.headings.length, 3);
+  assert.equal(enemies[0].health, 8);
+  for (let i = 0; i < 28; i++) stepArena(arena, tick, still);
+  assert.deepEqual(enemies.map((enemy) => enemy.health), [6, 6, 8]);
+  assert.equal(arena.prism, undefined);
+});
+
+test('Foam slows enemies within the patch and deals damage in separate ticks', () => {
+  const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon: 'foam' });
+  arena.nextSpawn = 20;
+  const enemy = { x: 470, y: 372, kind: 'capsule', health: 7, hit: 0 };
+  arena.enemies.push(enemy);
+  stepArena(arena, tick, still);
+  assert.equal(arena.devices[0].kind, 'foam');
+  arena.attackTime = 20;
+  for (let i = 0; i < 18; i++) stepArena(arena, tick, still);
+  assert.equal(enemy.health, 6);
+  assert.ok(enemy.hit > 0);
+  for (let i = 0; i < 90; i++) stepArena(arena, tick, still);
+  assert.equal(enemy.health, 4);
+  assert.equal(arena.devices.length, 0);
+});
+
+test('Sample sweep starts in wave 2 and rewards both pads once', () => {
+  const arena = newArena('research', 'spore', { map: 'tidal', length: 'quick', weapon: 'foam', trial: 'sample' });
+  assert.equal(completeResearch(arena, 'quicken'), true);
+  arena.health = 53;
+  arena.pulseCooldown = 8;
+  arena.dashCooldown = 6;
+
+  arena.player = { ...game.SAMPLE_PADS[1] };
+  stepArena(arena, tick, still);
+  assert.equal(arena.trial.progress, 0);
+  for (const pad of game.SAMPLE_PADS) {
+    arena.player = { ...pad };
+    stepArena(arena, tick, still);
+  }
+  assert.equal(arena.trial.outcome, 'cleared');
+  assert.equal(arena.health, 71);
+  assert.equal(arena.pulseCooldown, 0);
+  assert.equal(arena.dashCooldown, 0);
+  stepArena(arena, tick, still);
+  assert.equal(arena.health, 71);
+});
+
+test('Hold position counts only time inside the circle and can expire', () => {
+  for (const complete of [true, false]) {
+    const arena = newArena('research', 'spore', { map: 'microscope', length: 'quick', weapon: 'foam', trial: 'hold' });
+    completeResearch(arena, 'quicken');
+    arena.nextSpawn = 30;
+    arena.player = { ...game.SURVEY_ZONE };
+    for (let i = 0; i < 180; i++) stepArena(arena, tick, still);
+    assert.equal(Math.round(arena.trial.progress), 3);
+    arena.player = { x: 20, y: 20 };
+    for (let i = 0; i < 180; i++) stepArena(arena, tick, still);
+    assert.equal(Math.round(arena.trial.progress), 3);
+    if (complete) arena.player = { ...game.SURVEY_ZONE };
+    for (let i = 0; i < 13 * 60; i++) stepArena(arena, tick, still);
+    assert.equal(arena.trial.outcome, complete ? 'cleared' : 'missed');
+    assert.equal(arena.phase, 'playing');
+  }
+});

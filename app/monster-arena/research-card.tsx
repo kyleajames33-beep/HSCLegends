@@ -6,7 +6,7 @@ import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
 import type { ResearchQuestion } from '@/lib/monster-roster';
 
-export const arenaButton = 'min-h-11 rounded-xl bg-[#aff0ba] px-4 py-2 font-extrabold text-[#11271d] hover:bg-[#d0ffda] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+export const arenaButton = 'min-h-11 rounded-xl bg-[#aff0ba] px-4 py-2 font-extrabold text-[#11271d] hover:bg-[#d0ffda] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335b4c]';
 
 export default function ResearchCard({
   title, question, submit, children, showPicture = false, initialAnswer = null, onResolved,
@@ -46,7 +46,7 @@ export default function ResearchCard({
   }
 
   return (
-    <article className="space-y-4 rounded-xl border border-[#46756a] bg-[#102729] p-4 sm:p-6">
+    <article className="space-y-4 rounded-xl border border-[#46756a] bg-[#102729] p-4 text-[#ecf5ed] sm:p-6">
       <h2 ref={heading} tabIndex={-1} className="font-display text-2xl font-bold">{title}</h2>
       {showPicture && question.image && (
         <Image src={question.image} alt={question.alt ?? ''} width={960} height={540}

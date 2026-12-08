@@ -1,8 +1,10 @@
 import {
-  activeVent, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP,
+  activeVent, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, CHANNEL_HALF_WIDTH, currentDirection,
   companionPosition, COMPANIONS, COMPANION_PULSE_ANIMATION, ENEMIES, heatGateRegions,
   HEIGHT, isBoss, MEDIC_RANGE, MEDIC_WINDUP, NEEDLER_WINDUP, pulseRadius, RAM_AIR_TIME, RAM_RADIUS, RAM_WINDUP, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH, SENTRY_WINDUP, SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP,
-  SWEEP_HALF_WIDTH, THERMAL_VENTS, WEAPONS, WIDTH, type Arena, type ArenaMap, type Enemy, type Hazard, type Point,
+  POOL_RADIUS, PRISM_WINDUP, SAMPLE_PADS, SAMPLE_RADIUS, SKIMMER_REACH, SKIMMER_WINDUP, skimmerRippleRadius,
+  SURVEY_RADIUS, SURVEY_SECONDS, SURVEY_ZONE, surgeRegions, SWEEP_HALF_WIDTH, THERMAL_VENTS, TIDAL_CHANNELS,
+  WEAPONS, WIDTH, type Arena, type ArenaMap, type Enemy, type Hazard, type Point,
 } from './game';
 
 const COMPANION_ROWS = { spore: 1, shell: 2, bastion: 3 } as const;
@@ -16,12 +18,18 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
   const light = loadImage('/monster-arena/enemies.webp');
   const heavy = loadImage('/monster-arena/heavyweights.webp');
   const reinforcements = solo ? loadImage('/monster-arena/reinforcements.webp') : null;
-  const assets = [floor, companions, light, heavy, reinforcements];
+  const tidal = map === 'tidal' ? loadImage('/monster-arena/tidal-sprites.webp') : null;
+  const assets = [floor, companions, light, heavy, reinforcements, tidal];
   const fallback = document.createElement('canvas');
   fallback.width = WIDTH;
   fallback.height = HEIGHT;
   const background = fallback.getContext('2d');
-  if (background) (map === 'thermal' ? paintThermalBackdrop : paintBackdrop)(background);
+  if (background) {
+    if (map === 'tidal') {
+      background.fillStyle = '#d2eef0';
+      background.fillRect(0, 0, WIDTH, HEIGHT);
+    } else (map === 'thermal' ? paintThermalBackdrop : paintBackdrop)(background);
+  }
 
   let stillFrame: { arena: Arena; phase: Arena['phase']; artReady: number } | null = null;
   return (arena: Arena) => {
@@ -37,6 +45,8 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       if (map === 'thermal') paintThermalGrates(context);
     } else context.drawImage(fallback, 0, 0);
 
+    if (map === 'tidal') paintCurrents(context, arena.elapsed);
+    paintTrial(context, arena.trial);
     paintVent(context, arena);
     if (arena.hazard) paintHazard(context, arena.hazard);
     paintCompanionPulse(context, arena);
@@ -48,20 +58,24 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       const facing = enemy.attack?.kind === 'brace' ? Math.sign(enemy.attack.heading.x) : Math.sign(arena.player.x - enemy.x);
       if (isBoss(enemy.kind)) {
         const pose = arena.hazard ? arena.hazard.time >= arena.hazard.windup ? 3 : 2 : frame % 2;
-        if (!paintSprite(context, heavy, 3, HEAVY_ROWS[enemy.kind], pose, enemy, 124, facing)) {
+        const drawn = enemy.kind === 'tideback'
+          ? tidal && paintSprite(context, tidal, 2, 0, pose, enemy, 129, facing)
+          : paintSprite(context, heavy, 3, HEAVY_ROWS[enemy.kind], pose, enemy, 124, facing);
+        if (!drawn) {
           paintCell(context, enemy, radius, colour, 12, arena.elapsed);
         }
       } else {
         const kind = enemy.kind;
         let drawn: boolean;
-        if (kind === 'bulwark') {
+        if (kind === 'skimmer') {
+          drawn = tidal !== null && paintSprite(context, tidal, 2, 1, frame, enemy, radius * 3.9, facing);
+        } else if (kind === 'bulwark') {
           drawn = paintSprite(context, heavy, 3, HEAVY_ROWS.bulwark, frame, enemy, radius * 3.2, facing);
         } else if (kind === 'needler' || kind === 'medic' || kind === 'ram') {
           const leap = enemy.attack?.kind === 'leap' ? enemy.attack.time : 0;
           const lift = Math.max(0, Math.min(1, (leap - RAM_WINDUP) / RAM_AIR_TIME));
           const point = { x: enemy.x, y: enemy.y - Math.sin(lift * Math.PI) * 38 };
-          const pose = kind === 'needler' && frame === 2 ? 3 : frame;
-          drawn = reinforcements !== null && paintSprite(context, reinforcements, 3, REINFORCEMENT_ROWS[kind], pose, point, radius * 3.4, facing);
+          drawn = reinforcements !== null && paintSprite(context, reinforcements, 3, REINFORCEMENT_ROWS[kind], frame, point, radius * 3.4, facing);
         } else drawn = paintSprite(context, light, 4, ENEMY_ROWS[kind], frame, enemy, radius * 3.35, facing);
         if (!drawn) paintCell(context, enemy, radius, enemy.hit ? '#fffbe8' : colour, 0, arena.elapsed);
       }
@@ -77,8 +91,15 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
     const companion = COMPANIONS[arena.companion];
     const weaponId = arena.options.weapon ?? 'spore';
     const weapon = WEAPONS[weaponId];
+    paintPrism(context, arena.prism);
     const trail = weaponId === 'lance' ? 31 : 15;
     for (const spore of arena.spores) {
+      context.strokeStyle = '#233451';
+      context.lineWidth = 6;
+      context.beginPath();
+      context.moveTo(spore.x - spore.velocity.x * trail, spore.y - spore.velocity.y * trail);
+      context.lineTo(spore.x, spore.y);
+      context.stroke();
       context.strokeStyle = weapon.colour;
       context.lineWidth = weaponId === 'scatter' ? 3 : 4;
       context.beginPath();
@@ -93,7 +114,7 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       } else circle(context, spore, weapon.radius * 0.73, weapon.colour);
     }
     for (const shot of arena.enemyShots ?? []) {
-      context.strokeStyle = '#ff76c8';
+      context.strokeStyle = '#952e6b';
       context.lineWidth = 4;
       context.beginPath();
       context.moveTo(shot.x - shot.velocity.x * 17, shot.y - shot.velocity.y * 17);
@@ -153,7 +174,10 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       context.stroke();
     }
     context.globalAlpha = arena.protection > 0 || arena.dash ? 0.72 : 1;
-    context.strokeStyle = '#a3f5ff';
+    context.strokeStyle = '#24344e';
+    context.lineWidth = 5;
+    circle(context, arena.player, 24);
+    context.strokeStyle = '#d4fcff';
     context.lineWidth = 2;
     circle(context, arena.player, 24);
     if (!paintSprite(context, companions, 4, 0, arena.moving ? step : 0, arena.player, 74, arena.facing)) {
@@ -198,9 +222,9 @@ function circle(ctx: CanvasRenderingContext2D, point: Point, radius: number, fil
 function paintBackdrop(ctx: CanvasRenderingContext2D) {
   const centre = { x: WIDTH / 2, y: HEIGHT / 2 };
   const gradient = ctx.createRadialGradient(centre.x, centre.y, 60, centre.x, centre.y, 525);
-  gradient.addColorStop(0, '#193845');
-  gradient.addColorStop(0.65, '#11262f');
-  gradient.addColorStop(1, '#091318');
+  gradient.addColorStop(0, '#fff7e5');
+  gradient.addColorStop(0.65, '#ececd2');
+  gradient.addColorStop(1, '#b8cab2');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -238,8 +262,8 @@ function paintBackdrop(ctx: CanvasRenderingContext2D) {
 
 function paintThermalBackdrop(ctx: CanvasRenderingContext2D) {
   const gradient = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
-  gradient.addColorStop(0, '#28212c');
-  gradient.addColorStop(1, '#3c2828');
+  gradient.addColorStop(0, '#ffe1bb');
+  gradient.addColorStop(1, '#eab793');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -257,12 +281,12 @@ function paintThermalBackdrop(ctx: CanvasRenderingContext2D) {
 
 function paintThermalGrates(ctx: CanvasRenderingContext2D) {
   for (const vent of THERMAL_VENTS) {
-    ctx.fillStyle = '#150f17';
+    ctx.fillStyle = '#865647';
     ctx.fillRect(vent.x - 6, vent.y - 6, vent.width + 12, vent.height + 12);
-    ctx.strokeStyle = '#b78369';
+    ctx.strokeStyle = '#683f42';
     ctx.lineWidth = 3;
     ctx.strokeRect(vent.x, vent.y, vent.width, vent.height);
-    ctx.fillStyle = '#583a3d';
+    ctx.fillStyle = '#583952';
     for (let y = vent.y + 11; y < vent.y + vent.height - 7; y += 11) {
       ctx.fillRect(vent.x + 9, y, vent.width - 18, 3);
     }
@@ -293,7 +317,7 @@ function paintCompanionPulse(ctx: CanvasRenderingContext2D, arena: Arena) {
   if (!pulse && !showRange) return;
 
   ctx.save();
-  ctx.strokeStyle = COMPANIONS[arena.companion].colour;
+  ctx.strokeStyle = { spore: '#316a45', shell: '#245d8c', bastion: '#89561a' }[arena.companion];
   if (pulse) {
     const strength = pulse.remaining / COMPANION_PULSE_ANIMATION;
     ctx.globalAlpha = strength;
@@ -308,6 +332,79 @@ function paintCompanionPulse(ctx: CanvasRenderingContext2D, arena: Arena) {
     ctx.setLineDash([9, 8]);
     ctx.lineWidth = 2;
     circle(ctx, arena.player, pulseRadius(arena));
+  }
+  ctx.restore();
+}
+
+function paintCurrents(ctx: CanvasRenderingContext2D, elapsed: number) {
+  ctx.save();
+  for (const [index, y] of TIDAL_CHANNELS.entries()) {
+    const heading = currentDirection(elapsed, index);
+    ctx.fillStyle = '#19779930';
+    ctx.fillRect(0, y - CHANNEL_HALF_WIDTH, WIDTH, CHANNEL_HALF_WIDTH * 2);
+    ctx.strokeStyle = '#1e597a';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (let x = 29; x < WIDTH; x += 59) {
+      ctx.beginPath();
+      ctx.moveTo(x - heading * 6, y - 6);
+      ctx.lineTo(x + heading * 6, y);
+      ctx.lineTo(x - heading * 6, y + 6);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function paintTrial(ctx: CanvasRenderingContext2D, trial: Arena['trial']) {
+  if (trial?.outcome !== 'active') return;
+  ctx.save();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#3d3e91';
+  ctx.fillStyle = '#26244c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 27px system-ui';
+  if (trial.kind === 'sample') {
+    SAMPLE_PADS.forEach((pad, index) => {
+      circle(ctx, pad, SAMPLE_RADIUS, index === trial.progress ? '#f3de8b' : '#e7eaffab');
+      ctx.setLineDash(index === trial.progress ? [] : [5, 7]);
+      circle(ctx, pad, SAMPLE_RADIUS);
+      ctx.fillText(index < trial.progress ? '✓' : String(index + 1), pad.x, pad.y);
+    });
+  } else {
+    circle(ctx, SURVEY_ZONE, SURVEY_RADIUS, '#d4c3f26b');
+    ctx.setLineDash([8, 5]);
+    circle(ctx, SURVEY_ZONE, SURVEY_RADIUS);
+    ctx.setLineDash([]);
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(SURVEY_ZONE.x, SURVEY_ZONE.y, SURVEY_RADIUS, -Math.PI / 2,
+      -Math.PI / 2 + 2 * Math.PI * trial.progress / SURVEY_SECONDS);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function paintPrism(ctx: CanvasRenderingContext2D, beam: Arena['prism']) {
+  if (!beam) return;
+  const fired = beam.time >= PRISM_WINDUP;
+  ctx.save();
+  for (const heading of beam.headings) {
+    ctx.save();
+    ctx.translate(beam.origin.x, beam.origin.y);
+    ctx.rotate(Math.atan2(heading.y, heading.x));
+    ctx.fillStyle = fired ? '#f4b8ffd8' : '#9e4fd138';
+    ctx.strokeStyle = fired ? '#712396' : '#5e307d';
+    ctx.lineWidth = fired ? 3 : 2;
+    ctx.setLineDash(fired ? [] : [7, 6]);
+    ctx.fillRect(0, -beam.radius, beam.range, beam.radius * 2);
+    ctx.strokeRect(0, -beam.radius, beam.range, beam.radius * 2);
+    if (fired) {
+      ctx.fillStyle = '#fffbff';
+      ctx.fillRect(0, -2, beam.range, 4);
+    }
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -345,6 +442,18 @@ function paintFieldItems(ctx: CanvasRenderingContext2D, arena: Arena) {
       circle(ctx, device, device.radius);
       ctx.setLineDash([]);
       circle(ctx, device, 9 + 18 * (1 - device.time / 0.46));
+    } else if (device.kind === 'foam') {
+      ctx.globalAlpha = Math.min(0.88, device.time * 2);
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#3c6b46';
+      circle(ctx, device, device.radius, '#b5e68cd3');
+      circle(ctx, device, device.radius);
+      for (let index = 0; index < 5; index++) {
+        const angle = index * Math.PI * 2 / 5 + device.time * 0.8;
+        circle(ctx, { x: device.x + Math.cos(angle) * device.radius * 0.56,
+          y: device.y + Math.sin(angle) * device.radius * 0.56 }, 4 + index, '#f4fadc');
+      }
+      ctx.globalAlpha = 1;
     } else {
       ctx.setLineDash([]);
       circle(ctx, device, 14, '#432820');
@@ -364,9 +473,9 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
     const progress = attack.time / SKITTER_WINDUP;
     ctx.translate(enemy.x, enemy.y);
     ctx.rotate(Math.atan2(attack.heading.y, attack.heading.x));
-    ctx.fillStyle = '#ffd27c24';
+    ctx.fillStyle = '#b65c182b';
     ctx.fillRect(0, -18, reach, 36);
-    ctx.strokeStyle = '#ffd27c';
+    ctx.strokeStyle = '#995316';
     ctx.lineWidth = 3;
     ctx.setLineDash([9, 6]);
     ctx.strokeRect(0, -18, reach, 36);
@@ -384,9 +493,9 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
     const fired = attack.time >= SENTRY_WINDUP;
     ctx.translate(enemy.x, enemy.y);
     ctx.rotate(Math.atan2(attack.heading.y, attack.heading.x));
-    ctx.fillStyle = fired ? '#b7efffba' : '#7dd8ff29';
+    ctx.fillStyle = fired ? '#b7efffba' : '#3c99cc44';
     ctx.fillRect(0, -SENTRY_BEAM_WIDTH, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH * 2);
-    ctx.strokeStyle = '#b7efff';
+    ctx.strokeStyle = '#225679';
     ctx.lineWidth = fired ? 5 : 2;
     ctx.setLineDash(fired ? [] : [8, 6]);
     ctx.strokeRect(0, -SENTRY_BEAM_WIDTH, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH * 2);
@@ -396,7 +505,7 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
     }
   } else if (attack.kind === 'fan' && attack.time < NEEDLER_WINDUP) {
     const angle = Math.atan2(attack.heading.y, attack.heading.x);
-    ctx.strokeStyle = '#ff94d2bc';
+    ctx.strokeStyle = '#982b68';
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 7]);
     for (let offset = -1; offset <= 1; offset++) {
@@ -409,14 +518,14 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
   } else if (attack.kind === 'mend') {
     const fired = attack.time >= MEDIC_WINDUP;
     ctx.lineWidth = fired ? 5 : 2;
-    ctx.strokeStyle = '#96ffdb';
+    ctx.strokeStyle = '#266b4d';
     ctx.setLineDash(fired ? [] : [6, 8]);
     circle(ctx, enemy, MEDIC_RANGE, fired ? '#9affd74a' : '#9affd71c');
     circle(ctx, enemy, MEDIC_RANGE);
   } else if (attack.kind === 'leap') {
     const fired = attack.time >= RAM_WINDUP + RAM_AIR_TIME;
     ctx.lineWidth = fired ? 5 : 2;
-    ctx.strokeStyle = '#ffbc83';
+    ctx.strokeStyle = '#9b4a22';
     ctx.setLineDash(fired ? [] : [7, 6]);
     circle(ctx, attack.target, RAM_RADIUS, fired ? '#ff936da8' : '#ff916039');
     circle(ctx, attack.target, RAM_RADIUS);
@@ -429,14 +538,27 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
     }
   } else if (attack.kind === 'brace') {
     const angle = Math.atan2(attack.heading.y, attack.heading.x);
-    ctx.strokeStyle = '#ffb990';
+    ctx.strokeStyle = '#9f492e';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(enemy.x, enemy.y, 35, angle - 1.24, angle + 1.24);
     ctx.stroke();
+  } else if (attack.kind === 'ripple') {
+    const flying = attack.time >= SKIMMER_WINDUP;
+    const radius = flying ? skimmerRippleRadius(attack.time) : SKIMMER_REACH;
+    ctx.strokeStyle = '#573689';
+    ctx.lineWidth = flying ? 7 : 3;
+    ctx.setLineDash(flying ? [] : [8, 6]);
+    if (!flying) circle(ctx, enemy, radius, '#976be328');
+    circle(ctx, enemy, radius);
+    if (flying) {
+      ctx.strokeStyle = '#dfcdff';
+      ctx.lineWidth = 3;
+      circle(ctx, enemy, radius);
+    }
   } else if (attack.kind === 'pulse') {
     const fired = attack.time >= CAPSULE_WINDUP;
-    ctx.strokeStyle = '#e1cbff';
+    ctx.strokeStyle = '#643d96';
     ctx.lineWidth = fired ? 4 : 2;
     ctx.setLineDash(fired ? [] : [7, 6]);
     circle(ctx, attack.target, CAPSULE_PULSE_RADIUS, fired ? '#b78bf099' : '#b78bf037');
@@ -457,11 +579,49 @@ function paintHazard(ctx: CanvasRenderingContext2D, hazard: Hazard) {
   const progress = Math.min(1, hazard.time / hazard.windup);
   ctx.save();
   ctx.fillStyle = fired ? '#ffb07acc' : '#ff664e3d';
-  ctx.strokeStyle = fired ? '#fff3d9' : '#ff9a82';
+  ctx.strokeStyle = fired ? '#8b3125' : '#9c342d';
   ctx.lineWidth = fired ? 5 : 2;
   ctx.setLineDash(fired ? [] : [10, 7]);
 
-  if (hazard.shape === 'gates') {
+  if (hazard.shape === 'surge') {
+    ctx.fillStyle = fired ? '#8761c9ba' : '#9178cf70';
+    ctx.strokeStyle = '#493578';
+    for (const { x, y, width, height } of surgeRegions(hazard)) {
+      ctx.fillRect(x, y, width, height);
+      ctx.strokeRect(x, y, width, height);
+    }
+    if (!fired) {
+      const [near, far] = surgeRegions(hazard);
+      const horizontal = hazard.axis === 'y';
+      const x = horizontal ? near.width : 0;
+      const y = horizontal ? 0 : near.height;
+      const width = horizontal ? far.x - x : WIDTH;
+      const height = horizontal ? HEIGHT : far.y - y;
+      ctx.fillStyle = '#cdf38f83';
+      ctx.fillRect(x, y, width, height);
+      ctx.strokeStyle = '#306346';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, width, height);
+      ctx.fillStyle = '#234738';
+      ctx.font = 'bold 22px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('SAFE GAP', x + width / 2, y + height / 2);
+    }
+  } else if (hazard.shape === 'pools') {
+    ctx.strokeStyle = '#573689';
+    for (const centre of hazard.centres) {
+      circle(ctx, centre, POOL_RADIUS, fired ? '#9764d6c7' : '#9764d65e');
+      circle(ctx, centre, POOL_RADIUS);
+      if (!fired) {
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(centre.x, centre.y, POOL_RADIUS - 8, -Math.PI / 2, -Math.PI / 2 + progress * 2 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  } else if (hazard.shape === 'gates') {
     for (const { x, y, width, height } of heatGateRegions(hazard)) {
       ctx.fillRect(x, y, width, height);
       ctx.strokeRect(x, y, width, height);
@@ -473,9 +633,9 @@ function paintHazard(ctx: CanvasRenderingContext2D, hazard: Hazard) {
     const height = vertical ? HEIGHT : HEIGHT / 3;
     if (!fired) {
       ctx.setLineDash([]);
-      ctx.strokeStyle = '#92e7f2';
+      ctx.strokeStyle = '#25634f';
       ctx.strokeRect(x + 4, y + 4, width - 8, height - 8);
-      ctx.fillStyle = '#9fe8ff';
+      ctx.fillStyle = '#1d4c3f';
       ctx.font = 'bold 20px system-ui';
       ctx.textAlign = 'center';
       ctx.fillText('SAFE LANE', x + width / 2, y + height / 2);

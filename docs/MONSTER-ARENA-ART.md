@@ -1,39 +1,31 @@
 # Monster Arena art
 
-The runtime WebP files live in `public/monster-arena/`. The two overhead floors are 1260 × 900. The sprite images use four even columns and transparent alpha.
+The visual direction is a sunny Australian field station with warm paper grain, ink-blue outlines and soft cel shading. The scout wears a yellow bucket hat. Creatures use simple silhouettes inspired by leaves, flowers, seeds and animals, with distinct colours and forms for different combat roles.
 
-| Asset | Rows from top to bottom |
+The WebP runtime assets live in `public/monster-arena/`. Floors are 1260 × 900. Sprite atlases have four equal columns and transparent alpha.
+
+| Asset | Subject or row order |
 | --- | --- |
+| microscope.webp | Pale cream biology lab with mint optical rings and specimen benches |
+| thermal.webp | Apricot kiln courtyard with pottery and mosaic borders |
+| tidal.webp | Mint and sky-blue pond greenhouse with two horizontal currents |
 | companions.webp | Scout, Sporeling, Shellback, Bastion |
 | enemies.webp | Drifter, Skitter, Capsule, Sentry |
 | heavyweights.webp | Bulwark, Colony, Kiln Warden |
 | reinforcements.webp | Needler, Medic, Ram |
+| tidal-sprites.webp | Tideback, Skimmer |
 
-The boss rows use idle, shift, wind-up and attack frames. The other rows contain movement frames. Needler reuses its fourth frame at the third beat because the highest wing tip touches the sheet edge in frame three. Attack geometry and vents are rendered above the floors to match collision checks.
+## In-game composition
 
-## Art briefs
+Keep the centre of each floor open and low contrast. Place environment details around the rim. The greenhouse's shallow bands sit near 31% and 67.5% of the canvas height. The renderer draws current arrows, vents, field-trial pads and attack warnings on top. Dark outlines keep cues legible at phone scale.
 
-### Reinforcements
+The sprites face right from a slightly overhead angle and flip in the renderer. Boss rows progress through idle, a weight shift, a wind-up and a release. Other rows use a four-frame motion cycle. Keep each pose entirely inside its grid cell, with the feet or swim level in the same place to avoid a jump during animation.
 
-Use case: stylized concept for HSC Legends top-down arena. Production sprite atlas on genuine alpha background, 4 equal columns × 3 equal rows, all twelve separate sprites with generous clear gutters, no grid or text. Orthographic three-quarter overhead, facing slightly down-right; medium-high stylized painted detail with bold dark outlines and a readable silhouette at 35px. Row 1 Needler, magenta mantis-like hovering shard creature with asymmetric fanned needle fins and a rose-lit eye, four slight flight cycle frames. Row 2 Medic, pale mint and ivory jelly-like cell with a turquoise bioluminescent heart and three short wide legs, friendly-looking but strange, four bob/float frames, no cross or logo. Row 3 Ram, big ochre brutal four-legged larva/ram with dark obsidian hoof shapes and spiral horns, four gait frames. Preserve shape, facing, colours and scale within each row. Each shape fully inside its own equal cell, centre on row/cell, ink dark shadows and restrained highlights. Isolated silhouettes, no white edge, contact shadow, visible floor, UI, logos, particles, perspective drift, lettering, or border.
+## Character briefs
 
-### microscope
-
-Use case: stylized-concept. Final illustrated game environment background for HSC Legends, full bleed landscape close to 7:5 canvas. Strictly overhead, orthographic, high-end 2D hand-painted science-fantasy action roguelite art. A giant round microscope specimen platform occupying almost the whole room, matte dark teal numbered-free floor plates with a subtle grid and concentric brass rings, understated malachite agar stains, tiny glowing spores, dark polished steel rim. Layered perimeter details: condenser machinery, glass petri dishes, hoses, icy aqua and jade calibration lights at the corners. Raised details stay in a thin perimeter strip. The broad walkable centre must be clear, low contrast and dark teal-blue for bright enemies and attack warnings drawn later. Sweeping cyan light and subtle grain, strong authored staging, illustrated texture; completely flat overhead view so hit detection reads accurately. No characters, weapons, labels, text, UI, logos, deep perspective, or foreground object in the middle. Crisp details at the corners and matte negative space through the playfield.
-
-### thermal
-
-Use case: stylized-concept. Final illustrated game environment background for HSC Legends, full bleed landscape close to 7:5. Strictly overhead orthographic hand-painted science-fantasy action roguelite art. A containment furnace lab built of slate purple ceramic tiles and dark rust-red cast iron, viewed straight down. Broad, open playable central floor in low-contrast dark plum, scratched ceramic tile pattern, patches of heat staining, thin brass piping and embossed arrowless gutter lines. Atmospheric edge lighting, ember glows in the perimeter, machines and coolant pipes tightly cropped on the outer edges. A deliberate warm contrast to a teal microscope room. Grates and active heat warnings are layered in by the engine so paint a continuous unobstructed central floor with no prominently marked vents. No characters, text, lettering, UI, signage, logos or perspective vanishing point. Tactile lighting and subtle painterly texture with readable floor.
-
-### companions
-
-Use case: stylized-concept. Shippable 2D raster sprite atlas on genuinely transparent pixel alpha. Square canvas, exact even 4 by 4 matrix of 16 separate equally-sized frames with centres at 12.5%, 37.5%, 62.5%, 87.5% of canvas across and down. No labels or borders. Each ROW is the same character held precisely on model and facing lower-right with a slight overhead three-quarter game view; frame columns 1–4 are the natural four-beat seamless walk/floating loop: neutral, step up, neutral with opposite foot, step down. Keep each silhouette from touching its cell edge, add generous fully transparent gutters and margin. Row 1 original teal-and-ivory field researcher bot with mint visor, short sturdy legs, twin tiny bronze sensor antennae. Row 2 Sporeling, a jaunty tiny white-stem mushroom critter with green rounded cap, yellow-green luminous spots and two dark eyes. Row 3 Shellback, plump low blue pillbug creature with sweeping glass shell plates and visible stubby legs. Row 4 Bastion, larger golden evolved beetle with amber luminous plates, slate body and two short horn ridges. Stylish readability at 45px, confident dark outlines, graphic high-quality hand-painted cel shading, science-fantasy HSC Legends original designs, no other objects, floor, contact shadows, text, sheet grids or watermarks. All four frames within each row use identical colours, proportions, line weight and scale.
-
-### foes
-
-Use case: stylized-concept. Shippable 2D raster enemy sprite atlas for an original science-fantasy action game. Genuine transparent alpha, square, exact even 4 by 4 grid of 16 independent equally-sized frames with centres at 12.5%, 37.5%, 62.5%, 87.5% horizontally and vertically. Each row is one enemy in four successive stances of the same seamless walk/floating loop, consistent pose framing, footprint, colours, and silhouette per row. Row 1 Drifter: squat bright jade amoeba with a round membrane and two visible nuclei, bobs. Row 2 Skitter: amber tri-legged bug with pointed triangular shell and two mandible sensors, skitters slightly. Row 3 Capsule: purple spiny ovoid with lilac aperture and ring bands, bobs. Row 4 Sentry: cool pale blue crystalline turret critter, bulky four-leg silhouette with a circular glowing core, a gentle up/down charge, distinct from the triangular skitter and purple capsule. Three-quarter slightly overhead, all facing bottom-right. Fine dark clean outlines and smooth multiply cel shadows, read clearly at 40px, jewel colours, polished game character design. Every sprite isolated with transparent margins in its own 25%-square cell. No grid marks, lettering, labels, stray effects, shadows on the ground, watermarks, or scenery.
-
-### heavyweights
-
-Use case: stylized-concept. Original four-frame sprite atlas for three HSC Legends arena enemies, production-ready genuinely transparent alpha. Landscape 4 columns by 3 equal square rows (4:3 canvas); cell centres evenly spaced at 12.5/37.5/62.5/87.5% horizontally and 16.7/50/83.3% vertically. All 12 images separate with generous blank transparent gutter and no grid or labels. In every row show same creature, scale and facing slightly lower-right from 3/4 overhead. Row 1 Bulwark, auburn ceramic tortoise tank, broad angular red/copper plates and a huge front shield integrated with body, squat tough legs. Four frames easy walk loop. Row 2 Colony boss, huge layered dark jade amoeba fungus with teal glowing core, layered glassy membrane and multiple crawling roots. Columns are idle, weight shift, visibly wind up for a burst, and the attack pose with core wide open. All effects contained. Row 3 Kiln Warden boss, bulky furnace automaton, massive shoulders and broad charcoal metal body with hot orange arc-lit furnace chest, squat heavy legs and grasping cast iron claws. Idle, heavy weight shift, wind-up, attack frame with open furnace chest. Rich hand-painted cel shading, dark readable outlines, aesthetically polished textured science-fantasy game art. Dramatically different silhouettes, same designs within row. No ground, scenery, contact shadow, extra particles outside silhouettes, words, logos or shading behind the characters.
-
+- The scout is a small human explorer with dark curls, a yellow bucket hat, blue shirt, plum shorts and a coral satchel.
+- Sporeling is a peach mushroom puppy. Shellback is a blue spiral snail. Bastion is a golden bee with lilac wings.
+- Drifter is a green leaf-topped seed. Skitter is an angular gold paper cricket. Capsule is a purple flowering seedpod. Sentry is a blue one-eyed fern pod.
+- Bulwark is a squat terracotta echidna with protective leaf plates. Colony is a big green creature with cream flowers and exposed roots. Kiln Warden is an apricot clay creature with a glowing belly.
+- Needler is a pointed pink moth. Medic is a mint bush jelly with a blue droplet. Ram is a purple-and-gold horned caterpillar.
+- Tideback is a broad freshwater turtle with a pink waterlily on its shell. Skimmer is a lilac and aqua pond insect with lily-pad wing markings.

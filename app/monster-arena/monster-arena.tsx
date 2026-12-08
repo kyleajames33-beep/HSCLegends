@@ -7,8 +7,8 @@ import ResearchCard, { arenaButton } from './research-card';
 import type { ResearchQuestion } from '@/lib/monster-roster';
 import {
   activateDash, activatePulse, ARENA_MAPS, bossMaxHealth, COMPANIONS, completeResearch, DEFAULT_ARENA_OPTIONS,
-  direction, HEIGHT, isBoss, MAX_HEALTH, newArena, researchUpgrades, specialisationFor, stepArena, upgradeDescription, UPGRADES,
-  WAVE_COUNT, WEAPONS, WIDTH, type Arena, type ArenaOptions, type Companion, type Phase, type Point, type Upgrade,
+  direction, FIELD_TRIALS, HEIGHT, isBoss, MAX_HEALTH, newArena, researchUpgrades, specialisationFor, stepArena, upgradeDescription, UPGRADES,
+  SAMPLE_PADS, SURVEY_SECONDS, WAVE_COUNT, WEAPONS, WIDTH, type Arena, type ArenaOptions, type Companion, type Phase, type Point, type Upgrade,
 } from './game';
 
 const MOVEMENT = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd']);
@@ -28,11 +28,18 @@ function movementFor(arena: Arena, keys: Set<string>, target: Point | null): Poi
 
 function readStatus(arena: Arena) {
   const boss = arena.enemies.find((enemy) => isBoss(enemy.kind));
+  const trial = arena.trial;
+  const trialStatus = !trial ? null : trial.outcome === 'active'
+    ? `${FIELD_TRIALS[trial.kind].name} · ${trial.kind === 'sample'
+      ? `${trial.progress}/${SAMPLE_PADS.length} pads` : `${Math.floor(trial.progress)}/${SURVEY_SECONDS}s held`} · ${Math.ceil(trial.time)}s left`
+    : trial.outcome === 'cleared'
+      ? `${FIELD_TRIALS[trial.kind].name} complete · Health restored, Dash and Pulse ready`
+      : `${FIELD_TRIALS[trial.kind].name} missed`;
   return {
     phase: arena.phase, health: arena.health, wave: arena.wave, defeated: arena.defeated,
     time: Math.floor(arena.elapsed), bossHealth: boss?.health ?? null,
     pulseSeconds: Math.ceil(arena.pulseCooldown), pulseUsed: arena.pulseUsed, dashSeconds: Math.ceil(arena.dashCooldown ?? 0),
-    bossMax: bossMaxHealth(arena), upgrades: arena.upgrades, researchAnswer: arena.researchAnswer,
+    bossMax: bossMaxHealth(arena), trialStatus, upgrades: arena.upgrades, researchAnswer: arena.researchAnswer,
   };
 }
 
@@ -115,7 +122,7 @@ export default function MonsterArena({
           next.health !== previousStatus.health || next.wave !== previousStatus.wave ||
           next.defeated !== previousStatus.defeated || next.bossHealth !== previousStatus.bossHealth ||
           next.pulseSeconds !== previousStatus.pulseSeconds || next.pulseUsed !== previousStatus.pulseUsed ||
-          next.dashSeconds !== previousStatus.dashSeconds) {
+          next.dashSeconds !== previousStatus.dashSeconds || next.trialStatus !== previousStatus.trialStatus) {
         previousStatus = next;
         setStatus(next);
       }
@@ -219,27 +226,27 @@ export default function MonsterArena({
   const clock = `${Math.floor(status.time / 60)}:${String(status.time % 60).padStart(2, '0')}`;
 
   return (
-    <section aria-label="Monster Arena game">
-      <div className="flex items-center justify-between gap-3 rounded-t-2xl border border-[#365951] bg-[#152c2e] px-3 py-2 sm:px-5">
+    <section aria-label="Monster Arena game" className="text-[#25364a]">
+      <div className="flex items-center justify-between gap-3 rounded-t-2xl border border-[#b2baae] bg-[#fffdf5] px-3 py-2 sm:px-5">
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2 text-sm font-bold">
             <span>Health</span>
-            <span className="tabular-nums text-[#b2dacb]">{status.health}/{MAX_HEALTH}</span>
+            <span className="tabular-nums text-[#355947]">{status.health}/{MAX_HEALTH}</span>
           </div>
-          <progress className="block h-2 w-full max-w-48 overflow-hidden rounded-full [&::-moz-progress-bar]:bg-[#88dfad] [&::-webkit-progress-bar]:bg-[#283e3e] [&::-webkit-progress-value]:bg-[#88dfad]" aria-label="Health" value={status.health} max={MAX_HEALTH} />
+          <progress className="block h-2 w-full max-w-48 overflow-hidden rounded-full [&::-moz-progress-bar]:bg-[#4b8762] [&::-webkit-progress-bar]:bg-[#e0e6de] [&::-webkit-progress-value]:bg-[#4b8762]" aria-label="Health" value={status.health} max={MAX_HEALTH} />
         </div>
         <span className="shrink-0 text-sm font-bold" aria-live="polite">{inBoss ? `${map.bossName} boss` : `Wave ${status.wave} / ${WAVE_COUNT}`}</span>
         <button
           type="button" aria-label="Pause game" disabled={status.phase !== 'playing'}
           onClick={() => changePhase('paused')}
-          className="min-h-11 rounded-lg px-3 text-sm font-bold text-[#cfede1] enabled:hover:bg-[#244844] disabled:opacity-45"
+          className="min-h-11 rounded-lg px-3 text-sm font-bold text-[#315444] enabled:hover:bg-[#e4efd9] disabled:opacity-45"
         >Pause</button>
       </div>
 
-      <div hidden={research} className="relative overflow-hidden border-x border-[#365951] bg-[#10232c]">
+      <div hidden={research} className="relative overflow-hidden border-x border-[#b2baae] bg-[#10232c]">
         <canvas
           ref={canvas} width={WIDTH} height={HEIGHT} tabIndex={status.phase === 'playing' ? 0 : -1}
-          aria-label={options.map === 'thermal' ? 'Thermal arena' : 'Microscope arena'} aria-describedby="arena-controls"
+          aria-label={map.name} aria-describedby="arena-controls"
           onKeyDown={onKeyDown} onKeyUp={(event) => keys.current.delete(event.key.toLowerCase())}
           onBlur={clearInput} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd}
@@ -247,23 +254,25 @@ export default function MonsterArena({
         >Monster Arena requires canvas support.</canvas>
 
         {status.bossHealth !== null && !ended && (
-          <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-1/2 rounded-lg bg-[#0b171de6] px-3 py-1 text-center text-xs font-bold">
+          <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-1/2 rounded-lg bg-[#f7f2e5e6] px-3 py-1 text-center text-xs font-bold">
             {map.bossName}
-            <progress className="block h-1.5 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-[#ff9a82] [&::-webkit-progress-bar]:bg-[#3d3133] [&::-webkit-progress-value]:bg-[#ff9a82]" aria-label={`${map.bossName} health`} value={status.bossHealth} max={status.bossMax} />
+            <progress className="block h-1.5 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-[#ad5035] [&::-webkit-progress-bar]:bg-[#ead9cc] [&::-webkit-progress-value]:bg-[#ad5035]" aria-label={`${map.bossName} health`} value={status.bossHealth} max={status.bossMax} />
           </div>
         )}
 
         {status.phase !== 'playing' && (
-          <div className="absolute inset-0 grid place-items-center bg-[#07161882] p-3">
-            <div className="w-full max-w-80 rounded-2xl border border-[#46756a] bg-[#102729f2] p-4 text-center shadow-2xl sm:p-7">
+          <div className="absolute inset-0 grid place-items-center bg-[#293b4b46] p-3">
+            <div className="w-full max-w-80 rounded-2xl border border-[#9fa995] bg-[#fffbeef5] p-4 text-center shadow-2xl sm:p-7">
               <h2 className="font-display text-2xl font-extrabold sm:text-3xl">
                 {status.phase === 'won' ? `${map.bossName} cleared` : status.phase === 'lost' ? 'Run over' : status.phase === 'paused' ? 'Paused' : 'Enter the arena'}
               </h2>
-              <p className="my-2 text-sm text-[#b4d3c9] sm:my-3">
+              <p className="my-2 text-sm text-[#4c5c58] sm:my-3">
                 {ended ? `${status.defeated} defeated · ${clock}` : status.phase === 'ready'
                   ? options.map === 'thermal'
                     ? 'Watch the grates. Move clear when they light up.'
-                    : 'Move with WASD, arrows, or touch and hold. Trigger a pulse when enemies get close.'
+                    : options.map === 'tidal'
+                      ? 'The arrows show the current. Dash to cross without drifting.'
+                      : 'Move with WASD, arrows, or touch and hold. Trigger a pulse when enemies get close.'
                   : `${WEAPONS[options.weapon ?? 'spore'].name} · ${COMPANIONS[companion].name}`}
               </p>
               {(!ended || allowReplay) && (
@@ -301,14 +310,19 @@ export default function MonsterArena({
           )}
         </ResearchCard>
       )}
-      <div className="flex items-center justify-between gap-3 rounded-b-2xl border border-[#365951] bg-[#152c2e] px-3 py-2 text-xs text-[#b4d3c9] sm:px-5 sm:py-3 sm:text-sm">
+      {status.trialStatus && status.wave === 2 && (
+        <p className="border-x border-[#b2baae] bg-[#e8e4fa] px-3 py-2 text-xs font-semibold text-[#41326c] sm:px-5 sm:text-sm">
+          {status.trialStatus}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-3 rounded-b-2xl border border-[#b2baae] bg-[#fffdf5] px-3 py-2 text-xs text-[#4c5c58] sm:px-5 sm:py-3 sm:text-sm">
         <div className="space-y-1">
           <p id="arena-controls">{status.phase === 'playing' && status.wave === 1 && !status.pulseUsed
             ? 'Use Pulse when enemies cross the ring.'
             : 'Move with WASD, arrows, or touch and hold.'}</p>
           <p className="font-bold tabular-nums">{status.defeated} defeated · {clock}</p>
           {status.upgrades.length > 0 && (
-            <p className="text-[#aacec2]" aria-label="Active upgrades">
+            <p className="text-[#486052]" aria-label="Active upgrades">
               {status.upgrades.map((upgrade) => UPGRADES[upgrade].name).join(' · ')}
             </p>
           )}

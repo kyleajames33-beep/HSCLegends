@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CLASS_QUESTION_SETS } from '@/lib/monster-roster';
-import type { ArenaOptions } from './game';
+import type { ClassroomMap, RunLength } from './game';
 import type { ArenaResult } from './monster-arena';
 
-export type ClassSettings = ArenaOptions & { questionSet: keyof typeof CLASS_QUESTION_SETS };
+export type ClassSettings = { map: ClassroomMap; length: RunLength; questionSet: keyof typeof CLASS_QUESTION_SETS };
 export const DEFAULT_CLASS_SETTINGS: ClassSettings = { map: 'microscope', length: 'full', questionSet: 'reproduction' };
 
 export function roomSettings(value?: ClassSettings): ClassSettings {
