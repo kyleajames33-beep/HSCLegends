@@ -15,6 +15,7 @@ The runtime WebP files are in `public/monster-arena/`. Floors are 1260 × 900. S
 | reinforcements.webp | Needler, Medic, Ram |
 | tidal-sprites.webp | Tideback, Skimmer |
 | elites.webp | Lineweaver, Bristleback, Mirrorwing |
+| specialists.webp | Burrower, Cinderwing, Tetherjaw |
 
 ## In-game composition
 
@@ -31,3 +32,5 @@ Orient creatures to the lower right in three-quarter overhead view. The renderer
 - Needler carries a fan of ivory barbs under its wings. Medic's blue sacs hang below a pale carapace. Ram has curled horns and a heavy segmented back.
 - Tideback is an estuary turtle with a mineral shell and webbed claws. Skimmer is a long-legged blue pond insect.
 - Lineweaver is a copper and moss-green insect with tall spinnerets. Bristleback has a sweep of pale quills over a rust-coloured shell. Mirrorwing folds smoky violet and silver plates together as it reflects shots.
+
+- Burrower has sandstone plates and digging forelimbs. Cinderwing has copper wing cases and an ember stripe. Tetherjaw has a hinged ivory jaw and a segmented indigo tail. The last two frames in each row are the attack wind-up and release.

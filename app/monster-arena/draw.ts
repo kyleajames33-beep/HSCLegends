@@ -1,9 +1,9 @@
 import {
-  activeVent, BRISTLE_DELAY, BRISTLE_RADIUS, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, CHANNEL_HALF_WIDTH, currentDirection,
-  companionPosition, COMPANIONS, COMPANION_PULSE_ANIMATION, ENEMIES, heatGateRegions,
-  HEIGHT, isBoss, MEDIC_RANGE, MEDIC_WINDUP, NEEDLER_WINDUP, pulseRadius, RAM_AIR_TIME, RAM_RADIUS, RAM_WINDUP, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH, SENTRY_WINDUP, SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP,
+  activeVent, BEACON_INTERVAL, BRISTLE_DELAY, BRISTLE_RADIUS, BURROW_RADIUS, BURROW_TRAVEL, BURROW_WINDUP, BURST_RADIUS, CAPSULE_PULSE_RADIUS, CAPSULE_WINDUP, CHANNEL_HALF_WIDTH, currentDirection,
+  CINDER_INTERVAL, CINDER_RADIUS, CINDER_WINDUP, companionPosition, COMPANIONS, COMPANION_PULSE_ANIMATION, DART_FAN, ENEMIES, heatGateRegions,
+  HEIGHT, isBoss, isUnderground, MEDIC_RANGE, MEDIC_WINDUP, NEEDLER_WINDUP, pulseRadius, RAM_AIR_TIME, RAM_RADIUS, RAM_WINDUP, SENTRY_BEAM_REACH, SENTRY_BEAM_WIDTH, SENTRY_WINDUP, SKITTER_DASH_SECONDS, SKITTER_DASH_SPEED, SKITTER_WINDUP,
   MINE_ARMED_TIME, POOL_RADIUS, PRISM_ECHO_DELAY, PRISM_WINDUP, REFLECT_WINDUP, RELAY_RANGE, SAMPLE_PADS, SAMPLE_RADIUS, SKIMMER_REACH, SKIMMER_WINDUP, skimmerRippleRadius,
-  SNARE_RADIUS, SNARE_WINDUP, SURVEY_RADIUS, SURVEY_SECONDS, SURVEY_ZONE, surgeRegions, SWEEP_HALF_WIDTH, THERMAL_VENTS, TIDAL_CHANNELS,
+  SNARE_RADIUS, SNARE_WINDUP, SURVEY_RADIUS, SURVEY_SECONDS, SURVEY_ZONE, surgeRegions, SWEEP_HALF_WIDTH, TETHER_HALF_WIDTH, TETHER_REACH, TETHER_WINDUP, THERMAL_VENTS, TIDAL_CHANNELS, WELL_DURATION,
   WEAPONS, WIDTH, type Arena, type ArenaMap, type Enemy, type Hazard, type Point,
 } from './game';
 
@@ -13,6 +13,8 @@ const HEAVY_ROWS = { bulwark: 0, colony: 1, kiln: 2 } as const;
 const REINFORCEMENT_ROWS = { needler: 0, medic: 1, ram: 2 } as const;
 const ELITE_ROWS = { lineweaver: 0, bristleback: 1, mirrorwing: 2 } as const;
 
+const SPECIALIST_ROWS = { burrower: 0, cinderwing: 1, tetherjaw: 2 } as const;
+
 export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, solo: boolean) {
   const floor = loadImage(`/monster-arena/${map}.webp`);
   const companions = loadImage('/monster-arena/companions.webp');
@@ -21,7 +23,8 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
   const reinforcements = solo ? loadImage('/monster-arena/reinforcements.webp') : null;
   const tidal = map === 'tidal' ? loadImage('/monster-arena/tidal-sprites.webp') : null;
   const elites = solo ? loadImage('/monster-arena/elites.webp') : null;
-  const assets = [floor, companions, light, heavy, reinforcements, tidal, elites];
+  const specialists = solo ? loadImage('/monster-arena/specialists.webp') : null;
+  const assets = [floor, companions, light, heavy, reinforcements, tidal, elites, specialists];
   const fallback = document.createElement('canvas');
   fallback.width = WIDTH;
   fallback.height = HEIGHT;
@@ -53,19 +56,21 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
     if (arena.hazard) paintHazard(context, arena.hazard);
     paintCompanionPulse(context, arena);
     paintZones(context, arena);
+    paintSupport(context, arena.support);
     paintFieldItems(context, arena);
     for (const enemy of arena.enemies) paintEnemyAttack(context, enemy);
     const pet = companionPosition(arena);
     for (const enemy of arena.enemies) {
-      paintFooting(context, enemy, ENEMIES[enemy.kind].radius, 0.23, (enemy.frost ?? 0) > arena.elapsed);
+      if (!isUnderground(enemy)) paintFooting(context, enemy, ENEMIES[enemy.kind].radius, 0.23, (enemy.frost ?? 0) > arena.elapsed);
     }
     paintFooting(context, pet, 16, 0.24);
     paintFooting(context, arena.player, 21, 0.3);
     for (const enemy of arena.enemies) {
+      if (isUnderground(enemy)) continue;
       const { colour, radius, health } = ENEMIES[enemy.kind];
       const frame = Math.floor(arena.elapsed * (enemy.kind === 'skitter' ? 12 : 7) + enemy.x * 0.02) % 4;
       const attack = enemy.attack;
-      const facing = attack?.kind === 'brace' || attack?.kind === 'reflect'
+      const facing = attack?.kind === 'brace' || attack?.kind === 'reflect' || attack?.kind === 'tether'
         ? Math.sign(attack.heading.x) : Math.sign(arena.player.x - enemy.x);
       if (isBoss(enemy.kind)) {
         const pose = arena.hazard ? arena.hazard.time >= arena.hazard.windup ? 3 : 2 : frame % 2;
@@ -85,6 +90,11 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
             : attack?.kind === 'reflect' ? (attack.time >= REFLECT_WINDUP ? 3 : 2)
               : kind === 'bristleback' ? frame : frame % 2;
           drawn = elites !== null && paintSprite(context, elites, 3, ELITE_ROWS[kind], pose, enemy, radius * 3.6, facing);
+        } else if (kind === 'burrower' || kind === 'cinderwing' || kind === 'tetherjaw') {
+          const pose = attack?.kind === 'burrow' ? (attack.time < BURROW_WINDUP ? 2 : 3)
+            : attack?.kind === 'cinders' ? (attack.time < CINDER_WINDUP ? 2 : 3)
+              : attack?.kind === 'tether' ? (attack.time < TETHER_WINDUP ? 2 : 3) : frame % 2;
+          drawn = specialists !== null && paintSprite(context, specialists, 3, SPECIALIST_ROWS[kind], pose, enemy, radius * 3.6, facing);
         } else if (kind === 'bulwark') {
           drawn = paintSprite(context, heavy, 3, HEAVY_ROWS.bulwark, frame, enemy, radius * 3.2, facing);
         } else if (kind === 'needler' || kind === 'medic' || kind === 'ram') {
@@ -96,6 +106,19 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
         if (!drawn) paintCell(context, enemy, radius, enemy.hit ? '#fffbe8' : colour, 0, arena.elapsed);
       }
 
+      if ((enemy.brittleUntil ?? 0) > arena.elapsed) {
+        context.fillStyle = '#9cd1d9';
+        context.strokeStyle = '#264b5c';
+        context.lineWidth = 2.5;
+        context.beginPath();
+        context.moveTo(enemy.x, enemy.y - radius - 29);
+        context.lineTo(enemy.x + 6, enemy.y - radius - 21);
+        context.lineTo(enemy.x, enemy.y - radius - 15);
+        context.lineTo(enemy.x - 6, enemy.y - radius - 21);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      }
       if (enemy.health < health && !isBoss(enemy.kind)) {
         context.fillStyle = '#0b1627';
         context.fillRect(enemy.x - radius, enemy.y - radius - 11, radius * 2, 4);
@@ -508,6 +531,77 @@ function paintZones(ctx: CanvasRenderingContext2D, arena: Arena) {
   ctx.restore();
 }
 
+function paintSupport(ctx: CanvasRenderingContext2D, field: Arena['support']) {
+  if (!field) return;
+  ctx.save();
+  if (field.kind === 'arc-beacon') {
+    const phase = Math.max(0, (field.age - 0.24) % BEACON_INTERVAL);
+    ctx.strokeStyle = '#285b69';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 8]);
+    circle(ctx, field, field.radius);
+    ctx.setLineDash([]);
+    if (phase < 0.23 && field.discharges > 0) {
+      ctx.strokeStyle = '#59a5a7';
+      ctx.lineWidth = 3;
+      circle(ctx, field, 18 + phase * field.radius / 0.23 * 0.86);
+    }
+    ctx.translate(field.x, field.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#1d3d49';
+    ctx.fillRect(-12, -12, 24, 24);
+    ctx.strokeStyle = '#a0dbd7';
+    ctx.strokeRect(-12, -12, 24, 24);
+    ctx.fillStyle = '#a0dbd7';
+    ctx.fillRect(-4, -4, 8, 8);
+  } else if (field.kind === 'gravity-well') {
+    const collapsing = field.age >= WELL_DURATION;
+    const radius = field.radius;
+    ctx.strokeStyle = '#514879';
+    ctx.lineWidth = collapsing ? 5 : 2;
+    circle(ctx, field, radius, collapsing ? '#b6acc5a1' : '#9f8aba3a');
+    circle(ctx, field, radius);
+    circle(ctx, field, collapsing ? (field.age - WELL_DURATION) * radius / 0.29 : 16);
+    if (!collapsing) {
+      ctx.translate(field.x, field.y);
+      const sweep = (field.age * 0.95) % 1;
+      const offset = radius * (1 - sweep * 0.78);
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        ctx.moveTo(offset, -6);
+        ctx.lineTo(Math.max(0, offset - 10), 0);
+        ctx.lineTo(offset, 6);
+        ctx.rotate(Math.PI / 4);
+      }
+      ctx.stroke();
+    }
+  } else {
+    const edge = field.radius * DART_FAN;
+    ctx.globalAlpha = Math.max(0, 1 - field.age / 0.28);
+    ctx.translate(field.x, field.y);
+    ctx.rotate(Math.atan2(field.heading.y, field.heading.x));
+    ctx.fillStyle = '#a8e4e2b0';
+    ctx.strokeStyle = '#386a82';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(field.radius, -edge);
+    ctx.lineTo(field.radius, edge);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    for (const end of [-edge * 0.68, 0, edge * 0.68]) {
+      ctx.moveTo(0, 0);
+      ctx.lineTo(field.radius * 0.94, end);
+    }
+    ctx.strokeStyle = '#ebffff';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function paintFieldItems(ctx: CanvasRenderingContext2D, arena: Arena) {
   ctx.save();
   for (const cell of arena.cells ?? []) {
@@ -656,6 +750,68 @@ function paintEnemyAttack(ctx: CanvasRenderingContext2D, enemy: Enemy) {
       ctx.beginPath();
       ctx.arc(attack.target.x, attack.target.y, RAM_RADIUS - 7, -Math.PI / 2,
         -Math.PI / 2 + 2 * Math.PI * Math.min(1, attack.time / (RAM_WINDUP + RAM_AIR_TIME)));
+      ctx.stroke();
+    }
+  } else if (attack.kind === 'burrow') {
+    const erupted = attack.time >= BURROW_WINDUP + BURROW_TRAVEL;
+    ctx.strokeStyle = '#81522e';
+    ctx.lineWidth = erupted ? 5 : 2.5;
+    ctx.setLineDash(erupted ? [] : [7, 6]);
+    circle(ctx, attack.target, BURROW_RADIUS, erupted ? '#dbac7da1' : '#8b5b3338');
+    circle(ctx, attack.target, BURROW_RADIUS);
+    if (!erupted) {
+      ctx.beginPath();
+      ctx.moveTo(enemy.x, enemy.y);
+      ctx.lineTo(attack.target.x, attack.target.y);
+      ctx.stroke();
+    }
+    if (isUnderground(enemy)) {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.ellipse(enemy.x, enemy.y, 22, 10, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#806246ad';
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (attack.kind === 'cinders') {
+    ctx.strokeStyle = '#933c2a';
+    for (const [index, point] of attack.points.entries()) {
+      const timeToImpact = CINDER_WINDUP + index * CINDER_INTERVAL - attack.time;
+      if (timeToImpact < -0.27) continue;
+      const impact = timeToImpact <= 0;
+      ctx.setLineDash(impact ? [] : [5, 5]);
+      ctx.lineWidth = impact ? 5 : 2;
+      circle(ctx, point, CINDER_RADIUS, impact ? '#ff965bbd' : '#b25b3b4d');
+      circle(ctx, point, CINDER_RADIUS);
+      if (!impact) {
+        ctx.setLineDash([]);
+        const progress = 1 - Math.min(1, timeToImpact / CINDER_WINDUP);
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, CINDER_RADIUS - 7, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * progress);
+        ctx.stroke();
+      }
+    }
+  } else if (attack.kind === 'tether') {
+    const fired = attack.time >= TETHER_WINDUP;
+    if (!fired) {
+      ctx.translate(enemy.x, enemy.y);
+      ctx.rotate(Math.atan2(attack.heading.y, attack.heading.x));
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = '#2c5665';
+      ctx.fillStyle = '#528c9d47';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(0, -TETHER_HALF_WIDTH, TETHER_REACH, TETHER_HALF_WIDTH * 2);
+      ctx.strokeRect(0, -TETHER_HALF_WIDTH, TETHER_REACH, TETHER_HALF_WIDTH * 2);
+    } else {
+      ctx.strokeStyle = '#30637c';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(enemy.x, enemy.y);
+      ctx.lineTo(attack.caught?.x ?? enemy.x + attack.heading.x * TETHER_REACH,
+        attack.caught?.y ?? enemy.y + attack.heading.y * TETHER_REACH);
+      ctx.stroke();
+      ctx.strokeStyle = '#d3e7e8';
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
   } else if (attack.kind === 'snare') {

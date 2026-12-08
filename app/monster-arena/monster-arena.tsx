@@ -6,8 +6,8 @@ import { loadCheckpoint, saveCheckpoint } from './checkpoint';
 import ResearchCard, { arenaButton } from './research-card';
 import type { ResearchQuestion } from '@/lib/monster-roster';
 import {
-  activateDash, activatePulse, ARENA_MAPS, bossMaxHealth, COMPANIONS, completeResearch, DEFAULT_ARENA_OPTIONS,
-  direction, FIELD_TRIALS, HEIGHT, isBoss, MAX_HEALTH, newArena, researchUpgrades, specialisationFor, stepArena, tuningFor, upgradeDescription, UPGRADES,
+  activateDash, activatePulse, ARENA_MAPS, bossMaxHealth, comboFor, COMPANIONS, completeResearch, DEFAULT_ARENA_OPTIONS,
+  direction, equippedSupport, FIELD_TRIALS, HEIGHT, isBoss, MAX_HEALTH, newArena, researchUpgrades, specialisationFor, stepArena, tuningFor, upgradeDescription, UPGRADES,
   SAMPLE_PADS, SURVEY_SECONDS, WAVE_COUNT, WEAPONS, WIDTH, type Arena, type ArenaOptions, type Companion, type Phase, type Point, type Upgrade,
 } from './game';
 
@@ -166,7 +166,7 @@ export default function MonsterArena({
 
   function firePulse() {
     const game = arena.current;
-    if (!game || !activatePulse(game)) return;
+    if (!game || !activatePulse(game, movementFor(game, keys.current, pointer.current?.target ?? null))) return;
     setStatus(readStatus(game));
     canvas.current?.focus({ preventScroll: true });
   }
@@ -225,6 +225,8 @@ export default function MonsterArena({
   const research = status.phase === 'research';
   const tuningWeapon = status.wave === 2 ? options.weapon : undefined;
   const tuning = tuningWeapon ? tuningFor(tuningWeapon) : undefined;
+  const support = equippedSupport(status.upgrades);
+  const combo = tuningWeapon ? comboFor(tuningWeapon, support) : undefined;
   const clock = `${Math.floor(status.time / 60)}:${String(status.time % 60).padStart(2, '0')}`;
 
   return (
@@ -300,12 +302,15 @@ export default function MonsterArena({
             <div className="flex flex-wrap gap-2">
               {researchUpgrades(status.upgrades, correct, options.weapon !== undefined, tuningWeapon).map((upgrade) => {
                 const next = status.wave === 1 ? specialisationFor(upgrade) : undefined;
+                const isSupport = equippedSupport([upgrade]) !== undefined;
                 return (
-                  <button key={upgrade} className={upgrade === tuning
+                  <button key={upgrade} className={upgrade === tuning || upgrade === combo
                     ? `${arenaButton} w-full border-[#c2e9e2] bg-[#afdbd4] text-left hover:bg-[#c3e8e4]`
                     : arenaButton} type="button" onClick={() => resumeFromResearch(upgrade)}>
-                    {upgrade === tuning && <span className="mr-2 font-mono text-xs font-semibold uppercase">Weapon upgrade</span>}
-                    {UPGRADES[upgrade].name}
+                    {(upgrade === tuning || upgrade === combo || isSupport) && (
+                      <span className="mr-2 font-mono text-xs font-semibold uppercase">{isSupport ? 'Support weapon' : upgrade === combo ? 'Combo upgrade' : 'Weapon upgrade'}</span>
+                    )}
+                    {' '}{UPGRADES[upgrade].name}
                     <span className="block text-xs font-semibold">{upgradeDescription(upgrade, options.weapon)}</span>
                     {next && <span className="block text-xs font-semibold text-[#553c2b]">Opens {UPGRADES[next].name}</span>}
                   </button>
@@ -351,7 +356,7 @@ export default function MonsterArena({
               if (event.pointerType === 'touch' && event.button === 0) firePulse();
             }} onClick={firePulse}
             className={`${arenaButton} min-w-28 shrink-0 touch-manipulation text-center`}>
-            <span className="block">Companion pulse</span>
+            <span className="block">{support ? `Pulse + ${UPGRADES[support].name}` : 'Companion pulse'}</span>
             <span className="block text-xs font-semibold">{status.pulseSeconds > 0 ? `Ready in ${status.pulseSeconds}s` : 'Space or tap'}</span>
           </button>
         </div>

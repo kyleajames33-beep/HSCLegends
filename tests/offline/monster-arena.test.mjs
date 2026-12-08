@@ -866,3 +866,156 @@ test('Mirrorwing reflects one frontal projectile per stance and exposes its rear
   assert.equal(arena.enemyShots[0].velocity.x, -1);
   assert.equal(enemy.health, 5);
 });
+
+test('support weapons are first-break picks and matching loadouts can unlock combos at break two', () => {
+  for (const [weapon, support, combo, upgraded] of [
+    ['arc', 'arc-beacon', 'crossfeed', 'live-wire'],
+    ['cryo', 'gravity-well', 'cold-trap', 'singularity'],
+    ['foam', 'gravity-well', 'cold-trap', 'singularity'],
+    ['lance', 'shiver-darts', 'brittle-shot', 'rime-fan'],
+    ['scatter', 'shiver-darts', 'brittle-shot', 'rime-fan'],
+  ]) {
+    const arena = newArena('research', 'spore', { map: 'microscope', length: 'quick', weapon });
+    assert.equal(completeResearch(arena, combo), false);
+    assert.equal(completeResearch(arena, support), true);
+    assert.equal(game.equippedSupport(arena.upgrades), support);
+    arena.phase = 'research';
+    const options = researchUpgrades(arena.upgrades, true, true, weapon);
+    assert.ok(options.includes(combo) && options.includes(upgraded));
+    assert.ok(options.includes(game.tuningFor(weapon)));
+    assert.equal(completeResearch(arena, support), false);
+    assert.equal(completeResearch(arena, combo), true);
+  }
+  assert.equal(game.comboFor('mine', 'arc-beacon'), undefined);
+  const classroom = newArena('research');
+  assert.equal(completeResearch(classroom, 'arc-beacon'), false);
+});
+
+function supportTestArena(weapon, ...upgrades) {
+  const arena = newArena('playing', 'spore', { map: 'microscope', length: 'quick', weapon });
+  arena.player = { x: 200, y: 300 };
+  arena.nextSpawn = 30;
+  arena.attackTime = 30;
+  arena.upgrades.push(...upgrades);
+  return arena;
+}
+
+test('an Arc Beacon stays planted, can chain, and freezes on pause', () => {
+  const arena = supportTestArena('arc', 'arc-beacon', 'live-wire');
+  arena.enemies = [349, 420, 490, 560, 630].map(x => ({ x, y: 300, kind: 'drifter', health: 12, hit: 0 }));
+  assert.ok(activatePulse(arena));
+  arena.player = { x: 200, y: 125 };
+  stepArena(arena, 0.25, still);
+  assert.equal(arena.support.discharges, 1);
+  assert.equal(arena.support.y, 300);
+  assert.deepEqual(Array.from(arena.enemies, enemy => enemy.health), [11, 11, 11, 11, 12]);
+  arena.phase = 'paused';
+  stepArena(arena, 1, still);
+  assert.equal(arena.support.age, 0.25);
+});
+
+test('Crossfeed spends its bonus only on a primary hit within beacon range and cooldown', () => {
+  const arena = supportTestArena('arc', 'arc-beacon', 'crossfeed');
+  const target = { x: 349, y: 300, kind: 'drifter', health: 10, hit: 0 };
+  arena.enemies = [target];
+  activatePulse(arena);
+  for (let shot = 0; shot < 2; shot++) {
+    arena.spores.push({ x: 322, y: 300, velocity: { x: 1, y: 0 }, life: 1 });
+  }
+  stepArena(arena, tick, still);
+  assert.equal(target.health, 7);
+  assert.ok(arena.support.nextCrossfeed > 0.5);
+});
+
+test('Gravity Well groups surface enemies and boosts Foam in Cold Trap builds', () => {
+  const arena = supportTestArena('foam', 'gravity-well', 'cold-trap');
+  const enemy = { x: 390, y: 300, kind: 'drifter', health: 10, hit: 0 };
+  arena.enemies = [enemy];
+  assert.equal(activatePulse(arena, { x: 1, y: 0 }), true);
+  assert.equal(arena.support.x, 310);
+  arena.player = { x: 390, y: 440 };
+  arena.devices = [{ kind: 'foam', time: 1.51, radius: 76, damage: 1, x: 390, y: 300 }];
+  stepArena(arena, tick, still);
+  assert.equal(enemy.health, 8);
+  assert.ok(enemy.x < 389, 'pull applies even while the scout is directly below the enemy');
+  arena.support.age = game.WELL_DURATION - tick / 2;
+  stepArena(arena, tick, still);
+  assert.equal(enemy.health, 7);
+});
+
+test('Shiver Darts aim with movement and Brittle Shot marks only the first primary hit', () => {
+  const arena = supportTestArena('lance', 'shiver-darts', 'brittle-shot');
+  const target = { x: 390, y: 300, kind: 'drifter', health: 12, hit: 0 };
+  const outside = { x: 390, y: 440, kind: 'drifter', health: 12, hit: 0 };
+  arena.enemies = [target, outside];
+  activatePulse(arena, { x: 1, y: 0 });
+  assert.equal(target.health, 10);
+  assert.equal(outside.health, 12);
+  assert.ok(target.brittleUntil > 0);
+  for (let shot = 0; shot < 2; shot++) {
+    arena.spores.push({ x: 365, y: 300, velocity: { x: 1, y: 0 }, life: 1 });
+  }
+  stepArena(arena, tick, still);
+  assert.equal(target.health, 4);
+  assert.equal(target.brittleUntil, undefined);
+});
+
+test('each solo map gets a different specialist before the wave-three elite', () => {
+  for (const [map, kind] of [['microscope', 'burrower'], ['thermal', 'cinderwing'], ['tidal', 'tetherjaw']]) {
+    for (const [wave, spawned] of [[2, 3], [3, 0]]) {
+      const arena = newArena('playing', 'spore', { map, length: 'quick', weapon: 'prism' });
+      Object.assign(arena, { wave, spawned, nextSpawn: 0 });
+      stepArena(arena, tick, still);
+      assert.equal(arena.enemies.length, 3);
+      assert.equal(arena.enemies[0].kind, kind);
+    }
+  }
+});
+
+test('Burrower locks its landing point and ignores damage while underground', () => {
+  const arena = supportTestArena('spore');
+  const enemy = { x: 345, y: 300, kind: 'burrower', health: 4, hit: 0 };
+  arena.enemies = [enemy];
+  stepArena(arena, tick, still);
+  assert.equal(enemy.attack.kind, 'burrow');
+  assert.deepEqual([enemy.attack.target.x, enemy.attack.target.y], [200, 300]);
+  for (let frame = 0; frame < 45; frame++) stepArena(arena, tick, still);
+  assert.equal(game.isUnderground(enemy), true);
+  assert.ok(activatePulse(arena));
+  assert.equal(enemy.health, 4);
+  for (let frame = 0; frame < 45; frame++) stepArena(arena, tick, still);
+  assert.equal(game.isUnderground(enemy), false);
+  assert.equal(arena.health, MAX_HEALTH - 21);
+});
+
+test('Cinderwing locks a trail and strikes each ring in sequence', () => {
+  const arena = supportTestArena('prism');
+  arena.player = { x: 250, y: 300 };
+  arena.heading = { x: 1, y: 0 };
+  const enemy = { x: 100, y: 300, kind: 'cinderwing', health: 4, hit: 0 };
+  arena.enemies = [enemy];
+  stepArena(arena, tick, still);
+  assert.equal(enemy.attack.kind, 'cinders');
+  const points = enemy.attack.points;
+  assert.deepEqual(Array.from(points, point => point.x), [250, 356, 462]);
+  arena.player = { ...points[1] };
+  for (let frame = 0; frame < 62; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH);
+  for (let frame = 0; frame < 20; frame++) stepArena(arena, tick, still);
+  assert.equal(arena.health, MAX_HEALTH - 17);
+});
+
+test('Tetherjaw pulls down its fixed lane and a later sidestep makes it miss', () => {
+  for (const evade of [false, true]) {
+    const arena = supportTestArena('foam');
+    arena.player = { x: 390, y: 300 };
+    const enemy = { x: 200, y: 300, kind: 'tetherjaw', health: 4, hit: 0 };
+    arena.enemies = [enemy];
+    stepArena(arena, tick, still);
+    assert.equal(enemy.attack.kind, 'tether');
+    if (evade) arena.player.y += 75;
+    for (let frame = 0; frame < 58; frame++) stepArena(arena, tick, still);
+    assert.equal(arena.player.x, evade ? 390 : 290);
+    assert.equal(arena.health, evade ? MAX_HEALTH : MAX_HEALTH - 13);
+  }
+});

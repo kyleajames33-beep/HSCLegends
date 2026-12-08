@@ -36,6 +36,18 @@ export const REFLECT_WINDUP = 0.65;
 export const MINE_ARMED_TIME = 5.15;
 export const RELAY_RANGE = 133;
 export const PRISM_ECHO_DELAY = 0.29;
+export const BURROW_WINDUP = 0.65;
+export const BURROW_TRAVEL = 0.8;
+export const BURROW_RADIUS = 66;
+export const CINDER_WINDUP = 0.9;
+export const CINDER_INTERVAL = 0.42;
+export const CINDER_RADIUS = 48;
+export const TETHER_WINDUP = 0.9;
+export const TETHER_REACH = 320;
+export const TETHER_HALF_WIDTH = 15;
+export const WELL_DURATION = 1.65;
+export const DART_FAN = 0.38;
+export const BEACON_INTERVAL = 0.72;
 export const TIDAL_CHANNELS = [188, 405] as const;
 export const CHANNEL_HALF_WIDTH = 20;
 const SURGE_GAP = 85;
@@ -45,7 +57,8 @@ export type Point = { x: number; y: number };
 export type Phase = 'ready' | 'playing' | 'paused' | 'research' | 'won' | 'lost';
 export type Companion = 'spore' | 'shell' | 'bastion';
 export type Upgrade = 'spread' | 'quicken' | 'wide-pulse' | 'pierce' | 'feedback' | 'pulse-guard' | 'recover'
-  | 'capacitor' | 'emergency-pulse' | 'lightstep' | 'slipstream' | 'field-magnet' | 'salvage-shield' | WeaponTuning;
+  | 'capacitor' | 'emergency-pulse' | 'lightstep' | 'slipstream' | 'field-magnet' | 'salvage-shield' | WeaponTuning | SupportWeapon | 'live-wire' | 'singularity' | 'rime-fan' | ComboUpgrade;
+type ComboUpgrade = 'crossfeed' | 'cold-trap' | 'brittle-shot';
 type WeaponTuning = `tune-${Weapon}`;
 export type ClassroomMap = 'microscope' | 'thermal';
 export type ArenaMap = ClassroomMap | 'tidal';
@@ -130,6 +143,24 @@ export function tuningFor(weapon: Weapon): WeaponTuning {
   return `tune-${weapon}`;
 }
 
+export const SUPPORT_WEAPONS = ['arc-beacon', 'gravity-well', 'shiver-darts'] as const;
+type SupportWeapon = (typeof SUPPORT_WEAPONS)[number];
+const SUPPORT_BRANCHES = { 'arc-beacon': 'live-wire', 'gravity-well': 'singularity', 'shiver-darts': 'rime-fan' } as const;
+
+export function equippedSupport(upgrades: readonly Upgrade[]) {
+  return SUPPORT_WEAPONS.find((weapon) => upgrades.includes(weapon));
+}
+
+const COMBO_UPGRADES: Partial<Record<SupportWeapon, Partial<Record<Weapon, ComboUpgrade>>>> = {
+  'arc-beacon': { arc: 'crossfeed' },
+  'gravity-well': { cryo: 'cold-trap', foam: 'cold-trap' },
+  'shiver-darts': { scatter: 'brittle-shot', lance: 'brittle-shot' },
+};
+
+export function comboFor(weapon: Weapon, support?: SupportWeapon) {
+  return support ? COMBO_UPGRADES[support]?.[weapon] : undefined;
+}
+
 export const UPGRADES: Record<Upgrade, { name: string; description: string }> = {
   ...WEAPON_TUNING,
   spread: { name: 'Forked shot', description: 'Fire two extra shots at an angle.' },
@@ -145,10 +176,20 @@ export const UPGRADES: Record<Upgrade, { name: string; description: string }> = 
   slipstream: { name: 'Slipstream', description: 'Dash recharges in four seconds.' },
   'field-magnet': { name: 'Field magnet', description: 'Collect cells from farther away.' },
   'salvage-shield': { name: 'Salvage shield', description: 'Collect a cell to block one hit in the next three seconds.' },
+  'arc-beacon': { name: 'Arc Beacon', description: 'Pulse plants a beacon. It fires three chaining shocks after you deploy it.' },
+  'gravity-well': { name: 'Gravity Well', description: 'Pulse pulls enemies towards a point ahead of you, then the well bursts.' },
+  'shiver-darts': { name: 'Shiver Darts', description: 'Pulse also sends a long fan of slowing darts in your direction of movement.' },
+  'live-wire': { name: 'Live Wire', description: 'The beacon sends out a fourth shock and each shock can reach four enemies.' },
+  singularity: { name: 'Singularity', description: 'The well pulls harder in a wider area and deals 3 damage when it collapses.' },
+  'rime-fan': { name: 'Rime Fan', description: 'The fan reaches farther and slows enemies for 2 seconds.' },
+  crossfeed: { name: 'Crossfeed', description: 'Arc Coil hits inside your beacon’s range trigger a bonus shock at most once every half second.' },
+  'cold-trap': { name: 'Cold Trap', description: 'Cryo Mortar and Foam Sprayer do 1 extra damage per hit to enemies caught in your active well.' },
+  'brittle-shot': { name: 'Brittle Shot', description: 'Shiver Darts mark enemies. The first Scatter or Lance hit within 2 seconds deals 2 extra damage.' },
 };
 const SOLO_UPGRADES = ['capacitor', 'lightstep', 'field-magnet'] as const;
 const BASE_UPGRADES = ['spread', 'quicken', 'wide-pulse', 'recover'] as const;
 const SPECIALISATIONS: Partial<Record<Upgrade, Upgrade>> = {
+  ...SUPPORT_BRANCHES,
   spread: 'pierce', quicken: 'feedback', 'wide-pulse': 'pulse-guard',
   capacitor: 'emergency-pulse', lightstep: 'slipstream', 'field-magnet': 'salvage-shield',
 };
@@ -175,7 +216,9 @@ export function upgradeDescription(upgrade: Upgrade, weapon?: Weapon) {
 }
 const ELITE_BY_MAP = { microscope: 'lineweaver', thermal: 'bristleback', tidal: 'mirrorwing' } as const;
 type Elite = (typeof ELITE_BY_MAP)[ArenaMap];
-type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | 'needler' | 'medic' | 'ram' | 'skimmer' | Elite | BossKind;
+const SPECIALIST_BY_MAP = { microscope: 'burrower', thermal: 'cinderwing', tidal: 'tetherjaw' } as const;
+type Specialist = (typeof SPECIALIST_BY_MAP)[ArenaMap];
+type EnemyKind = 'drifter' | 'skitter' | 'capsule' | 'sentry' | 'bulwark' | 'needler' | 'medic' | 'ram' | 'skimmer' | Elite | Specialist | BossKind;
 export function isBoss(kind: EnemyKind): kind is BossKind {
   return kind === 'colony' || kind === 'kiln' || kind === 'tideback';
 }
@@ -185,7 +228,9 @@ type EnemyAttack =
   | { kind: 'reflect'; heading: Point; time: number; reflected?: boolean }
   | { kind: 'mend'; time: number }
   | { kind: 'ripple'; time: number; hit?: boolean }
-  | { kind: 'leap'; origin: Point; target: Point; time: number };
+  | { kind: 'leap' | 'burrow'; origin: Point; target: Point; time: number }
+  | { kind: 'cinders'; points: Point[]; time: number }
+  | { kind: 'tether'; heading: Point; time: number; caught?: Point };
 
 export type Enemy = Point & {
   kind: EnemyKind;
@@ -194,6 +239,7 @@ export type Enemy = Point & {
   attack?: EnemyAttack;
   cooldown?: number;
   frost?: number;
+  brittleUntil?: number;
 };
 
 type Telegraph = { windup: number; time: number };
@@ -247,6 +293,9 @@ export const ENEMIES = {
   lineweaver: { radius: 24, health: 5, speed: 70, damage: 12, colour: '#bbd6a4' },
   bristleback: { radius: 28, health: 7, speed: 61, damage: 17, colour: '#ff9061' },
   mirrorwing: { radius: 26, health: 6, speed: 76, damage: 13, colour: '#dfb8ff' },
+  burrower: { radius: 24, health: 4, speed: 82, damage: 14, colour: '#d8c098' },
+  cinderwing: { radius: 21, health: 4, speed: 77, damage: 11, colour: '#ff9c76' },
+  tetherjaw: { radius: 23, health: 4, speed: 73, damage: 11, colour: '#8ce3e4' },
   tideback: { radius: 45, health: 68, speed: 40, damage: 18, colour: '#86e5ff' },
   colony: { radius: 43, health: 71, speed: 38, damage: 20, colour: '#78f3d6' },
   kiln: { radius: 43, health: 66, speed: 45, damage: 18, colour: '#ffab73' },
@@ -268,6 +317,9 @@ type GroundZone = Point & { kind: 'snare' | 'bristle'; age: number };
 type Cell = Point & { kind: 'repair' | 'charge'; life: number };
 type Arc = { from: Point; to: Point; time: number };
 type Impact = Point & { age: number; colour: string; radius?: number };
+type SupportField = Point & { age: number; enhanced: boolean; radius: number } & (
+  { kind: 'arc-beacon'; discharges: number; nextCrossfeed?: number } | { kind: 'gravity-well' } | { kind: 'shiver-darts'; heading: Point }
+);
 
 export type Arena = {
   phase: Phase;
@@ -307,6 +359,7 @@ export type Arena = {
   trial?: TrialState;
   enemyShots?: EnemyShot[];
   zones?: GroundZone[];
+  support?: SupportField;
   cells?: Cell[];
   dashCooldown?: number;
   dash?: Point & { remaining: number };
@@ -341,6 +394,19 @@ function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+function fieldPoint(x: number, y: number, padding: number): Point {
+  return { x: Math.max(padding, Math.min(WIDTH - padding, x)), y: Math.max(padding, Math.min(HEIGHT - padding, y)) };
+}
+
+export function isUnderground(enemy: Enemy) {
+  return enemy.attack?.kind === 'burrow' && enemy.attack.time >= BURROW_WINDUP &&
+    enemy.attack.time < BURROW_WINDUP + BURROW_TRAVEL;
+}
+
+function targetable(enemy: Enemy) {
+  return enemy.health > 0 && !isUnderground(enemy);
+}
+
 function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
   const thermal = arena.options.map === 'thermal';
   const angle = (arena.spawned * 2.4 + arena.wave + index * 1.91 + (thermal ? Math.PI / 2 : 0)) % (2 * Math.PI);
@@ -365,6 +431,10 @@ function spawn(arena: Arena, kind: EnemyKind, index: number): Enemy {
   if (arena.options.weapon !== undefined && arena.wave === 3 && index === 2 &&
     (arena.spawned === 2 || arena.spawned === 7)) {
     kind = ELITE_BY_MAP[arena.options.map];
+  }
+  if (arena.options.weapon !== undefined && index === 0 &&
+    ((arena.wave === 2 && arena.spawned === 3) || (arena.wave === 3 && (arena.spawned === 0 || arena.spawned === 5)))) {
+    kind = SPECIALIST_BY_MAP[arena.options.map];
   }
   const radius = ENEMIES[kind].radius;
   if (arena.wave === 1 && arena.spawned === 0) {
@@ -391,7 +461,7 @@ function hurt(arena: Arena, damage: number) {
     if (arena.companion === 'bastion') {
       arena.shockwave = 0.35;
       for (const enemy of arena.enemies) {
-        if (distance(enemy, arena.player) <= 133) {
+        if (targetable(enemy) && distance(enemy, arena.player) <= 133) {
           enemy.health -= 3;
           enemy.hit = 0.2;
         }
@@ -487,6 +557,50 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
         enemy.attack = undefined;
         enemy.cooldown = 3.7;
       }
+    } else if (attack.kind === 'burrow') {
+      const emerge = BURROW_WINDUP + BURROW_TRAVEL;
+      const progress = Math.min(1, Math.max(0, (attack.time - BURROW_WINDUP) / BURROW_TRAVEL));
+      enemy.x = attack.origin.x + (attack.target.x - attack.origin.x) * progress;
+      enemy.y = attack.origin.y + (attack.target.y - attack.origin.y) * progress;
+      if (before < emerge && attack.time >= emerge && distance(player, attack.target) <= BURROW_RADIUS + PLAYER_RADIUS) {
+        hurt(arena, 21);
+      }
+      if (attack.time >= emerge + 0.25) {
+        enemy.attack = undefined;
+        enemy.cooldown = 3.7;
+      }
+    } else if (attack.kind === 'cinders') {
+      for (const [index, point] of attack.points.entries()) {
+        const strike = CINDER_WINDUP + index * CINDER_INTERVAL;
+        if (before < strike && attack.time >= strike && distance(player, point) <= CINDER_RADIUS + PLAYER_RADIUS) {
+          hurt(arena, 17);
+        }
+      }
+      if (attack.time >= CINDER_WINDUP + (attack.points.length - 1) * CINDER_INTERVAL + 0.27) {
+        enemy.attack = undefined;
+        enemy.cooldown = 3.9;
+      }
+    } else if (attack.kind === 'tether') {
+      if (before < TETHER_WINDUP && attack.time >= TETHER_WINDUP) {
+        const x = player.x - enemy.x;
+        const y = player.y - enemy.y;
+        const along = x * attack.heading.x + y * attack.heading.y;
+        const across = Math.abs(y * attack.heading.x - x * attack.heading.y);
+        if (along >= 0 && along <= TETHER_REACH && across <= TETHER_HALF_WIDTH + PLAYER_RADIUS) {
+          const canPull = !arena.dash && arena.protection <= 0 && !arena.shield && arena.pulseGuard <= 0;
+          hurt(arena, 13);
+          if (canPull && arena.health > 0) {
+            const vector = direction(player, enemy);
+            const travel = Math.max(0, Math.min(100, gap - radius - PLAYER_RADIUS - 6));
+            Object.assign(player, fieldPoint(player.x + vector.x * travel, player.y + vector.y * travel, PLAYER_RADIUS));
+            attack.caught = { ...player };
+          }
+        }
+      }
+      if (attack.time >= TETHER_WINDUP + 0.28) {
+        enemy.attack = undefined;
+        enemy.cooldown = 4.6;
+      }
     } else if (attack.kind === 'snare' && attack.time >= SNARE_WINDUP) {
       arena.zones ??= [];
       arena.zones.push({ ...attack.target, kind: 'snare', age: 0 });
@@ -541,6 +655,23 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
       enemy.attack = { kind: 'ripple', time: 0 };
       return;
     }
+    if (enemy.kind === 'burrower' && gap <= 235) {
+      enemy.attack = { kind: 'burrow', origin: { x: enemy.x, y: enemy.y },
+        target: fieldPoint(player.x, player.y, radius), time: 0 };
+      return;
+    }
+    if (enemy.kind === 'cinderwing' && gap <= 275) {
+      const travel = arena.heading ?? toward;
+      const next = fieldPoint(player.x + travel.x * 220, player.y + travel.y * 220, 25);
+      const across = distance(player, next) >= 160 ? travel : { x: -travel.x, y: -travel.y };
+      enemy.attack = { kind: 'cinders', points: [0, 106, 212].map((offset) =>
+        fieldPoint(player.x + across.x * offset, player.y + across.y * offset, 25)), time: 0 };
+      return;
+    }
+    if (enemy.kind === 'tetherjaw' && gap <= 280) {
+      enemy.attack = { kind: 'tether', heading: toward, time: 0 };
+      return;
+    }
     if (enemy.kind === 'lineweaver' && gap <= 250) {
       enemy.attack = { kind: 'snare', target: { ...player }, time: 0 };
       return;
@@ -557,7 +688,8 @@ function moveEnemy(arena: Arena, enemy: Enemy, dt: number) {
 
   const speedScale = DIFFICULTIES[arena.options.difficulty ?? 'standard'].speed;
   const stop = enemy.kind === 'sentry' ? 205 : enemy.kind === 'needler' ? 145 :
-    enemy.kind === 'medic' ? 110 : enemy.kind === 'lineweaver' ? 150 : radius + PLAYER_RADIUS - 2;
+    enemy.kind === 'medic' ? 110 : enemy.kind === 'lineweaver' ? 150 :
+      enemy.kind === 'cinderwing' ? 176 : enemy.kind === 'tetherjaw' ? 154 : radius + PLAYER_RADIUS - 2;
   const travel = Math.min(speed * speedScale * slow * dt, Math.max(0, gap - stop));
   enemy.x += toward.x * travel;
   enemy.y += toward.y * travel;
@@ -694,7 +826,7 @@ function fireAtNearest(arena: Arena, dt: number) {
   let target: Enemy | undefined;
   for (const enemy of arena.enemies) {
     const gap = distance(origin, enemy);
-    if (enemy.health > 0 && gap < range) {
+    if (targetable(enemy) && gap < range) {
       range = gap;
       target = enemy;
     }
@@ -761,15 +893,14 @@ function blocksShot(enemy: Enemy, from: Point) {
   return incoming.x * attack.heading.x + incoming.y * attack.heading.y > 0.32;
 }
 
-function chainArc(arena: Arena, first: Enemy) {
+function chainArc(arena: Arena, first: Enemy, jumps: number, reach: number) {
   let previous = first;
   const hit = new Set([first]);
-  const storm = arena.upgrades.includes('tune-arc');
-  for (let jump = 0; jump < (storm ? 4 : 2); jump++) {
+  for (let jump = 0; jump < jumps; jump++) {
     let next: Enemy | undefined;
-    let gap = storm ? 128 : 104;
+    let gap = reach;
     for (const enemy of arena.enemies) {
-      if (enemy.health <= 0 || hit.has(enemy) || blocksShot(enemy, previous)) continue;
+      if (!targetable(enemy) || hit.has(enemy) || blocksShot(enemy, previous)) continue;
       const distanceFromPrevious = distance(enemy, previous);
       if (distanceFromPrevious < gap) {
         gap = distanceFromPrevious;
@@ -808,7 +939,7 @@ function advanceSpores(arena: Arena, dt: number) {
     spore.y += spore.velocity.y * weapon.speed * dt;
     if (disc && disc.hit.length >= (arena.upgrades.includes('pierce') ? 3 : 2)) return true;
     const enemy = arena.enemies.find((candidate) =>
-      candidate !== spore.pierced && !disc?.hit.includes(candidate) && candidate.health > 0 &&
+      candidate !== spore.pierced && !disc?.hit.includes(candidate) && targetable(candidate) &&
       distance(candidate, spore) <= ENEMIES[candidate.kind].radius + weapon.radius);
     if (!enemy) return true;
     if (!phaseLance && blocksShot(enemy, from)) {
@@ -826,13 +957,24 @@ function advanceSpores(arena: Arena, dt: number) {
       return false;
     }
     const damage = disc?.returning && arena.upgrades.includes('tune-disc') ? 3 : weapon.damage;
-    hitByShot(arena, enemy, damage);
+    const brittle = (enemy.brittleUntil ?? 0) > arena.elapsed;
+    if (brittle) enemy.brittleUntil = undefined;
+    hitByShot(arena, enemy, damage + (brittle ? 2 : 0));
     if (disc) { disc.hit.push(enemy); return true; }
-    if (arena.options.weapon === 'arc' && spore.pierced === undefined) chainArc(arena, enemy);
+    if (arena.options.weapon === 'arc' && spore.pierced === undefined) {
+      const storm = arena.upgrades.includes('tune-arc');
+      chainArc(arena, enemy, storm ? 4 : 2, storm ? 128 : 104);
+      const beacon = arena.support;
+      if (beacon?.kind === 'arc-beacon' && arena.upgrades.includes('crossfeed') &&
+        beacon.age >= (beacon.nextCrossfeed ?? 0) && distance(beacon, enemy) <= beacon.radius) {
+        beacon.nextCrossfeed = beacon.age + 0.5;
+        fireBeaconAt(arena, beacon, enemy, 1);
+      }
+    }
     if (spore.pierced === undefined && arena.upgrades.includes('tune-spore')) {
       arena.impacts.push({ x: enemy.x, y: enemy.y, age: 0, colour: weapon.colour, radius: 52 });
       for (const neighbour of arena.enemies) {
-        if (neighbour !== enemy && neighbour.health > 0 && distance(enemy, neighbour) <= 52) hitByShot(arena, neighbour, 1);
+        if (neighbour !== enemy && targetable(neighbour) && distance(enemy, neighbour) <= 52) hitByShot(arena, neighbour, 1);
       }
     }
     if (spore.pierced === undefined && canPierce) {
@@ -853,7 +995,7 @@ function advancePrism(arena: Arena, dt: number) {
   const repeat = beam.echo && before < repeatAt && beam.time >= repeatAt;
   if (first || repeat) {
     for (const enemy of arena.enemies) {
-      if (enemy.health <= 0 || blocksShot(enemy, beam.origin)) continue;
+      if (!targetable(enemy) || blocksShot(enemy, beam.origin)) continue;
       const x = enemy.x - beam.origin.x;
       const y = enemy.y - beam.origin.y;
       const radius = ENEMIES[enemy.kind].radius;
@@ -871,7 +1013,7 @@ function relayChain(arena: Arena, devices: Device[], dt: number) {
   const armed = devices.filter((device) => device.kind === 'mine' && device.time - dt > 0 &&
     device.time - dt <= MINE_ARMED_TIME);
   const triggered = new Set(armed.filter((mine) =>
-    arena.enemies.some((enemy) => enemy.health > 0 && distance(enemy, mine) <= mine.radius)));
+    arena.enemies.some((enemy) => targetable(enemy) && distance(enemy, mine) <= mine.radius)));
   // Newly triggered mines relay in the same frame, including later links in the chain.
   for (const mine of triggered) {
     for (const neighbour of armed) {
@@ -879,6 +1021,12 @@ function relayChain(arena: Arena, devices: Device[], dt: number) {
     }
   }
   return triggered;
+}
+
+function coldTrapBonus(arena: Arena, enemy: Enemy) {
+  const well = arena.support;
+  return well?.kind === 'gravity-well' && well.age < WELL_DURATION &&
+    arena.upgrades.includes('cold-trap') && distance(well, enemy) <= well.radius ? 1 : 0;
 }
 
 function advanceDevices(arena: Arena, dt: number) {
@@ -893,8 +1041,8 @@ function advanceDevices(arena: Arena, dt: number) {
       if (device.time <= 0) return false;
       if (Math.floor(device.time * 2) < Math.floor(before * 2)) {
         for (const enemy of arena.enemies) {
-          if (enemy.health <= 0 || distance(enemy, device) > device.radius) continue;
-          hitByShot(arena, enemy, device.damage);
+          if (!targetable(enemy) || distance(enemy, device) > device.radius) continue;
+          hitByShot(arena, enemy, device.damage + coldTrapBonus(arena, enemy));
           if (!isBoss(enemy.kind)) enemy.hit = Math.max(enemy.hit, adhesive ? 1 : 0.5);
         }
       }
@@ -904,14 +1052,14 @@ function advanceDevices(arena: Arena, dt: number) {
     if (device.kind === 'mine') {
       if (device.time <= 0) return false;
       if (device.time > MINE_ARMED_TIME || !(relay ? relay.has(device) : arena.enemies.some((enemy) =>
-        enemy.health > 0 && distance(enemy, device) <= device.radius))) return true;
+        targetable(enemy) && distance(enemy, device) <= device.radius))) return true;
     }
     const cryo = device.kind === 'cryo';
     arena.impacts.push({ x: device.x, y: device.y, age: 0, colour: WEAPONS[device.kind].colour,
       radius: device.radius });
     for (const enemy of arena.enemies) {
-      if (enemy.health <= 0 || distance(enemy, device) > device.radius) continue;
-      hitByShot(arena, enemy, device.damage);
+      if (!targetable(enemy) || distance(enemy, device) > device.radius) continue;
+      hitByShot(arena, enemy, device.damage + (cryo ? coldTrapBonus(arena, enemy) : 0));
       if (cryo && !isBoss(enemy.kind)) {
         enemy.hit = Math.max(enemy.hit, 1.6);
         if (freeze) enemy.frost = arena.elapsed + 3;
@@ -978,7 +1126,87 @@ export function pulseRadius(arena: Arena) {
   return COMPANION_PULSE_RADIUS * (arena.upgrades.includes('wide-pulse') ? 1.4 : 1);
 }
 
-export function activatePulse(arena: Arena): boolean {
+function deploySupport(arena: Arena, movement?: Point) {
+  const kind = equippedSupport(arena.upgrades);
+  if (!kind) return;
+  const heading = movement?.x || movement?.y ? direction({ x: 0, y: 0 }, movement)
+    : arena.heading ?? { x: arena.facing, y: 0 };
+  const enhanced = arena.upgrades.includes(SUPPORT_BRANCHES[kind]);
+  if (kind === 'arc-beacon') {
+    arena.support = { ...arena.player, kind, enhanced, radius: 170, age: 0, discharges: 0 };
+  } else if (kind === 'gravity-well') {
+    const point = fieldPoint(arena.player.x + heading.x * 110, arena.player.y + heading.y * 110, 28);
+    arena.support = { ...point, kind, enhanced, radius: enhanced ? 163 : 132, age: 0 };
+  } else {
+    const radius = enhanced ? 372 : 286;
+    arena.support = { ...arena.player, kind, enhanced, radius, age: 0, heading };
+    for (const enemy of arena.enemies) {
+      if (!targetable(enemy) || blocksShot(enemy, arena.player)) continue;
+      const x = enemy.x - arena.player.x;
+      const y = enemy.y - arena.player.y;
+      const reach = x * heading.x + y * heading.y;
+      const spread = Math.abs(y * heading.x - x * heading.y);
+      const margin = ENEMIES[enemy.kind].radius;
+      if (reach < 0 || reach > radius + margin || spread > reach * DART_FAN + margin) continue;
+      hitByShot(arena, enemy, enhanced ? 3 : 2);
+      if (arena.upgrades.includes('brittle-shot')) enemy.brittleUntil = arena.elapsed + 2;
+      if (!isBoss(enemy.kind)) {
+        enemy.hit = Math.max(enemy.hit, 0.95);
+        if (enhanced) enemy.frost = Math.max(enemy.frost ?? 0, arena.elapsed + 2);
+      }
+    }
+  }
+}
+
+function fireBeaconAt(arena: Arena, beacon: Point, target: Enemy, jumps: number) {
+  arena.arcs ??= [];
+  arena.arcs.push({ from: { x: beacon.x, y: beacon.y }, to: { x: target.x, y: target.y }, time: 0.15 });
+  if (target.health > 0) hitByShot(arena, target, 1);
+  chainArc(arena, target, jumps, 100);
+}
+
+function advanceSupport(arena: Arena, dt: number) {
+  const field = arena.support;
+  if (!field) return;
+  const before = field.age;
+  field.age += dt;
+  if (field.kind === 'shiver-darts') {
+    if (field.age >= 0.28) arena.support = undefined;
+    return;
+  }
+  if (field.kind === 'arc-beacon') {
+    const discharges = field.enhanced ? 4 : 3;
+    const next = 0.24 + field.discharges * BEACON_INTERVAL;
+    if (field.discharges < discharges && field.age >= next) {
+      field.discharges++;
+      let target: Enemy | undefined;
+      let reach = field.radius;
+      for (const enemy of arena.enemies) {
+        const gap = distance(enemy, field);
+        if (targetable(enemy) && gap <= reach && !blocksShot(enemy, field)) {
+          reach = gap;
+          target = enemy;
+        }
+      }
+      if (target) fireBeaconAt(arena, field, target, field.enhanced ? 3 : 1);
+    }
+    if (field.discharges === discharges && field.age >= 0.6 + (discharges - 1) * BEACON_INTERVAL) arena.support = undefined;
+    return;
+  }
+  for (const enemy of arena.enemies) {
+    const gap = distance(enemy, field);
+    if (!targetable(enemy) || gap > field.radius) continue;
+    if (before < WELL_DURATION && field.age >= WELL_DURATION) hitByShot(arena, enemy, field.enhanced ? 3 : 1);
+    if (before >= WELL_DURATION || isBoss(enemy.kind) || enemy.attack || gap <= 9) continue;
+    const toward = direction(enemy, field);
+    const speed = field.enhanced ? 142 : 98;
+    const travel = Math.min(gap, speed * Math.min(dt, WELL_DURATION - before));
+    Object.assign(enemy, fieldPoint(enemy.x + toward.x * travel, enemy.y + toward.y * travel, ENEMIES[enemy.kind].radius));
+  }
+  if (field.age >= WELL_DURATION + 0.29) arena.support = undefined;
+}
+
+export function activatePulse(arena: Arena, movement?: Point): boolean {
   if (arena.phase !== 'playing' || arena.pulseCooldown > 0) return false;
 
   arena.pulseCooldown = COMPANION_PULSE_COOLDOWN - (arena.upgrades.includes('capacitor') ? 2 : 0);
@@ -988,7 +1216,7 @@ export function activatePulse(arena: Arena): boolean {
   if (arena.upgrades.includes('pulse-guard')) arena.pulseGuard = 4;
   let interrupted = false;
   for (const enemy of arena.enemies) {
-    if (enemy.health <= 0 || distance(enemy, arena.player) > radius) continue;
+    if (!targetable(enemy) || distance(enemy, arena.player) > radius) continue;
 
     enemy.health -= isBoss(enemy.kind) ? 1 : 2;
     enemy.hit = Math.max(enemy.hit, 0.35);
@@ -999,6 +1227,7 @@ export function activatePulse(arena: Arena): boolean {
     }
     arena.impacts.push({ x: enemy.x, y: enemy.y, age: 0, colour: COMPANIONS[arena.companion].colour });
   }
+  deploySupport(arena, movement);
   if (interrupted && arena.upgrades.includes('emergency-pulse')) arena.health = Math.min(MAX_HEALTH, arena.health + 8);
   return true;
 }
@@ -1092,7 +1321,7 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
     moveEnemy(arena, enemy, dt);
     if (enemy.health <= 0) continue;
     const { radius, damage } = ENEMIES[enemy.kind];
-    if (enemy.attack?.kind !== 'leap' && distance(enemy, player) < radius + PLAYER_RADIUS) hurt(arena, damage);
+    if (enemy.attack?.kind !== 'leap' && enemy.attack?.kind !== 'burrow' && distance(enemy, player) < radius + PLAYER_RADIUS) hurt(arena, damage);
   }
   if (arena.health === 0) return;
   if (!recipe && arena.spawned > 0) updateBoss(arena, dt);
@@ -1102,6 +1331,7 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
     if (dash.remaining <= 0) arena.dash = undefined;
   }
 
+  advanceSupport(arena, dt);
   fireAtNearest(arena, dt);
   advanceSpores(arena, dt);
   advancePrism(arena, dt);
@@ -1127,6 +1357,7 @@ export function stepArena(arena: Arena, dt: number, movement: Point) {
   if (arena.enemies.length || arena.spawned < (recipe?.length ?? 1) || arena.zones?.some((zone) => zone.kind === 'bristle')) return;
   arena.enemyShots = undefined;
   arena.zones = undefined;
+  arena.support = undefined;
   arena.devices = undefined;
   arena.prism = undefined;
   if (arena.trial?.outcome === 'active') arena.trial.outcome = 'missed';
@@ -1165,7 +1396,10 @@ export function researchUpgrades(
   const specialisation = specialisationFor(first);
   const choices = solo ? [...BASE_UPGRADES, ...SOLO_UPGRADES] : BASE_UPGRADES;
   const available: Upgrade[] = solo && tuning ? [tuningFor(tuning)] : [];
+  const combo = solo && tuning ? comboFor(tuning, equippedSupport(upgrades)) : undefined;
+  if (combo) available.push(combo);
   if (specialisation) available.push(specialisation);
+  if (solo && !tuning) available.push(...SUPPORT_WEAPONS);
   available.push(...choices.filter((upgrade) =>
     !specialisation || upgrade !== first || first === 'spread' || first === 'quicken'));
   return available;
