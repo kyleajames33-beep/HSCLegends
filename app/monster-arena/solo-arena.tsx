@@ -125,10 +125,10 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
             </button>
           )}
         />
-        <section hidden={!canConfigure} className="mt-5 rounded-2xl border border-[#b2baae] bg-[#fffdf5] p-4" aria-label="Creature roster">
+        <section hidden={!canConfigure} className="mt-5 rounded-2xl border border-[#475656] bg-[#202a2e] p-4" aria-label="Creature roster">
           <h2 className="font-display text-xl font-bold">Creature roster</h2>
           {!signedIn && !loading && (
-            <p className="mt-1 text-sm text-[#4c5c58]">Guest creatures last for this visit. <Link href="/login?next=/monster-arena" className="underline">Sign in before playing to save your roster.</Link></p>
+            <p className="mt-1 text-sm text-[#b6c2c0]">Guest creatures last for this visit. <Link href="/login?next=/monster-arena" className="underline">Sign in before playing to save your roster.</Link></p>
           )}
           {signedIn && !savedRoster && (
             <p className="mt-1 text-sm" role="status">
@@ -139,18 +139,16 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             {available.map((id) => (
               <button key={id} type="button" aria-pressed={id === companion} disabled={id === companion}
-                className="rounded-xl border border-[#9daea3] px-3 py-2 text-left aria-pressed:bg-[#e3efd6]"
+                className="rounded-md border border-[#52615f] px-3 py-2 text-left aria-pressed:bg-[#34484a]"
                 onClick={() => {
                   setCompanion(id);
                   setRun((value) => value + 1);
                 }}>
                 <span className="flex items-center gap-2">
-                  <span aria-hidden="true" className="h-14 w-14 shrink-0"
-                    style={{ backgroundImage: "url('/monster-arena/companions.webp')", backgroundSize: '400% 400%',
-                      backgroundPosition: `0% ${COMPANION_PORTRAIT[id]}%` }} />
+                  <SpritePortrait atlas="companions" row={COMPANION_ROWS[id]} rows={4} />
                   <span>
                     <span className="block font-bold">{COMPANIONS[id].name}</span>
-                    <span className="block text-xs text-[#4c5c58]">{COMPANIONS[id].description}</span>
+                    <span className="block text-xs text-[#b6c2c0]">{COMPANIONS[id].description}</span>
                     {id !== companion && <span className="block text-xs underline">Equip for a new run</span>}
                   </span>
                 </span>
@@ -166,21 +164,20 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
           {roster.evolved && <p className="mt-3 text-sm">Bastion evolution unlocked.</p>}
         </section>
         {canConfigure && (
-          <details className="mt-4 rounded-xl border border-[#b2baae] bg-[#fffdf5] px-3">
+          <details className="mt-4 rounded-md border border-[#475656] bg-[#202a2e] px-3">
             <summary className="cursor-pointer py-3 text-sm font-bold">Enemy field guide</summary>
             <dl className="grid gap-2 pb-3 text-sm sm:grid-cols-2">
-              <div><dt className="font-bold text-[#25364a]">Drifter</dt><dd>Closes in slowly. Let several cluster before using Pulse.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Skitter</dt><dd>Marks a line and dashes along it. Step sideways.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Capsule</dt><dd>Marks the floor under you. Leave the circle before it bursts.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Sentry</dt><dd>Holds back and fires down a marked lane. Flank it or interrupt it up close.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Bulwark</dt><dd>Blocks shots from the front while braced. Circle behind it or use Pulse.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Needler</dt><dd>Fires three moving needles. Dodge between them.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Medic</dt><dd>Heals wounded enemies in its ring. Prioritise it or interrupt the channel.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Ram</dt><dd>Leaps onto a marked spot. Dash clear before it lands.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Skimmer</dt><dd>Sends a ripple across the greenhouse. Retreat beyond the ring or dash through it.</dd></div>
-              <div><dt className="font-bold text-[#25364a]">Tideback</dt><dd>Follow the safe gap through the surge, then move clear of the marked pools.</dd></div>
+              {FIELD_GUIDE.map(([name, tip, atlas, row, rows]) => (
+                <div key={name} className="flex items-center gap-3 rounded-sm border border-[#465453] bg-[#283538] p-2">
+                  <SpritePortrait atlas={atlas} row={row} rows={rows} />
+                  <div>
+                    <dt className="font-bold">{name}</dt>
+                    <dd className="text-xs text-[#b6c2c0]">{tip}</dd>
+                  </div>
+                </div>
+              ))}
             </dl>
-            <p className="pb-3 text-xs text-[#4c5c58]">Green Repair cells restore health. Blue Charge cells recharge Pulse and Dash.</p>
+            <p className="pb-3 text-xs text-[#b6c2c0]">Green Repair cells restore health. Blue Charge cells recharge Pulse and Dash.</p>
           </details>
         )}
       </div>
@@ -201,72 +198,93 @@ function SoloSession({ signedIn, loading }: { signedIn: boolean; loading: boolea
   );
 }
 
-const COMPANION_PORTRAIT: Record<Companion, number> = { spore: 100 / 3, shell: 200 / 3, bastion: 100 };
-const PICK_BUTTON = 'rounded-xl border border-[#9daea3] px-3 py-2 text-left aria-pressed:border-[#3c6c54] aria-pressed:bg-[#e3efd6]';
+const COMPANION_ROWS: Record<Companion, number> = { spore: 1, shell: 2, bastion: 3 };
+const FIELD_GUIDE = [
+  ['Drifter', 'Closes in slowly. Cluster them before using Pulse.', 'enemies', 0, 4],
+  ['Skitter', 'Dashes along a marked line. Step sideways.', 'enemies', 1, 4],
+  ['Capsule', 'Leave the marked circle before it bursts.', 'enemies', 2, 4],
+  ['Sentry', 'Fires down a marked lane. Flank it or interrupt it up close.', 'enemies', 3, 4],
+  ['Bulwark', 'Blocks shots from the front while braced. Circle behind it or use Pulse.', 'heavyweights', 0, 3],
+  ['Needler', 'Fires three moving needles. Dodge between them.', 'reinforcements', 0, 3],
+  ['Medic', 'Heals enemies in its ring. Interrupt it or take it out first.', 'reinforcements', 1, 3],
+  ['Ram', 'Leaps onto a marked spot. Dash clear before it lands.', 'reinforcements', 2, 3],
+  ['Skimmer', 'Retreat beyond the ripple or dash through it.', 'tidal-sprites', 1, 2],
+  ['Colony', 'Move out of its bursts and watch for the lane sweeps.', 'heavyweights', 1, 3],
+  ['Kiln Warden', 'Cross into the safe lane before the sweep fires.', 'heavyweights', 2, 3],
+  ['Tideback', 'Follow the safe gap through the surge, then dodge the marked pools.', 'tidal-sprites', 0, 2],
+] as const;
+
+function SpritePortrait({ atlas, row, rows }: { atlas: string; row: number; rows: number }) {
+  return <span aria-hidden="true" className="h-14 w-14 shrink-0 rounded-sm bg-[#adb6ac]"
+    style={{ backgroundImage: `url('/monster-arena/${atlas}.webp')`, backgroundSize: `400% ${rows * 100}%`,
+      backgroundPosition: `0% ${row * 100 / (rows - 1)}%` }} />;
+}
+
+const PICK_BUTTON = 'rounded-md border border-[#52615f] px-3 py-2 text-left aria-pressed:border-[#c0dedb] aria-pressed:bg-[#34484a]';
 
 function RunSettings({ options, select }: { options: ArenaOptions; select: (next: ArenaOptions) => void }) {
   return (
-    <details className="mb-3 rounded-xl border border-[#b2baae] bg-[#fffdf5] px-3">
-      <summary className="cursor-pointer py-3 text-sm font-bold text-[#25364a]">
-        Run settings <span className="ml-2 font-normal text-[#486052]">{ARENA_MAPS[options.map].name} · {options.length === 'quick' ? 'Quick' : 'Full'} · {WEAPONS[options.weapon ?? 'spore'].name}</span>
+    <details className="mb-3 rounded-md border border-[#475656] bg-[#202a2e] px-3">
+      <summary className="cursor-pointer py-3 text-sm font-bold text-[#f2f0eb]">
+        Run settings <span className="ml-2 font-normal text-[#b7c7c4]">{ARENA_MAPS[options.map].name} · {options.length === 'quick' ? 'Quick' : 'Full'} · {WEAPONS[options.weapon ?? 'spore'].name}</span>
       </summary>
       <div className="grid gap-3 pb-3 sm:grid-cols-2">
         <fieldset>
-          <legend className="mb-1 text-xs font-bold text-[#486052]">Arena</legend>
+          <legend className="mb-1 text-xs font-bold text-[#b7c7c4]">Arena</legend>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(ARENA_MAPS) as ArenaMap[]).map((map) => (
               <button key={map} type="button" aria-pressed={map === options.map}
                 className={PICK_BUTTON} onClick={() => select({ ...options, map })}>
-                <span aria-hidden="true" className="mb-2 block h-10 rounded-md bg-cover bg-center sm:h-14"
+                <span aria-hidden="true" className="mb-2 block h-10 rounded-sm bg-cover bg-center sm:h-14"
                   style={{ backgroundImage: `url('/monster-arena/${map}.webp')` }} />
                 <span className="block text-sm font-bold">{ARENA_MAPS[map].name}</span>
-                <span className="block text-xs text-[#4c5c58]">{ARENA_MAPS[map].description}</span>
+                <span className="block text-xs text-[#b6c2c0]">{ARENA_MAPS[map].description}</span>
               </button>
             ))}
           </div>
         </fieldset>
         <fieldset>
-          <legend className="mb-1 text-xs font-bold text-[#486052]">Run length</legend>
+          <legend className="mb-1 text-xs font-bold text-[#b7c7c4]">Run length</legend>
           <div className="grid grid-cols-2 gap-2">
             {(['quick', 'full'] as const).map((length) => (
               <button key={length} type="button" aria-pressed={length === options.length}
                 className={PICK_BUTTON} onClick={() => select({ ...options, length })}>
                 <span className="block text-sm font-bold">{length === 'quick' ? 'Quick' : 'Full'}</span>
-                <span className="block text-xs text-[#4c5c58]">{length === 'quick' ? 'About 1–2 min of combat' : 'About 4 min of combat'}</span>
+                <span className="block text-xs text-[#b6c2c0]">{length === 'quick' ? 'About 1–2 min of combat' : 'About 4 min of combat'}</span>
               </button>
             ))}
           </div>
         </fieldset>
         <fieldset className="sm:row-span-2">
-          <legend className="mb-1 text-xs font-bold text-[#486052]">Weapon</legend>
+          <legend className="mb-1 text-xs font-bold text-[#b7c7c4]">Weapon</legend>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(WEAPONS) as Weapon[]).map((weapon) => (
               <button key={weapon} type="button" aria-pressed={weapon === (options.weapon ?? 'spore')}
                 className={PICK_BUTTON} onClick={() => select({ ...options, weapon })}>
                 <span className="flex items-center gap-2 text-sm font-bold">
-                  <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border border-[#58606a]"
+                  <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-xs border border-[#58606a]"
                     style={{ backgroundColor: WEAPONS[weapon].colour }} />{WEAPONS[weapon].name}
                 </span>
-                <span className="block text-xs text-[#4c5c58]">{WEAPONS[weapon].description}</span>
+                <span className="block text-xs text-[#b6c2c0]">{WEAPONS[weapon].description}</span>
               </button>
             ))}
           </div>
         </fieldset>
         <fieldset>
-          <legend className="mb-1 text-xs font-bold text-[#486052]">Difficulty</legend>
+          <legend className="mb-1 text-xs font-bold text-[#b7c7c4]">Difficulty</legend>
           <div className="grid gap-2">
             {(Object.keys(DIFFICULTIES) as Difficulty[]).map((difficulty) => (
               <button key={difficulty} type="button" aria-pressed={difficulty === (options.difficulty ?? 'standard')}
                 className={PICK_BUTTON} onClick={() => select({ ...options, difficulty })}>
                 <span className="block text-sm font-bold">{DIFFICULTIES[difficulty].name}</span>
-                <span className="block text-xs text-[#4c5c58]">{DIFFICULTIES[difficulty].description}</span>
+                <span className="block text-xs text-[#b6c2c0]">{DIFFICULTIES[difficulty].description}</span>
               </button>
             ))}
           </div>
         </fieldset>
         <fieldset>
-          <legend className="mb-1 text-xs font-bold text-[#486052]">Optional field trial</legend>
-          <p className="mb-2 text-xs text-[#4c5c58]">Complete it to restore up to 18 health and recharge Dash and Pulse.</p>
+          <legend className="mb-1 text-xs font-bold text-[#b7c7c4]">Optional field trial</legend>
+          <p className="mb-2 text-xs text-[#b6c2c0]">Complete it to restore up to 18 health and recharge Dash and Pulse.</p>
           <div className="grid gap-2">
             <button type="button" aria-pressed={!options.trial} className={PICK_BUTTON}
               onClick={() => select({ ...options, trial: undefined })}>
@@ -276,7 +294,7 @@ function RunSettings({ options, select }: { options: ArenaOptions; select: (next
               <button key={trial} type="button" aria-pressed={trial === options.trial}
                 className={PICK_BUTTON} onClick={() => select({ ...options, trial })}>
                 <span className="block text-sm font-bold">{FIELD_TRIALS[trial].name}</span>
-                <span className="block text-xs text-[#4c5c58]">{FIELD_TRIALS[trial].description}</span>
+                <span className="block text-xs text-[#b6c2c0]">{FIELD_TRIALS[trial].description}</span>
               </button>
             ))}
           </div>

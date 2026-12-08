@@ -26,7 +26,7 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
   const background = fallback.getContext('2d');
   if (background) {
     if (map === 'tidal') {
-      background.fillStyle = '#d2eef0';
+      background.fillStyle = '#becbc5';
       background.fillRect(0, 0, WIDTH, HEIGHT);
     } else (map === 'thermal' ? paintThermalBackdrop : paintBackdrop)(background);
   }
@@ -52,6 +52,10 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
     paintCompanionPulse(context, arena);
     paintFieldItems(context, arena);
     for (const enemy of arena.enemies) paintEnemyAttack(context, enemy);
+    const pet = companionPosition(arena);
+    for (const enemy of arena.enemies) paintFooting(context, enemy, ENEMIES[enemy.kind].radius, 0.23);
+    paintFooting(context, pet, 16, 0.24);
+    paintFooting(context, arena.player, 21, 0.3);
     for (const enemy of arena.enemies) {
       const { colour, radius, health } = ENEMIES[enemy.kind];
       const frame = Math.floor(arena.elapsed * (enemy.kind === 'skitter' ? 12 : 7) + enemy.x * 0.02) % 4;
@@ -147,7 +151,6 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       circle(context, arena.player, 20 + (1 - arena.shockwave / 0.35) * 113);
       context.globalAlpha = 1;
     }
-    const pet = companionPosition(arena);
     const step = Math.floor(arena.elapsed * 9) % 4;
     if (!paintSprite(context, companions, 4, COMPANION_ROWS[arena.companion], step, pet, 51, arena.facing)) {
       paintCompanion(context, pet, arena);
@@ -174,17 +177,38 @@ export function createPainter(context: CanvasRenderingContext2D, map: ArenaMap, 
       context.stroke();
     }
     context.globalAlpha = arena.protection > 0 || arena.dash ? 0.72 : 1;
-    context.strokeStyle = '#24344e';
+    context.strokeStyle = '#233331';
     context.lineWidth = 5;
-    circle(context, arena.player, 24);
-    context.strokeStyle = '#d4fcff';
+    scoutReticle(context, arena.player);
+    context.strokeStyle = '#def7ee';
     context.lineWidth = 2;
-    circle(context, arena.player, 24);
-    if (!paintSprite(context, companions, 4, 0, arena.moving ? step : 0, arena.player, 74, arena.facing)) {
+    scoutReticle(context, arena.player);
+    if (!paintSprite(context, companions, 4, 0, arena.moving ? step : 1, arena.player, 78, arena.facing)) {
       circle(context, arena.player, 16, '#e7fbff');
     }
     context.globalAlpha = 1;
   };
+}
+
+function paintFooting(ctx: CanvasRenderingContext2D, point: Point, radius: number, opacity: number) {
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  ctx.fillStyle = '#202e2d';
+  ctx.beginPath();
+  ctx.ellipse(point.x + radius * 0.18, point.y + radius * 0.69, radius * 0.88, radius * 0.36, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function scoutReticle(ctx: CanvasRenderingContext2D, { x, y }: Point) {
+  ctx.beginPath();
+  ctx.moveTo(x - 19, y + 11);
+  ctx.lineTo(x - 24, y + 18);
+  ctx.lineTo(x - 16, y + 23);
+  ctx.moveTo(x + 19, y + 11);
+  ctx.lineTo(x + 24, y + 18);
+  ctx.lineTo(x + 16, y + 23);
+  ctx.stroke();
 }
 
 function loadImage(src: string) {
@@ -222,9 +246,9 @@ function circle(ctx: CanvasRenderingContext2D, point: Point, radius: number, fil
 function paintBackdrop(ctx: CanvasRenderingContext2D) {
   const centre = { x: WIDTH / 2, y: HEIGHT / 2 };
   const gradient = ctx.createRadialGradient(centre.x, centre.y, 60, centre.x, centre.y, 525);
-  gradient.addColorStop(0, '#fff7e5');
-  gradient.addColorStop(0.65, '#ececd2');
-  gradient.addColorStop(1, '#b8cab2');
+  gradient.addColorStop(0, '#e3e2d7');
+  gradient.addColorStop(0.65, '#ced0c2');
+  gradient.addColorStop(1, '#99aaa0');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -262,8 +286,8 @@ function paintBackdrop(ctx: CanvasRenderingContext2D) {
 
 function paintThermalBackdrop(ctx: CanvasRenderingContext2D) {
   const gradient = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
-  gradient.addColorStop(0, '#ffe1bb');
-  gradient.addColorStop(1, '#eab793');
+  gradient.addColorStop(0, '#d7c0a3');
+  gradient.addColorStop(1, '#b9947b');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -281,14 +305,18 @@ function paintThermalBackdrop(ctx: CanvasRenderingContext2D) {
 
 function paintThermalGrates(ctx: CanvasRenderingContext2D) {
   for (const vent of THERMAL_VENTS) {
-    ctx.fillStyle = '#865647';
-    ctx.fillRect(vent.x - 6, vent.y - 6, vent.width + 12, vent.height + 12);
-    ctx.strokeStyle = '#683f42';
-    ctx.lineWidth = 3;
+    ctx.fillStyle = '#81746b';
+    ctx.fillRect(vent.x - 5, vent.y - 5, vent.width + 10, vent.height + 10);
+    ctx.fillStyle = '#293031';
+    ctx.fillRect(vent.x, vent.y, vent.width, vent.height);
+    ctx.strokeStyle = '#ad8a71';
+    ctx.lineWidth = 2;
     ctx.strokeRect(vent.x, vent.y, vent.width, vent.height);
-    ctx.fillStyle = '#583952';
     for (let y = vent.y + 11; y < vent.y + vent.height - 7; y += 11) {
-      ctx.fillRect(vent.x + 9, y, vent.width - 18, 3);
+      ctx.fillStyle = '#565456';
+      ctx.fillRect(vent.x + 8, y, vent.width - 16, 4);
+      ctx.fillStyle = '#766359';
+      ctx.fillRect(vent.x + 8, y, vent.width - 16, 1);
     }
   }
 }
@@ -342,16 +370,20 @@ function paintCurrents(ctx: CanvasRenderingContext2D, elapsed: number) {
     const heading = currentDirection(elapsed, index);
     ctx.fillStyle = '#19779930';
     ctx.fillRect(0, y - CHANNEL_HALF_WIDTH, WIDTH, CHANNEL_HALF_WIDTH * 2);
-    ctx.strokeStyle = '#1e597a';
-    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     for (let x = 29; x < WIDTH; x += 59) {
-      ctx.beginPath();
       ctx.moveTo(x - heading * 6, y - 6);
       ctx.lineTo(x + heading * 6, y);
       ctx.lineTo(x - heading * 6, y + 6);
-      ctx.stroke();
     }
+    ctx.strokeStyle = '#1d414d';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#d3f5ee';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -443,17 +475,24 @@ function paintFieldItems(ctx: CanvasRenderingContext2D, arena: Arena) {
       ctx.setLineDash([]);
       circle(ctx, device, 9 + 18 * (1 - device.time / 0.46));
     } else if (device.kind === 'foam') {
+      ctx.save();
       ctx.globalAlpha = Math.min(0.88, device.time * 2);
       ctx.setLineDash([]);
-      ctx.strokeStyle = '#3c6b46';
-      circle(ctx, device, device.radius, '#b5e68cd3');
+      ctx.strokeStyle = '#476743';
+      circle(ctx, device, device.radius, '#a9ca8ab3');
       circle(ctx, device, device.radius);
-      for (let index = 0; index < 5; index++) {
-        const angle = index * Math.PI * 2 / 5 + device.time * 0.8;
-        circle(ctx, { x: device.x + Math.cos(angle) * device.radius * 0.56,
-          y: device.y + Math.sin(angle) * device.radius * 0.56 }, 4 + index, '#f4fadc');
+      ctx.clip();
+      ctx.strokeStyle = '#e6f6cc9c';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      const shift = device.time * 13;
+      for (let offset = -2; offset <= 2; offset++) {
+        const x = device.x + offset * device.radius / 2 + shift;
+        ctx.moveTo(x - device.radius * 0.6, device.y + device.radius);
+        ctx.lineTo(x + device.radius * 0.6, device.y - device.radius);
       }
-      ctx.globalAlpha = 1;
+      ctx.stroke();
+      ctx.restore();
     } else {
       ctx.setLineDash([]);
       circle(ctx, device, 14, '#432820');

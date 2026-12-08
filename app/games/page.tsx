@@ -9,13 +9,13 @@ export default function Games() {
       <h1 className="text-3xl font-extrabold text-ink">Play</h1>
       <p className="mt-1 text-sm text-inksoft">Play solo or join a class game.</p>
 
-      <Link href="/monster-arena" className="mt-5 flex items-center gap-4 rounded-2xl border border-[#9bb49a] bg-[#f3f6e2] px-4 py-3 text-[#25364a] transition hover:bg-[#e5efd4] active:translate-y-0.5">
+      <Link href="/monster-arena" className="mt-5 flex items-center gap-4 rounded-md border border-[#556764] bg-[#273639] px-4 py-3 text-[#f2f0eb] transition hover:bg-[#36484d] active:translate-y-0.5">
         <span aria-hidden="true" className="h-14 w-14 shrink-0"
           style={{ backgroundImage: "url('/monster-arena/companions.webp')", backgroundSize: '400% 400%',
             backgroundPosition: '0% 33.333%' }} />
         <span>
           <span className="block font-display text-lg font-extrabold">Monster Arena</span>
-          <span className="block text-sm text-[#485953]">Survive the waves, defeat bosses and train creatures.</span>
+          <span className="block text-sm text-[#bac9c6]">Survive the waves, defeat bosses and train creatures.</span>
         </span>
       </Link>
 
