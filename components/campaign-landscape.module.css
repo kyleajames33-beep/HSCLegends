@@ -1,0 +1,13 @@
+.scene { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .sparks { animation: drift 5s ease-in-out infinite alternate; }
+  .reflection { animation: ripple 3s ease-in-out infinite alternate; }
+}
+@keyframes drift {
+  from { transform:translate(-4px,6px); opacity:.35; }
+  to { transform:translate(8px,-18px); opacity:1; }
+}
+@keyframes ripple {
+  from { transform:translateX(-6px); opacity:.24; }
+  to { transform:translateX(6px); opacity:.8; }
+}
