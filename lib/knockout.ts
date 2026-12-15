@@ -16,7 +16,7 @@ export type KoState = {
   players: number;
 };
 
-export type KoMe = { alive: boolean; score: number; eliminated_round: number | null };
+export type KoMe = { alive: boolean; score: number; eliminated_round: number | null; powerup_used_round: number | null };
 export type KoResult = {
   rank: number; alias: string; score: number; alive: boolean; eliminated_round: number | null; is_me: boolean;
 };
@@ -48,7 +48,7 @@ export async function koState(sb: SupabaseClient, room: string): Promise<KoState
 }
 
 export async function koMyState(sb: SupabaseClient, playerId: string): Promise<KoMe | null> {
-  const { data } = await sb.from('ko_players').select('alive,score,eliminated_round').eq('id', playerId).maybeSingle();
+  const { data } = await sb.from('ko_players').select('alive,score,eliminated_round,powerup_used_round').eq('id', playerId).maybeSingle();
   return (data as KoMe) ?? null;
 }
 
@@ -59,7 +59,8 @@ export async function koSubmit(sb: SupabaseClient, player: string, round: number
 }
 
 export async function koStart(sb: SupabaseClient, room: string) {
-  await sb.rpc('ko_start', { p_room: room });
+  const { error } = await sb.rpc('ko_start', { p_room: room });
+  if (error) throw new Error(error.message);
 }
 
 // Aliases eliminated in a given round (for the knockout callout).
@@ -79,7 +80,8 @@ export async function koUsePowerup(sb: SupabaseClient, player: string, round: nu
 }
 
 export async function koAdvance(sb: SupabaseClient, room: string, round: number) {
-  await sb.rpc('ko_advance', { p_room: room, p_round: round });
+  const { error } = await sb.rpc('ko_advance', { p_room: room, p_round: round });
+  if (error) throw new Error(error.message);
 }
 
 export async function koResults(sb: SupabaseClient, room: string): Promise<KoResult[]> {

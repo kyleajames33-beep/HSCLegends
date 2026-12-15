@@ -1,0 +1,27 @@
+.scene { display:block; width:100%; border-radius:18px; overflow:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .burst { opacity:0; animation:firework 1.65s ease-out 2; }
+  .brake { animation:stop .86s ease-out; }
+  .travel { transition:transform .95s cubic-bezier(.37,0,.18,1); }
+  .cabin { animation:sway 3s ease-in-out infinite alternate; }
+  .aurora { animation:light 7s ease-in-out infinite alternate; }
+  .clouds { animation:drift 15s linear infinite alternate; }
+  .snow { animation:fall 5s linear infinite; }
+  .shield { animation:shine 1.2s ease-in-out infinite alternate; }
+}
+@keyframes sway { from { transform:rotate(-4deg); } to { transform:rotate(4deg); } }
+@keyframes light { from { transform:translate(-12px,-15px); opacity:.45; } to { transform:translate(15px,0); } }
+@keyframes drift { to { transform:translateX(40px); } }
+@keyframes fall { 0% { opacity:0; transform:translate(0,-22px); } 50% { opacity:.85; } 100% { opacity:0; transform:translate(-21px,23px); } }
+@keyframes shine { from { stroke-opacity:.55; } to { stroke-opacity:1; } }
+
+@keyframes firework {
+  0% { transform:scale(.12); opacity:0; }
+  25% { opacity:1; }
+  100% { transform:translateY(10px) scale(1.3); opacity:0; }
+}
+@keyframes stop {
+  20% { transform:rotate(-21deg); }
+  50% { transform:rotate(12deg); }
+  80% { transform:rotate(-5deg); }
+}
