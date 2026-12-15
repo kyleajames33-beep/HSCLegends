@@ -1,0 +1,22 @@
+.scene { width:100%; display:block; border-radius:18px; overflow:hidden }
+@media (prefers-reduced-motion:no-preference) {
+  .moth { transition:transform 1s cubic-bezier(.29,.83,.41,1) }
+  .flight { animation:float 3.4s ease-in-out infinite alternate }
+  .wing { animation:beat 1.05s ease-in-out infinite alternate }
+  .pollen { animation:drift 6s ease-in-out infinite alternate }
+  .fern { animation:sway 6s ease-in-out infinite alternate }
+  .spark { animation:glow .85s ease-out both }
+  .pin { animation:pin .36s cubic-bezier(.23,1.35,.51,1) }
+  .scan { animation:scan .85s ease-out both }
+}
+@keyframes float {
+  0% {transform:translate(-5px,6px) rotate(-9deg)}
+  50% {transform:translate(3px,-3px) rotate(2deg)}
+  100% {transform:translate(8px,3px) rotate(8deg)}
+}
+@keyframes beat { from {transform:scaleX(.4) rotate(-7deg)} to {transform:scaleX(1) rotate(3deg)} }
+@keyframes drift { from {transform:translate(-12px,14px); opacity:.15} to {transform:translate(8px,-23px);opacity:.93} }
+@keyframes sway { from {transform:skewX(-3deg)} to {transform:skewX(3deg)} }
+@keyframes glow { from {transform:scale(.3);opacity:1} to {transform:scale(2.1);opacity:0} }
+@keyframes pin { from {transform:rotate(-24deg) scale(.4)} to {transform:rotate(0) scale(1)} }
+@keyframes scan { 0% {top:2%; opacity:0} 28%,72% {opacity:.9} 100% {top:98%;opacity:0} }
