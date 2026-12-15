@@ -1,0 +1,19 @@
+.frame { width:100%; display:block; border-radius:20px; background:#434885; overflow:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .track { transition:transform 1.1s cubic-bezier(.22,.64,.24,1); }
+  .bob { animation:bob 2.6s ease-in-out infinite alternate; }
+  .cloud { animation:drift 12s ease-in-out infinite alternate; }
+  .gulls { animation:glide 7s ease-in-out infinite alternate; }
+  .ripples { animation:drift 4s linear infinite alternate-reverse; }
+  .reflection { animation:shimmer 2s ease-in-out infinite alternate; }
+  .spray { animation:wake 1.1s ease-out both; }
+  .fill { animation:inflate .52s ease-out; transform-origin:0 -40px; }
+  .stall { animation:heel .86s ease-out; }
+}
+@keyframes bob { from {transform:translateY(2px) rotate(-2deg)} to {transform:translateY(-2px) rotate(2deg)} }
+@keyframes drift { from {transform:translateX(-16px)} to {transform:translateX(26px)} }
+@keyframes glide { to {transform:translate(81px,8px)} }
+@keyframes shimmer { to {opacity:.51; transform:translate(-7px,2px)} }
+@keyframes wake { 0% {opacity:0} 28% {opacity:1; transform:translate(-4px,-6px)} 100% {opacity:.25; transform:translate(-24px,3px)} }
+@keyframes inflate { 0% {transform:scaleX(.24)} 60% {transform:scaleX(1.2)} }
+@keyframes heel { 25% {transform:rotate(16deg)} 65% {transform:rotate(-7deg)} }

@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Harbour from './harbour';
+import Regatta from './regatta';
+import { Sailboat, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
@@ -14,7 +17,7 @@ import {
   type DuelMatch, type DuelQ, type DuelResult, type LadderRow,
 } from '@/lib/duel';
 
-type Phase = 'pick' | 'playing' | 'done' | 'ladder';
+type Phase = 'solo' | 'pick' | 'playing' | 'done' | 'ladder';
 
 export default function DuelPage() {
   const sb = useMemo(() => createClient(), []);
@@ -30,24 +33,35 @@ export default function DuelPage() {
   const [q, setQ] = useState<DuelQ | null>(null);
   const [answered, setAnswered] = useState<{ correct: boolean; correct_index: number } | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
+  const [rounds, setRounds] = useState<{ question: DuelQ; choice: number; key: number; correct: boolean }[]>([]);
+  const score = rounds.filter(r => r.correct).length;
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (answered) feedback.current?.scrollIntoView({block: 'nearest'});
+  }, [answered]);
+  const title = useRef<HTMLHeadingElement>(null);
+  const submitting = useRef(false);
+  useEffect(() => {
+    title.current?.focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }, [index, phase]);
   const [result, setResult] = useState<DuelResult | null>(null);
   const [ladder, setLadder] = useState<LadderRow[]>([]);
-  const [myElo, setMyElo] = useState<{ elo: number; wins: number; losses: number } | null>(null);
+  const division = `${user?.id}/${subject}/${year}`;
+  const [myElo, setMyElo] = useState<{ division: string; elo: number; wins: number; losses: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
   // Your division badge on the pick screen — refetched per subject/year and after a result.
-  // (No synchronous reset: the pick screen early-returns the sign-in view when !user.)
   useEffect(() => {
     if (!user) return;
     let live = true;
-    duelMyElo(sb, user.id, subject, year).then((e) => { if (live) setMyElo(e); }).catch(() => {});
+    duelMyElo(sb, user.id, subject, year).then((e) => { if (live) setMyElo({...e, division}); }).catch(() => {});
     return () => { live = false; };
-  }, [user, subject, year, sb, result]);
+  }, [user, subject, year, sb, result, division]);
 
   useEffect(() => {
-    if (!result) return;
+    if (!result || result.outcome === 'pending') return;
     if (result.outcome === 'win') {
       celebrate(true);
       sb.rpc('increment_quest', { p_metric: 'duel_win', p_amount: 1 }).then(undefined, () => {});
@@ -57,89 +71,116 @@ export default function DuelPage() {
       const up = duelTier(result.my_elo).min > duelTier(result.my_elo - result.my_delta).min;
       if (up) celebrate(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result]);
+  }, [result, sb, ranked]);
 
   async function find() {
+    if (!user || busy) return;
     setBusy(true); setErr('');
     try {
-      const m = await duelFindOrCreate(sb, subject, year, ranked);
-      sb.rpc('increment_quest', { p_metric: 'arena_game', p_amount: 1 }).then(undefined, () => {});
-      setDuel(m); setScore(0); setIndex(0); setAnswered(null); setPicked(null);
+      // If loading the first prompt failed, retry that match without rejoining.
+      const m = duel ?? await duelFindOrCreate(sb, subject, year, ranked);
+      if (!duel) sb.rpc('increment_quest', { p_metric: 'arena_game', p_amount: 1 }).then(undefined, () => {});
+      setDuel(m); setResult(null); setRounds([]); setIndex(0); setAnswered(null); setPicked(null);
       const first = await duelQuestion(sb, m.duel_id, 0);
+      if (!first) throw new Error('Question unavailable. Please retry.');
       setQ(first); setTotal(first.total);
       setPhase('playing');
     } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   }
   async function answer(choice: number) {
-    if (!duel || answered) return;
-    setBusy(true); setPicked(choice);
+    if (!duel || !q || answered || submitting.current || busy) return;
+    submitting.current = true;
+    setBusy(true); setErr(''); setPicked(choice);
     try {
       const r = await duelAnswer(sb, duel.duel_id, index, choice);
+      if (!r) throw new Error('Answer not received. Try again.');
       setAnswered(r);
-      if (r.correct) setScore((s) => s + 1);
-    } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
+      setRounds(rows => [...rows, {question:q, choice, key:r.correct_index, correct:r.correct}]);
+    } catch (e) { setErr(msg(e)); } finally { submitting.current = false; setBusy(false); }
   }
   async function next() {
-    if (!duel) return;
-    if (index + 1 >= total) {
-      setBusy(true);
-      try { setResult(await duelResult(sb, duel.duel_id)); setPhase('done'); }
-      finally { setBusy(false); }
-      return;
-    }
-    setBusy(true);
-    try { const nq = await duelQuestion(sb, duel.duel_id, index + 1); setQ(nq); setIndex(index + 1); setAnswered(null); setPicked(null); }
-    finally { setBusy(false); }
+    if (!duel || !answered || busy || submitting.current || (result && result.outcome !== 'pending')) return;
+    submitting.current = true;
+    setBusy(true); setErr('');
+    try {
+      if (index + 1 >= total) {
+        const outcome = await duelResult(sb, duel.duel_id);
+        if (!outcome) throw new Error('Result unavailable. Please retry.');
+        setResult(outcome); setPhase('done');
+      } else {
+        const nq = await duelQuestion(sb, duel.duel_id, index + 1);
+        if (!nq) throw new Error('Question unavailable. Please retry.');
+        setQ(nq); setIndex(index + 1); setAnswered(null); setPicked(null);
+      }
+    } catch (e) { setErr(msg(e)); }
+    finally { submitting.current = false; setBusy(false); }
   }
   async function openLadder() {
-    setLadder(await getDuelLadder(sb, subject, year));
-    setPhase('ladder');
+    if (busy) return;
+    setBusy(true); setErr('');
+    try {
+      setLadder(await getDuelLadder(sb, subject, year));
+      setPhase('ladder');
+    } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   }
+  function pick() {
+    setPhase('pick'); setDuel(null); setResult(null); setErr(''); setIndex(0);
+  }
+
+  if (phase === 'solo') return <Regatta exit={() => setPhase('pick')} />;
 
   // ---------- PICK ----------
   if (phase === 'pick') {
-    if (!loading && !user) {
-      return (
-        <Shell>
-          <H>⚔️ Duel</H>
-          <p className="mt-2 text-inksoft">1v1 ranked battles. Sign in to challenge the ladder.</p>
-          <Link href="/login?next=/duel" className="lg-btn lg-btn-primary mt-6 px-5 py-3 text-center">Sign in</Link>
-          <Home />
-        </Shell>
-      );
-    }
     return (
       <Shell>
-        <H>⚔️ Duel</H>
-        <p className="text-inksoft text-sm mt-1">Same 5 questions, head to head. Fastest brain wins ELO.</p>
-        {myElo && <RankCard elo={myElo.elo} wins={myElo.wins} losses={myElo.losses} label={`${SUBJECTS.find((s) => s.id === subject)?.label} · Y${year}`} />}
-        <div className="mt-4 flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-          {SUBJECTS.map((s) => (
-            <button key={s.id} onClick={() => setSubject(s.id)}
-              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold ${subject === s.id ? 'bg-plum text-white' : 'bg-parchment-deep text-ink'}`}>{s.label}</button>
-          ))}
-        </div>
-        <div className="mt-2 flex gap-2">
-          {[11, 12].map((y) => (
-            <button key={y} onClick={() => setYear(y as 11 | 12)}
-              className={`rounded-full px-3 py-1 text-sm font-semibold ${year === y ? 'bg-berry text-white' : 'bg-parchment-deep text-ink'}`}>Year {y}</button>
-          ))}
-          <div className="ml-auto flex gap-1 rounded-full bg-parchment-deep p-1">
-            {[['Ranked', true], ['Casual', false]].map(([lbl, val]) => (
-              <button key={lbl as string} onClick={() => setRanked(val as boolean)}
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${ranked === val ? 'bg-plum text-white' : 'text-ink'}`}>{lbl}</button>
-            ))}
-          </div>
-        </div>
-        <button onClick={find} disabled={busy} className="lg-btn lg-btn-primary mt-6 w-full px-6 py-5 text-lg disabled:opacity-40">
-          {busy ? 'Finding…' : '⚔️ Find a Duel'}
+        <Link href="/games" className="mb-3 text-sm font-bold text-plumdeep">← All games</Link>
+        <Harbour rival={.66} fly />
+        <h1 ref={title} tabIndex={-1} className="mt-3 text-4xl font-black outline-none">Duel</h1>
+        <button disabled={busy} onClick={() => setPhase('solo')}
+          className="mt-3 flex items-center gap-3 rounded-2xl bg-[#122f48] p-4 text-left text-white active:translate-y-0.5">
+          <Sailboat className="shrink-0 text-teal-200"/>
+          <span className="flex-1"><b className="block text-lg">Harbour Run</b>
+            <span className="block text-sm text-teal-100">Solo · Maths Standard</span></span>
+          <ChevronRight className="shrink-0"/>
         </button>
-        <button onClick={openLadder} className="lg-card mt-3 flex items-center justify-between px-4 py-3.5">
-          <span className="font-display font-bold text-ink">🏆 Duel ladder</span>
-          <span className="text-sm text-muted">ELO rankings</span>
-        </button>
-        {err && <Err>{err}</Err>}
+        <h2 className="mt-5 text-xl font-bold">Head to head</h2>
+        <p className="text-inksoft text-sm mt-1">Face another player on the same five questions. Ranked duels affect your rating.</p>
+        {!user ? (
+          loading ? <p role="status" className="mt-4">Checking sign-in…</p> :
+          <Link href="/login?next=/duel" className="lg-btn lg-btn-primary mt-5 px-5 py-3 text-center">Sign in to challenge a player</Link>
+        ) : <>
+          {myElo?.division === division && <RankCard elo={myElo.elo} wins={myElo.wins} losses={myElo.losses} label={`${SUBJECTS.find((s) => s.id === subject)?.label} · Y${year}`} />}
+          <fieldset disabled={busy || !!duel}>
+            <legend className="sr-only">Duel settings</legend>
+            <div className="mt-4 flex flex-wrap gap-2 pb-1">
+              {SUBJECTS.map((s) => (
+                <button key={s.id} aria-pressed={subject === s.id} onClick={() => setSubject(s.id)}
+                  className={`whitespace-nowrap min-h-11 rounded-full px-3 py-1.5 text-sm font-semibold ${subject === s.id ? 'bg-plum text-white' : 'bg-parchment-deep text-ink'}`}>{s.label}</button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {[11, 12].map((y) => (
+                <button key={y} aria-pressed={year === y} onClick={() => setYear(y as 11 | 12)}
+                  className={`min-h-11 rounded-full px-3 py-1 text-sm font-semibold ${year === y ? 'bg-plumdeep text-white' : 'bg-parchment-deep text-ink'}`}>Year {y}</button>
+              ))}
+              <div className="flex gap-1 rounded-full bg-parchment-deep p-1">
+                {[['Ranked', true], ['Casual', false]].map(([lbl, val]) => (
+                  <button key={lbl as string} aria-pressed={ranked === val} onClick={() => setRanked(val as boolean)}
+                    className={`min-h-11 rounded-full px-3 py-1 text-sm font-semibold ${ranked === val ? 'bg-plum text-white' : 'text-ink'}`}>{lbl}</button>
+                ))}
+              </div>
+            </div>
+          </fieldset>
+          <button onClick={find} disabled={busy} className="lg-btn lg-btn-primary mt-6 w-full px-6 py-5 text-lg disabled:opacity-40">
+            {busy ? 'Finding…' : duel ? 'Retry first question' : 'Find a Duel'}
+          </button>
+          {duel && !busy && <button className="min-h-11 underline" onClick={pick}>Cancel</button>}
+          <button onClick={openLadder} disabled={busy || !!duel} className="lg-card mt-3 flex items-center justify-between px-4 py-3.5">
+            <span className="font-display font-bold text-ink">🏆 Duel ladder</span>
+            <span className="text-sm text-inksoft">ELO rankings</span>
+          </button>
+          {err && <Err>{err}</Err>}
+        </>}
         <Home />
       </Shell>
     );
@@ -149,14 +190,15 @@ export default function DuelPage() {
   if (phase === 'playing' && q) {
     return (
       <Shell wide>
-        <div className="flex items-center justify-between text-sm text-muted">
-          <span>Q{index + 1}/{total}</span>
-          <span>{duel?.is_opponent ? `vs ${duel.opp_name} (${duel.opp_elo})` : 'setting the pace'}</span>
+        <Harbour you={score/total} underway={!!score} missed={answered?.correct === false} />
+        <div className="mt-3 flex items-center justify-between gap-2 text-sm text-inksoft">
+          <span className="shrink-0">Q{index + 1}/{total} · {score} correct</span>
+          <span className="truncate">{duel?.is_opponent ? `vs ${duel.opp_name} (${duel.opp_elo})` : 'setting the pace'}</span>
         </div>
         <div className="mt-1 h-2 rounded-full bg-parchment-deep overflow-hidden">
-          <div className="h-full bg-gold" style={{ width: `${(index / total) * 100}%` }} />
+          <div className="h-full bg-gold" style={{ width: `${((index + Number(!!answered)) / total) * 100}%` }} />
         </div>
-        <h2 className="mt-4 text-xl md:text-3xl md:text-center font-display font-bold text-ink leading-snug"><MathText text={q.stem ?? ''} /></h2>
+        <h1 tabIndex={-1} ref={title} className="mt-4 outline-none text-xl md:text-3xl md:text-center font-display font-bold text-ink leading-snug"><MathText text={q.stem ?? ''} /></h1>
         <div className="mt-5 grid gap-3 md:grid-cols-2">
           {(q.options ?? []).map((o, i) => (
             <AnswerTile key={i} index={i} disabled={busy || !!answered} onClick={() => answer(i)}
@@ -166,9 +208,9 @@ export default function DuelPage() {
           ))}
         </div>
         {answered && (
-          <div className="mt-4">
-            <p className={`font-display font-extrabold ${answered.correct ? 'text-leaf' : 'text-brick'}`}>
-              {answered.correct ? '✓ Correct' : '✗ Wrong'}
+          <div ref={feedback} className="mt-4 pb-2">
+            <p role="status" className={`font-display font-extrabold ${answered.correct ? 'text-teal-800' : 'text-rose-900'}`}>
+              {answered.correct ? '✓ Correct' : <>✗ Incorrect · <MathText text={q.options?.[answered.correct_index] ?? ''}/></>}
             </p>
             <button onClick={next} disabled={busy} className="lg-btn lg-btn-primary mt-2 w-full px-4 py-4">
               {index + 1 >= total ? 'See result' : 'Next'}
@@ -189,14 +231,18 @@ export default function DuelPage() {
     const move = oldTier ? (nowTier.min > oldTier.min ? 'up' : nowTier.min < oldTier.min ? 'down' : null) : null;
     return (
       <Shell>
-        <div className="flex-1 flex flex-col items-center justify-center text-center">
+        <Harbour you={result.my_score/total} rival={pending || result.opp_score == null ? undefined : result.opp_score/total}/>
+        <div className="mt-4 flex flex-col items-center text-center">
           <div className="lg-pop text-6xl">{emoji}</div>
-          <H>{pending ? `You scored ${result.my_score}/${total}` : result.outcome.toUpperCase()}</H>
+          <h1 ref={title} tabIndex={-1} className="text-2xl font-extrabold outline-none">{pending ? `You scored ${result.my_score}/${total}` : result.outcome.toUpperCase()}</h1>
           {pending ? (
-            <p className="mt-2 text-inksoft">Your run’s in — we’ll match you with an opponent and the result lands here.</p>
+            <>
+              <p role="status" className="mt-2 text-inksoft">Waiting for your opponent to finish.</p>
+              <button disabled={busy} onClick={next} className="lg-btn lg-btn-primary mt-4 w-full py-3">{busy ? 'Checking…' : 'Check result'}</button>
+            </>
           ) : (
             <>
-              <p className="mt-2 text-lg font-display font-bold text-ink">
+              <p className="mt-2 text-lg font-display font-bold text-ink [overflow-wrap:anywhere]">
                 {result.my_score} – {result.opp_score} vs {result.opp_name}
               </p>
               {ranked && result.my_delta != null && (
@@ -207,7 +253,7 @@ export default function DuelPage() {
               {ranked && (
                 move ? (
                   <div className="lg-pop mt-3 rounded-xl px-4 py-2 font-display font-extrabold"
-                    style={{ background: `${nowTier.color}22`, color: nowTier.color, border: `1px solid ${nowTier.color}66` }}>
+                    style={{ background: `${nowTier.color}22`, border: `1px solid ${nowTier.color}66` }}>
                     {move === 'up' ? '⬆ Promoted to' : '⬇ Demoted to'} {nowTier.icon} {nowTier.name}!
                   </div>
                 ) : (
@@ -216,8 +262,18 @@ export default function DuelPage() {
               )}
             </>
           )}
-          <button onClick={() => setPhase('pick')} className="lg-btn lg-btn-primary mt-8 w-full px-6 py-4">Find another</button>
-          <button onClick={openLadder} className="mt-3 text-sm text-berrydeep underline">View ladder</button>
+          {err && <Err>{err}</Err>}
+          <button onClick={pick} disabled={busy} className="mt-4 min-h-12 w-full rounded-xl bg-ink font-bold text-white">Find another</button>
+          <details className="mt-4 w-full rounded-xl bg-white px-3 text-left text-sm [overflow-wrap:anywhere]">
+            <summary className="cursor-pointer py-3 font-bold">Review your answers · {score}/{total}</summary>
+            {rounds.map(({question, choice, key, correct}, i) =>
+              <div key={i} className="border-t border-rule py-3">
+                <MathText text={question.stem ?? ''}/>
+                {!correct && <div className="mt-1 text-rose-900">You chose <MathText text={question.options?.[choice] ?? ''}/></div>}
+                <div className="mt-1 font-bold text-teal-800">Answer · <MathText text={question.options?.[key] ?? ''}/></div>
+              </div>)}
+          </details>
+          <button disabled={busy} onClick={openLadder} className="mt-3 min-h-11 text-sm text-plumdeep underline">View ladder</button>
         </div>
       </Shell>
     );
@@ -228,21 +284,21 @@ export default function DuelPage() {
     <Shell>
       <div className="flex items-center justify-between">
         <H>🏆 Duel ladder</H>
-        <button onClick={() => setPhase('pick')} className="text-sm text-muted underline">Back</button>
+        <button onClick={pick} className="min-h-11 px-2 text-sm text-inksoft underline">Back</button>
       </div>
       <p className="mt-1 font-display font-bold text-ink">{SUBJECTS.find((s) => s.id === subject)?.label} · Year {year}</p>
       <ol className="mt-3 space-y-2">
         {ladder.map((r) => (
           <li key={r.rank} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${r.is_me ? 'bg-gold/25 border border-gold/60' : 'bg-panel'}`}>
-            <span className="text-muted tabular-nums w-5 text-center font-semibold">{r.rank}</span>
+            <span className="text-inksoft tabular-nums w-5 text-center font-semibold">{r.rank}</span>
             <Avatar seed={r.name} size={34} className="rounded-full shrink-0" />
             <span className="font-medium flex-1 truncate">{r.name}{r.is_me ? ' (you)' : ''}</span>
-            <span className="text-xs text-muted">{r.wins}W {r.losses}L</span>
+            <span className="text-xs text-inksoft">{r.wins}W {r.losses}L</span>
             <span className="text-base" title={duelTier(r.elo).name}>{duelTier(r.elo).icon}</span>
-            <span className="tabular-nums font-bold w-12 text-right" style={{ color: duelTier(r.elo).color }}>{r.elo}</span>
+            <span className="tabular-nums font-bold w-12 text-right">{r.elo}</span>
           </li>
         ))}
-        {!ladder.length && <p className="text-muted text-sm">No ranked duels played yet. Be the first to climb.</p>}
+        {!ladder.length && <p className="text-inksoft text-sm">No ranked duels played yet. Be the first to climb.</p>}
       </ol>
       <Home />
     </Shell>
@@ -252,8 +308,8 @@ export default function DuelPage() {
 function TierBadge({ elo }: { elo: number }) {
   const t = duelTier(elo);
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-display font-bold"
-      style={{ background: `${t.color}22`, color: t.color, border: `1px solid ${t.color}55` }}>
+    <span className="inline-flex items-center gap-1.5 min-h-11 rounded-full px-3 py-1 text-sm font-display font-bold"
+      style={{ background: `${t.color}22`, border: `1px solid ${t.color}55` }}>
       {t.icon} {t.name} · {elo}
     </span>
   );
@@ -268,14 +324,14 @@ function RankCard({ elo, wins, losses, label }: { elo: number; wins: number; los
         <div className="text-4xl leading-none">{t.icon}</div>
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="font-display font-extrabold text-lg" style={{ color: t.color }}>{t.name}</span>
-            <span className="text-sm text-muted tabular-nums">{elo} ELO</span>
-            <span className="ml-auto text-xs text-muted shrink-0">{label}</span>
+            <span className="font-display font-extrabold text-lg text-ink">{t.name}</span>
+            <span className="text-sm text-inksoft tabular-nums">{elo} ELO</span>
+            <span className="ml-auto text-xs text-inksoft shrink-0">{label}</span>
           </div>
           <div className="mt-1.5 h-2 rounded-full bg-parchment-deep overflow-hidden">
             <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${t.progress * 100}%`, background: t.color }} />
           </div>
-          <div className="mt-1 text-xs text-muted">
+          <div className="mt-1 text-xs text-inksoft">
             {wins}W · {losses}L{next ? ` · ${t.toNext} ELO to ${next.icon} ${next.name}` : ' · top division 👑'}
           </div>
         </div>
@@ -287,13 +343,13 @@ function RankCard({ elo, wins, losses, label }: { elo: number; wins: number; los
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 const Shell = ({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) => (
   <main
-    className={`flex flex-1 flex-col px-6 pt-12 pb-10 w-full mx-auto ${
-      wide ? 'max-w-md md:max-w-6xl md:justify-center md:px-12' : 'max-w-md'
+    className={`flex flex-1 flex-col px-4 pt-4 pb-10 w-full mx-auto ${
+      wide ? 'max-w-xl' : 'max-w-md'
     }`}
   >
     {children}
   </main>
 );
 const H = ({ children }: { children: React.ReactNode }) => <h1 className="text-2xl font-extrabold text-ink">{children}</h1>;
-const Err = ({ children }: { children: React.ReactNode }) => <p className="mt-3 text-brick text-sm">{children}</p>;
-const Home = () => <Link href="/" className="mt-6 text-center text-sm text-muted underline">Home</Link>;
+const Err = ({ children }: { children: React.ReactNode }) => <p role="alert" className="mt-3 text-rose-900 text-sm">{children}</p>;
+const Home = () => <Link href="/" className="mt-6 text-center text-sm text-inksoft underline">Home</Link>;

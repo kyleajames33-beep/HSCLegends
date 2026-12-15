@@ -13,7 +13,7 @@ const sections: [string, Mode[]][] = [
   ]],
   ['Arena', [
     ['knockout', 'Knockout', 'Survive elimination', Skull, '#77418d'],
-    ['duel', 'Duel', 'Ranked or casual', Swords, '#ae365f'],
+    ['duel', 'Duel', 'Solo or head to head', Swords, '#ae365f'],
     ['heist', 'Heist', 'Raid the vault', Vault, '#965611'],
     ['gamble', 'Trust or Bust', 'Split or steal', Dices, '#25587c'],
   ]],
