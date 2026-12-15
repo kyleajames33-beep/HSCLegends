@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SoloSetup, RoundBar } from '@/components/solo-game';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -16,7 +17,7 @@ import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
 import LessonVideoLink from '@/components/lesson-video-link';
 import { useJuice, atEvent, StreakFlame, type JuiceAt } from '@/components/juice';
-import { getPowerups, usePowerup, QUICKGAME_POWERUPS, type Powerup } from '@/lib/powerups';
+import { getPowerups, usePowerup as consumePowerup, QUICKGAME_POWERUPS, type Powerup } from '@/lib/powerups';
 
 // Earn→spend: correct answers bank Energy (capped), spent on free in-run boosts.
 const MAX_ENERGY = 6;
@@ -24,6 +25,13 @@ const MAX_ENERGY = 6;
 type Phase = 'pick' | 'loading' | 'play' | 'done' | 'error';
 type Sel = { subject: Subject; year: 11 | 12 };
 const PENDING_KEY = 'legends_pending_quick';
+
+// Keep one random distractor so the position of the survivor gives no clue.
+function removeOptions(q: Question) {
+  const wrong = q.options.map((_, index) => index).filter(index => index !== q.correct_index);
+  wrong.splice(Math.floor(Math.random() * wrong.length), 1);
+  return wrong;
+}
 
 export default function QuickGame() {
   const sb = useMemo(() => createClient(), []);
@@ -62,9 +70,13 @@ export default function QuickGame() {
     if (p.get('daily') !== '1') return;
     const subject = p.get('subject') as Subject;
     const year = Number(p.get('year')) as 11 | 12;
-    if (subject && (year === 11 || year === 12)) {
-      setDaily({ subject, year });
-      start(subject, year);
+    if (SUBJECTS.some(s => s.id === subject) && (year === 11 || year === 12)) {
+      // Cancel the first mount's request during Strict Mode replay.
+      const launch = window.setTimeout(() => {
+        setDaily({ subject, year });
+        start(subject, year);
+      }, 0);
+      return () => window.clearTimeout(launch);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -118,7 +130,9 @@ export default function QuickGame() {
 
   // Auto-save the moment a signed-in player finishes.
   useEffect(() => {
-    if (phase === 'done' && user && sel && !result) save(sel.subject, sel.year, score, total);
+    if (phase !== 'done' || !user || !sel || result) return;
+    const pending = window.setTimeout(() => save(sel.subject, sel.year, score, total), 0);
+    return () => window.clearTimeout(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, user]);
 
@@ -130,9 +144,11 @@ export default function QuickGame() {
     localStorage.removeItem(PENDING_KEY);
     try {
       const p = JSON.parse(raw) as Sel & { correct: number; total: number };
-      setScore(p.correct); setTotal(p.total); setSel({ subject: p.subject, year: p.year });
-      setPhase('done');
-      save(p.subject, p.year, p.correct, p.total);
+      // Only restore the round. Entering 'done' triggers the single auto-save above.
+      queueMicrotask(() => {
+        setScore(p.correct); setTotal(p.total); setSel({ subject: p.subject, year: p.year });
+        setPhase('done');
+      });
     } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
@@ -204,8 +220,7 @@ export default function QuickGame() {
     const cq = questions[i];
     if (picked !== null || !cq || energy < 3 || eliminated.length > 0) return;
     setEnergy((e) => e - 3);
-    const wrong = cq.options.map((_, idx) => idx).filter((idx) => idx !== cq.correct_index && !eliminated.includes(idx));
-    setEliminated((e2) => [...e2, ...wrong.slice(0, 2)]);
+    setEliminated(removeOptions(cq));
   }
   function spendEnergyHint() {
     if (picked !== null || hintShown || energy < 2) return;
@@ -222,13 +237,12 @@ export default function QuickGame() {
     const have = powerups.find((p) => p.id === id);
     if (!have || have.count <= 0 || picked !== null) return;
     setPowerups((ps) => ps.map((p) => (p.id === id ? { ...p, count: p.count - 1 } : p)));
-    usePowerup(sb, id).then(undefined, () =>
+    consumePowerup(sb, id).then(undefined, () =>
       setPowerups((ps) => ps.map((p) => (p.id === id ? { ...p, count: p.count + 1 } : p))),
     );
     const q = questions[i];
     if (id === 'fifty_fifty') {
-      const wrong = q.options.map((_, idx) => idx).filter((idx) => idx !== q.correct_index && !eliminated.includes(idx));
-      setEliminated((e) => [...e, ...wrong.sort(() => Math.random() - 0.5).slice(0, 2)]);
+      setEliminated(removeOptions(q));
     } else if (id === 'hint') setHintShown(true);
     else if (id === 'double_sparks') setDoubleActive(true);
     else if (id === 'skip') next();
@@ -236,28 +250,8 @@ export default function QuickGame() {
 
   if (phase === 'pick' || phase === 'loading') {
     return (
-      <Shell>
-        <h1 className="text-3xl font-extrabold text-ink">Pick a subject</h1>
-        <p className="text-inksoft mt-1 text-sm">10 questions. Choose your year.</p>
-        <div className="mt-6 space-y-2.5">
-          {SUBJECTS.map((s) => (
-            <div key={s.id} className="lg-card flex items-center gap-2 px-4 py-2.5">
-              <span className="flex-1 font-semibold text-ink">{s.label}</span>
-              {[11, 12].map((y) => (
-                <button
-                  key={y}
-                  disabled={phase === 'loading'}
-                  onClick={() => start(s.id, y as 11 | 12)}
-                  className="lg-btn lg-btn-primary px-4 py-1.5 text-sm disabled:opacity-40"
-                >
-                  Y{y}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-        {phase === 'loading' && <p className="mt-6 text-plum font-semibold">Loading…</p>}
-      </Shell>
+      <SoloSetup title="Quick quiz" description="Answer 10 questions. Build energy to unlock hints and remove options." loading={phase === 'loading'} onStart={start}>
+      </SoloSetup>
     );
   }
 
@@ -266,7 +260,7 @@ export default function QuickGame() {
       <Shell>
         <h1 className="text-xl font-extrabold text-brick">Couldn’t load</h1>
         <p className="mt-2 text-inksoft">{err}</p>
-        <button onClick={() => setPhase('pick')} className="lg-btn lg-btn-primary mt-6 px-5 py-2.5">
+        <button onClick={() => { setDaily(null); setPhase('pick'); }} className="lg-btn lg-btn-primary mt-6 px-5 py-2.5">
           Back
         </button>
       </Shell>
@@ -344,7 +338,7 @@ export default function QuickGame() {
         )}
 
         <div className="mt-6 space-y-3">
-          <button onClick={() => setPhase('pick')} className="lg-btn lg-btn-primary block w-full px-4 py-4">
+          <button onClick={() => { setDaily(null); setPhase('pick'); }} className="lg-btn lg-btn-primary block w-full px-4 py-4">
             Play again
           </button>
           <Link href="/" className="lg-card block w-full px-4 py-3.5 text-center font-display font-bold text-ink">
@@ -360,15 +354,8 @@ export default function QuickGame() {
   return (
     <Shell wide>
       {juice.overlay}
-      <div className="flex items-center justify-between text-sm text-muted font-semibold">
-        <span>
-          Question {i + 1}/{questions.length}
-        </span>
-        <span className="uppercase tracking-wide">{q.subject.replace('-', ' ')}</span>
-      </div>
-      <div className="mt-1 h-2 rounded-full bg-parchment-deep overflow-hidden">
-        <div className="h-full bg-gold transition-all" style={{ width: `${(i / questions.length) * 100}%` }} />
-      </div>
+      <RoundBar subject={q.subject} label={`Question ${i + 1}/${questions.length}`} stat={`${score} correct`}
+        completed={i + Number(picked !== null)} total={questions.length} />
 
       <h2 className="mt-5 text-xl md:text-3xl md:text-center font-display font-bold leading-snug text-ink">
         <MathText text={q.stem} />
@@ -378,8 +365,8 @@ export default function QuickGame() {
         <div className="mt-4 flex flex-wrap gap-2 md:justify-center">
           {powerups.filter((p) => QUICKGAME_POWERUPS.includes(p.id) && p.count > 0).map((p) => {
             const used =
-              (p.id === 'fifty_fifty' && eliminated.length > 0) ||
-              (p.id === 'hint' && hintShown) ||
+              (p.id === 'fifty_fifty' && (eliminated.length > 0 || q.options.length < 3)) ||
+              (p.id === 'hint' && (hintShown || !q.explanation?.trim())) ||
               (p.id === 'double_sparks' && doubleActive);
             return (
               <button key={p.id} onClick={() => applyPowerup(p.id)} disabled={used}
@@ -398,17 +385,17 @@ export default function QuickGame() {
       )}
 
       {picked === null && (
-        <div className="mt-3 flex items-center gap-2">
-          <span className="text-xs font-bold text-golddeep">⚡ Energy</span>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-plumdeep">⚡ Energy</span>
           <div className="flex gap-1" aria-label="Energy">
             {Array.from({ length: MAX_ENERGY }).map((_, k) => (
               <span key={k} className={`h-2.5 w-2.5 rounded-full ${k < energy ? 'bg-gold' : 'bg-parchment-deep border border-rule'}`} />
             ))}
           </div>
-          <div className="ml-auto flex gap-1.5">
-            <button onClick={spendEnergy5050} disabled={energy < 3 || eliminated.length > 0}
+          <div className="grid w-full grid-cols-3 gap-2 whitespace-nowrap sm:ml-auto sm:w-auto [&>button]:min-h-10">
+            <button onClick={spendEnergy5050} disabled={energy < 3 || eliminated.length > 0 || q.options.length < 3}
               className="rounded-full bg-plum/15 px-2.5 py-1 text-xs font-bold text-plumdeep transition active:translate-y-0.5 disabled:opacity-40">50/50 · 3</button>
-            <button onClick={spendEnergyHint} disabled={energy < 2 || hintShown}
+            <button onClick={spendEnergyHint} disabled={energy < 2 || hintShown || !q.explanation?.trim()}
               className="rounded-full bg-plum/15 px-2.5 py-1 text-xs font-bold text-plumdeep transition active:translate-y-0.5 disabled:opacity-40">Hint · 2</button>
             <button onClick={spendEnergyDouble} disabled={energy < 4 || doubleActive}
               className="rounded-full bg-gold/25 px-2.5 py-1 text-xs font-bold text-golddeep transition active:translate-y-0.5 disabled:opacity-40">2× · 4</button>

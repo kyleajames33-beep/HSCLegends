@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SoloSetup, RoundBar } from '@/components/solo-game';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
-import { getQuizQuestions, SUBJECTS, type Question, type Subject } from '@/lib/questions';
+import { getQuizQuestions, type Question, type Subject } from '@/lib/questions';
 import { celebrate } from '@/lib/confetti';
 import MathText from '@/components/math-text';
+import { matchPairs } from '@/lib/match-pairs';
 import CountUp from '@/components/count-up';
 
 type Phase = 'pick' | 'loading' | 'play' | 'done' | 'error';
-type Sel = { subject: Subject; year: 11 | 12 };
+
 
 const COUNT = 5;
 const WRONG_PENALTY = 2; // seconds added per mismatch
@@ -23,6 +25,10 @@ function shuffle<T>(arr: T[]): T[] {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+function secondsSince(start: number) {
+  return Math.floor((performance.now() - start) / 1000);
 }
 
 function fmt(secs: number): string {
@@ -45,42 +51,46 @@ export default function MatchGame() {
   const [pickedRight, setPickedRight] = useState<number | null>(null); // question index
   const [matched, setMatched] = useState<number[]>([]); // question indices locked
   const [wrong, setWrong] = useState<{ left: number; right: number } | null>(null);
+  const missed = useRef(new Set<number>());
   const [mistakes, setMistakes] = useState(0);
 
   // Timer (count up, +penalty seconds folded in).
   const [elapsed, setElapsed] = useState(0);
   const startRef = useRef(0);
   const penaltyRef = useRef(0);
-  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wrongTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function stopTimer() {
-    if (tickRef.current) clearInterval(tickRef.current);
-    tickRef.current = null;
-  }
-
-  useEffect(() => () => { stopTimer(); if (wrongTimer.current) clearTimeout(wrongTimer.current); }, []);
+  useEffect(() => {
+    if (phase !== 'play') return;
+    startRef.current = performance.now();
+    const ticker = setInterval(() => {
+      setElapsed(secondsSince(startRef.current) + penaltyRef.current);
+    }, 250);
+    return () => {
+      clearInterval(ticker);
+      if (wrongTimer.current) clearTimeout(wrongTimer.current);
+    };
+  }, [phase]);
 
   async function start(subject: Subject, year: 11 | 12) {
     setPhase('loading');
     setErr('');
     try {
-      const qs = await getQuizQuestions(sb, { subject, year, count: COUNT });
-      if (!qs.length) throw new Error('No questions found for that selection.');
+      const pool = await getQuizQuestions(sb, { subject, year, count: COUNT * 3 });
+      const qs = shuffle(matchPairs(pool, COUNT));
+      if (qs.length < 2) throw new Error('Too few distinct pairs. Try another subject or year.');
       setQuestions(qs);
-      setRightOrder(shuffle(qs.map((_, idx) => idx)));
+      const order = shuffle(qs.map((_, idx) => idx));
+      if (order.every((index, pos) => index === pos)) order.reverse();
+      setRightOrder(order);
       setMatched([]);
       setPickedLeft(null);
       setPickedRight(null);
       setWrong(null);
+      missed.current.clear();
       setMistakes(0);
       penaltyRef.current = 0;
-      startRef.current = Date.now();
       setElapsed(0);
-      stopTimer();
-      tickRef.current = setInterval(() => {
-        setElapsed(Math.floor((Date.now() - startRef.current) / 1000) + penaltyRef.current);
-      }, 250);
       setPhase('play');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Something went wrong.');
@@ -99,10 +109,11 @@ export default function MatchGame() {
       if (nextMatched.length === questions.length) finish();
     } else {
       // Wrong pair — flash red, time penalty, deselect.
+      missed.current.add(left);
       setWrong({ left, right });
       setMistakes((m) => m + 1);
       penaltyRef.current += WRONG_PENALTY;
-      setElapsed(Math.floor((Date.now() - startRef.current) / 1000) + penaltyRef.current);
+      setElapsed(secondsSince(startRef.current) + penaltyRef.current);
       setPickedLeft(null);
       setPickedRight(null);
       if (wrongTimer.current) clearTimeout(wrongTimer.current);
@@ -128,52 +139,27 @@ export default function MatchGame() {
     }
   }
 
-  // mistakes is read via the functional setter snapshot; capture final via ref-free closure.
-  const mistakesRef = useRef(0);
-  useEffect(() => { mistakesRef.current = mistakes; }, [mistakes]);
-
   function finish() {
-    stopTimer();
-    const finalTime = Math.floor((Date.now() - startRef.current) / 1000) + penaltyRef.current;
+    const finalTime = secondsSince(startRef.current) + penaltyRef.current;
     setElapsed(finalTime);
     setPhase('done');
     celebrate(false);
 
     if (user) {
-      const ms = mistakesRef.current;
+      const ms = mistakes;
       sb.rpc('credit_coins', { p_amount: Math.max(5, 20 - ms), p_reason: 'match', p_meta: null }).then(undefined, () => {});
-      for (const q of questions) {
-        sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: true }).then(undefined, () => {});
+      for (const [index, q] of questions.entries()) {
+        sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: !missed.current.has(index) }).then(undefined, () => {});
       }
-      sb.rpc('increment_quest', { p_metric: 'answer', p_amount: COUNT }).then(undefined, () => {});
+      sb.rpc('increment_quest', { p_metric: 'answer', p_amount: questions.length }).then(undefined, () => {});
     }
   }
 
   // ---- PICK / LOADING ----
   if (phase === 'pick' || phase === 'loading') {
     return (
-      <Shell>
-        <h1 className="text-3xl font-extrabold text-ink">Match</h1>
-        <p className="text-inksoft mt-1 text-sm">Pair {COUNT} questions with their answers — fast as you can.</p>
-        <div className="mt-6 space-y-2.5 sm:grid sm:grid-cols-2 sm:gap-2.5 sm:space-y-0">
-          {SUBJECTS.map((s) => (
-            <div key={s.id} className="lg-card flex items-center gap-2 px-4 py-2.5">
-              <span className="flex-1 font-semibold text-ink">{s.label}</span>
-              {[11, 12].map((y) => (
-                <button
-                  key={y}
-                  disabled={phase === 'loading'}
-                  onClick={() => start(s.id, y as 11 | 12)}
-                  className="lg-btn lg-btn-primary px-4 py-1.5 text-sm disabled:opacity-40"
-                >
-                  Y{y}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-        {phase === 'loading' && <p className="mt-6 text-plum font-semibold">Loading…</p>}
-      </Shell>
+      <SoloSetup title="Match" description="Pair up to 5 questions with their answers. Each miss adds 2 seconds." loading={phase === 'loading'} onStart={start}>
+      </SoloSetup>
     );
   }
 
@@ -209,6 +195,16 @@ export default function MatchGame() {
           <p className="mt-5 text-muted text-sm text-center">Sign in to earn Sparks for matches.</p>
         )}
 
+        <details className="lg-card mt-5 p-4">
+          <summary className="cursor-pointer font-bold">Review the pairs</summary>
+          {questions.map(q => (
+            <div key={q.id} className="mt-3 overflow-x-auto border-t border-rule pt-3 text-sm">
+              <MathText text={q.stem} />
+              <p className="font-bold text-plumdeep"><MathText text={q.options[q.correct_index]} /></p>
+              <MathText text={q.explanation} />
+            </div>
+          ))}
+        </details>
         <div className="mt-6 space-y-3">
           <button onClick={() => setPhase('pick')} className="lg-btn lg-btn-primary block w-full px-4 py-4">
             Play again
@@ -225,13 +221,11 @@ export default function MatchGame() {
   const remaining = questions.length - matched.length;
   return (
     <Shell wide>
-      <div className="flex items-center justify-between text-sm text-muted font-semibold">
-        <span>{remaining} left</span>
-        <span className="font-display font-extrabold text-base text-ink tabular-nums">⏱ {fmt(elapsed)}</span>
-        <span className="uppercase tracking-wide">{questions[0]?.subject.replace('-', ' ')}</span>
-      </div>
-
-      <p className="mt-3 text-center text-xs text-muted">Tap a question, then its answer.</p>
+      <RoundBar subject={questions[0].subject} label={`${remaining} left`} stat={fmt(elapsed)}
+        completed={matched.length} total={questions.length} />
+      <p role="status" className="mt-3 text-center text-sm font-bold text-plumdeep">
+        {wrong ? `Miss · +${WRONG_PENALTY}s` : pickedLeft !== null ? 'Choose the answer' : pickedRight !== null ? 'Choose the question' : 'Pick one card from each column'}
+      </p>
 
       <div className="mt-4 grid grid-cols-2 gap-3 md:gap-5">
         {/* LEFT — question stems */}
@@ -248,7 +242,7 @@ export default function MatchGame() {
                 wrong={isWrong}
                 onClick={() => tapLeft(qi)}
               >
-                <span className="line-clamp-3"><MathText text={q.stem} /></span>
+                <span className="block overflow-x-auto [overflow-wrap:anywhere]"><MathText text={q.stem} /></span>
               </MatchCard>
             );
           })}
@@ -269,7 +263,7 @@ export default function MatchGame() {
                 wrong={isWrong}
                 onClick={() => tapRight(qi)}
               >
-                <span className="line-clamp-3"><MathText text={q.options[q.correct_index]} /></span>
+                <span className="block overflow-x-auto [overflow-wrap:anywhere]"><MathText text={q.options[q.correct_index]} /></span>
               </MatchCard>
             );
           })}
@@ -293,19 +287,20 @@ function MatchCard({
   wrong: boolean;
 }) {
   let cls = 'lg-card border-rule';
-  if (matched) cls = 'border-2 border-leaf bg-leaf/15 text-leaf';
-  else if (wrong) cls = 'border-2 border-brick bg-brick/10 text-brick';
-  else if (selected) cls = 'border-2 border-plum bg-plum/15 text-ink';
+  if (matched) cls = 'border-2 border-leaf bg-leaf/15 text-[#26583d]';
+  else if (wrong) cls = 'border-2 border-brick bg-brick/10 text-[#8d2136] motion-safe:fx-shake';
+  else if (selected) cls = 'border-2 border-plumdeep bg-plumdeep text-white shadow-md';
 
   return (
     <button
       onClick={onClick}
+      aria-pressed={selected}
       disabled={matched}
       className={`min-h-16 w-full rounded-2xl px-3 py-3 text-left text-sm md:text-base font-display font-semibold leading-snug transition active:translate-y-[2px] disabled:active:translate-y-0 ${cls}`}
     >
       <span className="flex items-center gap-2">
         {matched && <span aria-hidden>✓</span>}
-        <span className="flex-1">{children}</span>
+        <span className="min-w-0 flex-1">{children}</span>
       </span>
     </button>
   );
@@ -314,8 +309,8 @@ function MatchCard({
 function Shell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <main
-      className={`flex flex-1 flex-col px-6 pt-12 pb-10 w-full mx-auto ${
-        wide ? 'max-w-md md:max-w-3xl' : 'max-w-md md:max-w-2xl'
+      className={`flex flex-1 flex-col px-3 pt-5 pb-10 w-full mx-auto ${
+        wide ? 'max-w-3xl' : 'max-w-md md:max-w-2xl'
       }`}
     >
       {children}

@@ -1,62 +1,66 @@
 import Link from 'next/link';
+import { ArrowRight, Boxes, Building2, ChevronRight, Dices, FlaskConical, Gamepad2, Keyboard, Layers, Link2, LogIn, Microscope, Skull, Swords, Trophy, Vault, Zap, type LucideIcon } from 'lucide-react';
 import TabBar from '@/components/tab-bar';
-import { Band, Tile } from '@/components/hub';
+import styles from './games.module.css';
 
-// Play tab: every game mode, plus the in-class entry points.
+type Mode = [string, string, string, LucideIcon, string];
+const sections: [string, Mode[]][] = [
+  ['Quick play', [
+    ['play', 'Quick quiz', '10 questions', Zap, '#b44528'],
+    ['match', 'Match', 'Race the clock', Link2, '#00766e'],
+    ['type', 'Type it', 'Recall from memory', Keyboard, '#6645bd'],
+    ['specimens', 'Specimen Lab', 'Identify & collect', Microscope, '#225db1'],
+  ]],
+  ['Arena', [
+    ['knockout', 'Knockout', 'Survive elimination', Skull, '#77418d'],
+    ['duel', 'Duel', 'Ranked or casual', Swords, '#ae365f'],
+    ['heist', 'Heist', 'Raid the vault', Vault, '#965611'],
+    ['gamble', 'Trust or Bust', 'Split or steal', Dices, '#25587c'],
+  ]],
+  ['Build & collect', [
+    ['tycoon', 'Lab Tycoon', 'Grow your lab', FlaskConical, '#00766e'],
+    ['hq', 'Research HQ', 'Upgrade your base', Building2, '#6342aa'],
+    ['collection', 'Collection', 'Legend cards', Layers, '#ae365f'],
+    ['event', 'Championship', 'Event standings', Trophy, '#965611'],
+  ]],
+  ['In class', [
+    ['join', 'Join class game', 'Enter a code', LogIn, '#225db1'],
+    ['boss', 'Weekly boss', 'Fight as a class', Boxes, '#b44528'],
+  ]],
+];
+
 export default function Games() {
   return (
-    <main className="flex flex-1 flex-col px-5 pt-10 w-full max-w-md mx-auto">
-      <h1 className="text-3xl font-extrabold text-ink">Play</h1>
-      <p className="mt-1 text-sm text-inksoft">Every game counts toward your streak and XP.</p>
-
-      <Band>ARENA</Band>
-      <div className="grid grid-cols-3 gap-3">
-        <Link href="/knockout" className="rounded-2xl px-3 py-4 text-center active:translate-y-0.5 transition text-white"
-          style={{ background: 'linear-gradient(135deg,#2d3142,#4e4068)', boxShadow: '0 4px 0 #1a1d2e' }}>
-          <div className="text-2xl">☠️</div>
-          <div className="font-display font-extrabold mt-1 text-sm">Knockout</div>
-        </Link>
-        <Link href="/duel" className="rounded-2xl px-3 py-4 text-center active:translate-y-0.5 transition text-white"
-          style={{ background: 'linear-gradient(135deg,#9c5c6e,#6d5b8a)', boxShadow: '0 4px 0 #4e4068' }}>
-          <div className="text-2xl">⚔️</div>
-          <div className="font-display font-extrabold mt-1 text-sm">Duel</div>
-        </Link>
-        <Link href="/heist" className="rounded-2xl px-3 py-4 text-center active:translate-y-0.5 transition text-white"
-          style={{ background: 'linear-gradient(135deg,#243d5e,#a87f3f)', boxShadow: '0 4px 0 #16182a' }}>
-          <div className="text-2xl">💰</div>
-          <div className="font-display font-extrabold mt-1 text-sm">Heist</div>
-        </Link>
-      </div>
-
-      <Band>SOLO &amp; EVENTS</Band>
-      <div className="grid grid-cols-2 gap-3">
-        <Tile href="/campaign" emoji="⚔️" title="Campaign" sub="beat the bosses solo" />
-        <Tile href="/match" emoji="🔗" title="Match" sub="speed pairs" />
-        <Tile href="/event" emoji="🏆" title="Championship" sub="live event" />
-        <Tile href="/collection" emoji="🃏" title="Collection" sub="Legend cards" />
-      </div>
-
-      <Band>BUILD</Band>
-      <div className="space-y-3">
-        <Link href="/tycoon" className="block rounded-2xl px-4 py-4 text-white transition active:translate-y-0.5"
-          style={{ background: 'linear-gradient(135deg,#a87f3f,#6b9b7c)', boxShadow: '0 4px 0 #4a7a5b' }}>
-          <div className="text-2xl">🏦</div>
-          <div className="font-display font-extrabold mt-1">Lab Tycoon</div>
-          <div className="text-xs opacity-90">answer → earn → upgrade → repeat</div>
-        </Link>
-        <Link href="/hq" className="block rounded-2xl px-4 py-4 text-white transition active:translate-y-0.5"
-          style={{ background: 'linear-gradient(135deg,#4e4068,#243d5e)', boxShadow: '0 4px 0 #16182a' }}>
-          <div className="text-2xl">🏛️</div>
-          <div className="font-display font-extrabold mt-1">Research HQ</div>
-          <div className="text-xs opacity-90">build a base that earns ✨ while you study</div>
-        </Link>
-      </div>
-
-      <Band>IN CLASS</Band>
-      <div className="grid grid-cols-2 gap-3">
-        <Tile href="/join" emoji="🎪" title="Join Class Game" sub="enter a code" />
-        <Tile href="/boss" emoji="👹" title="Weekly Boss" sub="fight as a class" />
-      </div>
+    <main className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-8">
+      <header className="mb-4 flex items-center justify-between">
+        <h1 className="text-4xl font-black tracking-tight">Play</h1>
+        <span className="flex items-center gap-2 text-xs font-bold tracking-widest text-plumdeep"><Gamepad2 /> HSC LEGENDS</span>
+      </header>
+      <Link href="/campaign" className={styles.hero}>
+        <div className={styles.sky} aria-hidden />
+        <div className={styles.boss} aria-hidden />
+        <div className="relative">
+          <span className="text-xs tracking-widest font-bold text-teal-200">SOLO ADVENTURE</span>
+          <h2 className="text-3xl sm:text-5xl font-black tracking-tight">Campaign</h2>
+          <p className="mt-1 text-sm">Take on the bosses.</p>
+          <span className="mt-5 inline-flex items-center gap-3 rounded-xl bg-amber-300 px-4 py-2 font-bold text-ink shadow-[0_3px_0_#b77424]">Play now <ArrowRight size={18}/></span>
+        </div>
+      </Link>
+      {sections.map(([heading, modes]) => (
+        <section key={heading} className="my-6">
+          <h2 className="mb-3 text-xl font-extrabold">{heading}</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {modes.map(([path, title, description, Icon, color]) => (
+              <Link key={path} href={'/' + path} className={styles.mode} style={{color}}>
+                <span className={styles.icon}><Icon size={23} strokeWidth={2.4}/></span>
+                <ChevronRight className="absolute top-5 right-3" size={17}/>
+                <h3 className="mt-3 font-extrabold leading-tight text-ink">{title}</h3>
+                <p className="mt-1 text-xs text-inksoft">{description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ))}
       <TabBar active="play" />
     </main>
   );

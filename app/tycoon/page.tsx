@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SoloSetup } from '@/components/solo-game';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, SUBJECTS, type Subject, type Question } from '@/lib/questions';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
+import LabReactor from '@/components/lab-reactor';
 import CountUp from '@/components/count-up';
 import { celebrate } from '@/lib/confetti';
 
@@ -15,7 +17,7 @@ import { celebrate } from '@/lib/confetti';
 // its own in-mode currency (does NOT touch Sparks). Beat your best in 2 minutes.
 const SESSION = 120; // seconds
 const REVEAL_MS = 650;
-const MILESTONES = [500, 2000, 8000, 25000, 75000];
+const MILESTONES = [10, 25, 50, 100, 250, 500, 2000, 8000, 25000, 75000];
 const label = (s: Subject) => SUBJECTS.find((x) => x.id === s)?.label ?? s;
 const fmt = (n: number) => '$' + Math.round(n).toLocaleString();
 
@@ -57,7 +59,11 @@ export default function TycoonPage() {
   const fxId = useRef(0);
   const milestoneRef = useRef(0);
 
+  const round = useRef(0);
+  const checkpoint = MILESTONES.find(value => earnedTotal < value);
   const q = queue[qi];
+
+  useEffect(() => () => { round.current++; }, []);
 
   // Derived earning values.
   const perQ = 1 + fundingLvl;                 // base $ per correct
@@ -87,17 +93,18 @@ export default function TycoonPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeLeft, phase]);
 
-  // Confetti as the lab crosses cash milestones.
+  // Confetti as the lab crosses lifetime earnings milestones for this run.
   useEffect(() => {
     if (phase !== 'play') return;
-    while (milestoneRef.current < MILESTONES.length && cash >= MILESTONES[milestoneRef.current]) {
+    while (milestoneRef.current < MILESTONES.length && earnedTotal >= MILESTONES[milestoneRef.current]) {
       milestoneRef.current += 1;
       celebrate(milestoneRef.current >= 3);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cash]);
+  }, [earnedTotal]);
 
   async function start(subject: Subject, year: 11 | 12) {
+    round.current++;
     setErr(''); setSel({ subject, year }); setPhase('loading');
     setCash(0); setEarnedTotal(0); setCorrectCount(0);
     setFundingLvl(0); setGrantLvl(0); setMomentumLvl(0); setAutoLvl(0); setInsured(false);
@@ -132,15 +139,33 @@ export default function TycoonPage() {
       sb.rpc('increment_quest', { p_metric: 'answer', p_amount: 1 }).then(undefined, () => {});
       if (correct) sb.rpc('increment_quest', { p_metric: 'correct', p_amount: 1 }).then(undefined, () => {});
     }
-    window.setTimeout(advance, REVEAL_MS);
+    const run = round.current;
+    window.setTimeout(() => {
+      if (run === round.current) advance(run);
+    }, REVEAL_MS);
   }
 
-  function advance() {
-    setPicked(null);
-    if (qi + 1 < queue.length) { setQi((n) => n + 1); return; }
-    getQuizQuestions(sb, { subject: sel!.subject, year: sel!.year, count: 20 })
-      .then((qs) => { setQueue(qs); setQi(0); })
-      .catch(() => {});
+  async function advance(run: number) {
+    if (qi + 1 < queue.length) {
+      setQi(qi + 1);
+      setPicked(null);
+      return;
+    }
+    // Lock the previous answer until the next batch is ready. A slow
+    // response from an earlier game must never replace the new board.
+    try {
+      const qs = await getQuizQuestions(sb, { subject: sel!.subject, year: sel!.year, count: 20 });
+      if (run !== round.current) return;
+      if (!qs.length) throw new Error('No more questions available.');
+      setQueue(qs);
+      setQi(0);
+      setPicked(null);
+    } catch {
+      if (run === round.current) {
+        setErr('Could not load another round. Your current balance was kept.');
+        setTimeLeft(0);
+      }
+    }
   }
 
   function buy(kind: 'funding' | 'grant' | 'momentum' | 'auto') {
@@ -160,6 +185,7 @@ export default function TycoonPage() {
   }
 
   function finish() {
+    round.current++;
     setPhase('done');
     const isBest = cash > best;
     if (isBest) { setBest(cash); try { localStorage.setItem('tycoon_best', String(cash)); } catch { /* ignore */ } }
@@ -172,25 +198,9 @@ export default function TycoonPage() {
   // ---------- PICK ----------
   if (phase === 'pick' || phase === 'loading') {
     return (
-      <Shell>
-        <H>🏦 Lab Tycoon</H>
-        <p className="mt-1 text-inksoft text-sm">Answer HSC questions to earn Research $, then reinvest in upgrades that compound your earnings. Grow the biggest lab in 2 minutes.</p>
-        {best > 0 && <p className="mt-2 font-display font-bold text-golddeep">🏆 Best: {fmt(best)}</p>}
-        <h2 className="mt-6 font-display font-bold text-ink">Pick a subject</h2>
-        <div className="mt-3 space-y-2.5">
-          {SUBJECTS.map((s) => (
-            <div key={s.id} className="lg-card flex items-center gap-2 px-4 py-2.5">
-              <span className="flex-1 font-semibold text-ink">{s.label}</span>
-              {[11, 12].map((y) => (
-                <button key={y} disabled={phase === 'loading'} onClick={() => start(s.id, y as 11 | 12)}
-                  className="lg-btn lg-btn-primary px-4 py-1.5 text-sm disabled:opacity-40">Y{y}</button>
-              ))}
-            </div>
-          ))}
-        </div>
-        {phase === 'loading' && <p className="mt-6 text-plum font-semibold">Opening the lab…</p>}
-        <Home />
-      </Shell>
+      <SoloSetup title="Lab Tycoon" description="You have 2 minutes. Earn research dollars, buy upgrades and beat your best cash balance." loading={phase === 'loading'} onStart={start}>
+        {best > 0 && <p className="mt-2 font-bold text-amber-200">Best balance · {fmt(best)}</p>}
+      </SoloSetup>
     );
   }
 
@@ -210,6 +220,7 @@ export default function TycoonPage() {
     return (
       <Shell>
         <p className="text-berrydeep font-display font-bold tracking-wide text-sm">LAB CLOSED</p>
+        {err && <p role="status">{err}</p>}
         <h1 className="lg-pop mt-2 text-5xl font-extrabold text-ink"><CountUp to={cash} prefix="$" /></h1>
         <p className="mt-2 text-inksoft">{isBest ? '🏆 New personal best!' : `Best: ${fmt(best)}`}</p>
         <div className="lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
@@ -232,23 +243,31 @@ export default function TycoonPage() {
   return (
     <main className="flex flex-1 flex-col px-5 pt-6 pb-8 w-full mx-auto max-w-md md:max-w-3xl">
       {/* HUD */}
+      <header className="rounded-2xl bg-linear-to-br from-[#192139] to-[#175561] p-4 text-white shadow-[0_4px_0_#112539]">
       <div className="flex items-end justify-between">
         <div className="relative">
-          <div className="text-xs text-muted">Research $</div>
-          <div className="text-3xl font-display font-extrabold text-ink tabular-nums">{fmt(cash)}</div>
-          <div className="text-xs font-bold text-leaf">+{fmt(earnFor(streak + 1))} per correct</div>
+          <div className="text-xs font-bold text-teal-200">Research balance</div>
+          <div className="text-3xl font-display font-extrabold tabular-nums">{fmt(cash)}</div>
+          <div className="text-xs font-bold text-amber-200">+{fmt(earnFor(streak + 1))} per correct</div>
           {lastEarn && (
-            <span key={lastEarn.key} className="fx-float text-xl font-black text-leaf" style={{ top: -10, left: 30 }}>+{lastEarn.amt}</span>
+            <span key={lastEarn.key} className="fx-float text-xl font-black text-amber-200 motion-reduce:hidden" style={{ top: -10, left: 30 }}>+{lastEarn.amt}</span>
           )}
         </div>
-        <div className="text-right">
-          <div className="text-xs text-muted">{label(sel!.subject)} · Y{sel!.year}</div>
-          <div className={`text-2xl font-mono font-bold tabular-nums ${timeLeft <= 15 ? 'text-brick' : 'text-ink'}`}>{timeLeft}s</div>
+        <LabReactor levels={[fundingLvl, grantLvl, momentumLvl, autoLvl]} />
+        <div className="max-w-[30%] text-right">
+          <div className="text-xs text-teal-100">{label(sel!.subject)} · Y{sel!.year}</div>
+          <div className={`text-2xl font-mono font-bold tabular-nums ${timeLeft <= 15 ? 'text-rose-200 fx-urgent' : 'text-white'}`}>{timeLeft}s</div>
         </div>
       </div>
-      <div className="mt-1 h-1.5 rounded-full bg-parchment-deep overflow-hidden">
-        <div className="h-full transition-all duration-1000 ease-linear" style={{ width: `${Math.max(0, tFrac) * 100}%`, background: timeLeft <= 15 ? '#c4646b' : '#6b9b7c' }} />
+      <div className="mt-3 h-1.5 rounded-full bg-white/20 overflow-hidden">
+        <div className="h-full transition-all duration-1000 ease-linear" style={{ width: `${Math.max(0, tFrac) * 100}%`, background: timeLeft <= 15 ? '#ff8594' : '#50ebcb' }} />
       </div>
+
+      <div className="mt-2 flex justify-between gap-2 text-xs font-bold">
+        <span>{fmt(earnedTotal)} earned</span>
+        <span className="text-amber-200">{checkpoint ? 'Next goal · ' + fmt(checkpoint) : 'All goals reached'}</span>
+      </div>
+      </header>
 
       {/* Question */}
       {q && (
@@ -272,10 +291,10 @@ export default function TycoonPage() {
       <div className="mt-5">
         <p className="px-1 text-xs font-display font-bold tracking-wide text-muted">REINVEST</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <ShopBtn icon={UP.funding.icon} name={UP.funding.name} desc={`+$ per correct (now $${perQ})`} cost={UP.funding.cost(fundingLvl)} cash={cash} onClick={() => buy('funding')} lvl={fundingLvl} />
-          <ShopBtn icon={UP.grant.icon} name={UP.grant.name} desc={`×earnings (now ×${mult.toFixed(1)})`} cost={UP.grant.cost(grantLvl)} cash={cash} onClick={() => buy('grant')} lvl={grantLvl} />
-          <ShopBtn icon={UP.momentum.icon} name={UP.momentum.name} desc={`+10% per streak (now +${Math.round(streakPct * 100)}%)`} cost={UP.momentum.cost(momentumLvl)} cash={cash} onClick={() => buy('momentum')} lvl={momentumLvl} />
-          <ShopBtn icon={UP.auto.icon} name={UP.auto.name} desc={`passive (now +$${autoLvl}/s)`} cost={UP.auto.cost(autoLvl)} cash={cash} onClick={() => buy('auto')} lvl={autoLvl} />
+          <ShopBtn icon={UP.funding.icon} name={UP.funding.name} desc={`Base $${perQ} → $${perQ + 1}`} cost={UP.funding.cost(fundingLvl)} cash={cash} onClick={() => buy('funding')} lvl={fundingLvl} />
+          <ShopBtn icon={UP.grant.icon} name={UP.grant.name} desc={`Pay ×${mult} → ×${mult + 0.5}`} cost={UP.grant.cost(grantLvl)} cash={cash} onClick={() => buy('grant')} lvl={grantLvl} />
+          <ShopBtn icon={UP.momentum.icon} name={UP.momentum.name} desc={`Streak ${momentumLvl * 10}% → ${(momentumLvl + 1) * 10}%`} cost={UP.momentum.cost(momentumLvl)} cash={cash} onClick={() => buy('momentum')} lvl={momentumLvl} />
+          <ShopBtn icon={UP.auto.icon} name={UP.auto.name} desc={`$${autoLvl}/s → $${autoLvl + 1}/s`} cost={UP.auto.cost(autoLvl)} cash={cash} onClick={() => buy('auto')} lvl={autoLvl} />
           <ShopBtn icon="🛡️" name="Tenure" desc={insured ? 'Active — streak safe' : 'Wrong answers keep your streak'} cost={INSURANCE_COST} cash={cash} onClick={buyInsurance} lvl={insured ? -1 : 0} owned={insured} />
         </div>
       </div>
@@ -291,13 +310,13 @@ function ShopBtn({ icon, name, desc, cost, cash, onClick, lvl, owned }: {
   const afford = cash >= cost && !owned;
   return (
     <button onClick={onClick} disabled={!afford}
-      className={`lg-card flex items-start gap-2 px-3 py-2.5 text-left transition active:translate-y-0.5 ${afford ? '' : 'opacity-50'}`}>
+      className={`lg-card flex items-start gap-2 px-3 py-2.5 text-left transition active:translate-y-0.5 ${afford ? 'ring-2 ring-teal-600 bg-teal-50' : 'bg-white/60'}`}>
       <span className="text-xl">{icon}</span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1 font-display font-bold text-ink text-sm">
           {name}{lvl > 0 && <span className="text-[10px] text-plum">Lv{lvl}</span>}
         </div>
-        <div className="text-[11px] text-muted leading-tight">{desc}</div>
+        <div className="text-xs text-inksoft leading-tight">{desc}</div>
         <div className={`mt-0.5 text-xs font-bold ${owned ? 'text-leaf' : afford ? 'text-golddeep' : 'text-muted'}`}>{owned ? '✓ owned' : `$${cost.toLocaleString()}`}</div>
       </div>
     </button>

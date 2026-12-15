@@ -1,0 +1,65 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  overflow: hidden;
+  color: white;
+  padding: clamp(18px, 4vw, 42px);
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 77% 90%, #48cebd, #285273 40%, #201e47 80%);
+  box-shadow: 0 5px #171633;
+}
+.sky, .sky::before, .sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.sky {
+  background: radial-gradient(circle at 78% 47%, #fff6c9 0 72px, #ffefbc24 73px 84px, transparent 85px),
+    radial-gradient(#fff9 1px, transparent 1.5px) 0 0 / 63px 47px,
+    radial-gradient(#fffc 1px, transparent 1.5px) 7px 6px / 97px 71px;
+  mask-image: linear-gradient(to right,transparent 25%, black 60%);
+}
+.sky::before {
+  background: #206179;
+  clip-path: polygon(0 100%,48% 60%,55% 68%,66% 38%,76% 78%,88% 50%,93% 57%,100% 32%,100% 100%);
+}
+.sky::after {
+  background: #182345;
+  clip-path: polygon(0 65%,25% 81%,40% 74%,52% 88%,63% 68%,76% 96%,88% 77%,91% 79%,100% 57%,100% 100%,0 100%);
+}
+.boss {
+  position: absolute;
+  inset: 2% 0 0 56%;
+  background: url('/bosses/biology/idle.png') center / contain no-repeat;
+  filter: drop-shadow(0 5px 9px #04172e99);
+}
+.mode {
+  position: relative;
+  background: linear-gradient(145deg, color-mix(in srgb,currentColor 9%, white), white 80%);
+  border: 1px solid color-mix(in srgb,currentColor 22%, white);
+  box-shadow: 0 3px color-mix(in srgb,currentColor 32%, white);
+  border-radius: 18px;
+  padding: clamp(12px, 2vw, 18px);
+  overflow-wrap: anywhere;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: currentColor;
+  box-shadow: inset 0 -3px #0002;
+}
+.icon svg { color: white; }
+@media (prefers-reduced-motion: no-preference) {
+  .mode, .hero, .boss { transition: transform .2s ease; }
+  .mode:hover { transform: translateY(-3px); }
+  .hero:hover .boss { transform: scale(1.06) rotate(3deg); }
+  .mode:active, .hero:active { transform: translateY(3px); }
+}
+@media (max-width: 420px) {
+  .sky { mask-image: linear-gradient(to right, transparent 45%, black 69%); }
+  .boss { left: 55%; right: -4%; }
+}
