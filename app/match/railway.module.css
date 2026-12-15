@@ -1,0 +1,45 @@
+.scene { display: block; width:100%; border-radius:16px; overflow:hidden; background:#142135; }
+.drive, .collect, .idle { transform:translate(var(--end),125px); }
+.heading, .turn { transform:scaleX(var(--direction)); }
+.steam { opacity:0; transform-box:fill-box; transform-origin:center; }
+@media (prefers-reduced-motion: no-preference) {
+  .dusk { transition:opacity 1s; }
+  .sun { transition:transform 1.4s ease-in-out; }
+  .cloud { animation: drift 16s ease-in-out infinite alternate; }
+  .drive { animation: cross 1.25s ease-in-out; }
+  .collect { animation: collect 2.1s ease-in-out; }
+  .turn { animation: turn 2.1s steps(1); }
+  .drive .wheel, .collect .wheel { animation: spin .32s linear 4; }
+  .drive .rod, .collect .rod { animation: piston .32s linear 4; }
+  .collect .wheel, .collect .rod { animation-iteration-count:6; }
+  .steam { animation: steam 1.92s ease-out infinite; }
+  .brake { animation: brake .4s ease-out; }
+}
+@keyframes drift { to { transform:translateX(95px); } }
+@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes piston {
+  0%,100% { transform:translate(3px,0); }
+  25% { transform:translate(0,3px); }
+  50% { transform:translate(-3px,0); }
+  75% { transform:translate(0,-3px); }
+}
+@keyframes steam {
+  0% { opacity:.84; transform:translate(0,0) scale(.5); }
+  100% { opacity:0; transform:translate(-54px,-40px) scale(2.6); }
+}
+@keyframes cross { from { transform:translate(var(--start),125px); } }
+@keyframes collect {
+  0% { transform:translate(var(--start),125px); }
+  40%,48% { transform:translate(var(--pickup),125px); }
+}
+@keyframes turn { 0% { transform:scaleX(var(--approach)); } 44% { transform:scaleX(var(--direction)); } }
+@keyframes brake { 25% { transform:translateX(-7px); } 55% { transform:translateX(4px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .collect .crates { animation: load 2.1s ease-out; }
+  .birds { animation: glide 13s ease-in-out infinite alternate; }
+}
+@keyframes load {
+  0%,40% { opacity:0; transform:translateY(-14px); }
+  48%,100% { opacity:1; transform:translateY(0); }
+}
+@keyframes glide { to { transform:translate(112px, 14px); } }

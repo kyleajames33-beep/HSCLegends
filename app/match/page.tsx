@@ -9,9 +9,11 @@ import { getQuizQuestions, type Question, type Subject } from '@/lib/questions';
 import { celebrate } from '@/lib/confetti';
 import MathText from '@/components/math-text';
 import { matchPairs } from '@/lib/match-pairs';
-import CountUp from '@/components/count-up';
+import Freight from './freight';
+import Repair from './repair';
+import { Railway } from './railway';
 
-type Phase = 'pick' | 'loading' | 'play' | 'done' | 'error';
+type Phase = 'freight' | 'repair' | 'pick' | 'loading' | 'play' | 'done' | 'error';
 
 
 const COUNT = 5;
@@ -41,6 +43,10 @@ export default function MatchGame() {
   const sb = useMemo(() => createClient(), []);
   const { user } = useUser();
   const [phase, setPhase] = useState<Phase>('pick');
+  const [retry, setRetry] = useState<Question[]>([]);
+  const [payment, setPayment] = useState<'guest' | 'pending' | 'paid' | 'unknown'>('guest');
+  const runId = useRef(0);
+  const finished = useRef(false);
   const [err, setErr] = useState('');
 
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -72,11 +78,19 @@ export default function MatchGame() {
     };
   }, [phase]);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [phase]);
+
   async function start(subject: Subject, year: 11 | 12) {
+    const id = ++runId.current;
+    finished.current = false;
+    setPayment('guest');
     setPhase('loading');
     setErr('');
     try {
       const pool = await getQuizQuestions(sb, { subject, year, count: COUNT * 3 });
+      if (id !== runId.current) return;
       const qs = shuffle(matchPairs(pool, COUNT));
       if (qs.length < 2) throw new Error('Too few distinct pairs. Try another subject or year.');
       setQuestions(qs);
@@ -93,6 +107,7 @@ export default function MatchGame() {
       setElapsed(0);
       setPhase('play');
     } catch (e) {
+      if (id !== runId.current) return;
       setErr(e instanceof Error ? e.message : 'Something went wrong.');
       setPhase('error');
     }
@@ -140,14 +155,22 @@ export default function MatchGame() {
   }
 
   function finish() {
+    if (finished.current) return;
+    finished.current = true;
+    setRetry(questions.filter((_,i) => missed.current.has(i)));
     const finalTime = secondsSince(startRef.current) + penaltyRef.current;
     setElapsed(finalTime);
     setPhase('done');
     celebrate(false);
 
     if (user) {
-      const ms = mistakes;
-      sb.rpc('credit_coins', { p_amount: Math.max(5, 20 - ms), p_reason: 'match', p_meta: null }).then(undefined, () => {});
+      const id = runId.current;
+      setPayment('pending');
+      const settle = (paid: boolean) => {
+        if (runId.current === id) setPayment(paid ? 'paid' : 'unknown');
+      };
+      sb.rpc('credit_coins', { p_amount: Math.max(5, 20 - mistakes), p_reason: 'match', p_meta: null })
+        .then(({ error }) => settle(!error), () => settle(false));
       for (const [index, q] of questions.entries()) {
         sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: !missed.current.has(index) }).then(undefined, () => {});
       }
@@ -155,10 +178,18 @@ export default function MatchGame() {
     }
   }
 
+  if (phase === 'freight') return <Freight exit={() => setPhase('pick')}/>;
+  if (phase === 'repair') return <Shell><Repair questions={retry} exit={() => setPhase('done')}/></Shell>;
+
   // ---- PICK / LOADING ----
   if (phase === 'pick' || phase === 'loading') {
     return (
       <SoloSetup title="Match" description="Pair up to 5 questions with their answers. Each miss adds 2 seconds." loading={phase === 'loading'} onStart={start}>
+        <div className="mt-3"><Railway at={1}/></div>
+        <button className="mt-3 rounded-xl border border-amber-200/50 text-left p-3 w-full bg-[#131f33] disabled:opacity-50" disabled={phase==='loading'} onClick={() => setPhase('freight')}>
+          <span className="block font-bold text-amber-200">Freight run →</span>
+          <span className="text-sm text-slate-100">Plan a railway route · Untimed physics</span>
+        </button>
       </SoloSetup>
     );
   }
@@ -168,7 +199,7 @@ export default function MatchGame() {
     return (
       <Shell>
         <h1 className="text-xl font-extrabold text-brick">Couldn’t load</h1>
-        <p className="mt-2 text-inksoft">{err}</p>
+        <p className="mt-2 text-inksoft" role="alert">{err}</p>
         <button onClick={() => setPhase('pick')} className="lg-btn lg-btn-primary mt-6 px-5 py-2.5">
           Back
         </button>
@@ -180,20 +211,21 @@ export default function MatchGame() {
   if (phase === 'done') {
     return (
       <Shell>
-        <p className="text-berrydeep font-display font-bold tracking-wide text-sm">MATCH COMPLETE</p>
-        <h1 className="lg-pop mt-2 text-6xl font-extrabold text-ink">{fmt(elapsed)}</h1>
+        <div className="mb-4"><Railway at={3} step={5}/></div>
+        <p className="text-plumdeep font-display font-bold tracking-wide text-sm">MATCH COMPLETE</p>
+        <h1 className="lg-pop self-start mt-2 text-6xl font-extrabold text-ink">{fmt(elapsed)}</h1>
         <p className="mt-3 text-inksoft">
           {mistakes === 0 ? 'Flawless — no misses!' : `${mistakes} mistake${mistakes === 1 ? '' : 's'} (incl. +${WRONG_PENALTY}s each).`}
         </p>
 
-        {user ? (
-          <div className="lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
-            <div className="text-leaf font-display font-extrabold text-lg">+<CountUp to={Math.max(5, 20 - mistakes)} /> ✨ Sparks</div>
-            <div className="text-xs text-inksoft mt-1">Earned for finishing the match.</div>
-          </div>
-        ) : (
-          <p className="mt-5 text-muted text-sm text-center">Sign in to earn Sparks for matches.</p>
-        )}
+        <p role="status" className="lg-card mt-5 px-4 py-4 text-center text-plumdeep font-bold">
+          {payment==='paid' ? `+${Math.max(5,20-mistakes)} Sparks` :
+            payment==='pending' ? 'Confirming Sparks…' :
+            payment==='unknown' ? 'Couldn’t confirm Sparks. Check your balance.' : 'Sign in to earn Sparks for matches.'}
+        </p>
+        {retry.length>0 && <button className="lg-btn lg-btn-primary mt-5 py-4" onClick={()=>setPhase('repair')}>
+          Retry missed questions ({retry.length})
+        </button>}
 
         <details className="lg-card mt-5 p-4">
           <summary className="cursor-pointer font-bold">Review the pairs</summary>
@@ -221,15 +253,20 @@ export default function MatchGame() {
   const remaining = questions.length - matched.length;
   return (
     <Shell wide>
+      <div className="max-w-md w-full mx-auto mb-2 max-[380px]:max-w-[235px]">
+        <Railway at={Math.round(3*matched.length/questions.length)}
+          previous={Math.round(3*Math.max(0,matched.length-1)/questions.length)}
+          step={matched.length} error={!!wrong}/>
+      </div>
       <RoundBar subject={questions[0].subject} label={`${remaining} left`} stat={fmt(elapsed)}
         completed={matched.length} total={questions.length} />
       <p role="status" className="mt-3 text-center text-sm font-bold text-plumdeep">
         {wrong ? `Miss · +${WRONG_PENALTY}s` : pickedLeft !== null ? 'Choose the answer' : pickedRight !== null ? 'Choose the question' : 'Pick one card from each column'}
       </p>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 md:gap-5">
+      <div className="mt-3 grid grid-cols-2 gap-2 md:gap-5">
         {/* LEFT — question stems */}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-2 md:space-y-3">
           {questions.map((q, qi) => {
             const isMatched = matched.includes(qi);
             const isSel = pickedLeft === qi;
@@ -249,7 +286,7 @@ export default function MatchGame() {
         </div>
 
         {/* RIGHT — correct answers, shuffled */}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-2 md:space-y-3">
           {rightOrder.map((qi) => {
             const q = questions[qi];
             const isMatched = matched.includes(qi);
@@ -296,7 +333,7 @@ function MatchCard({
       onClick={onClick}
       aria-pressed={selected}
       disabled={matched}
-      className={`min-h-16 w-full rounded-2xl px-3 py-3 text-left text-sm md:text-base font-display font-semibold leading-snug transition active:translate-y-[2px] disabled:active:translate-y-0 ${cls}`}
+      className={`min-h-14 w-full rounded-2xl px-2 md:px-3 py-2 md:py-3 text-left text-sm md:text-base font-display font-semibold leading-snug transition active:translate-y-[2px] disabled:active:translate-y-0 ${cls}`}
     >
       <span className="flex items-center gap-2">
         {matched && <span aria-hidden>✓</span>}
