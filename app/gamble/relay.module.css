@@ -1,0 +1,33 @@
+.scene {
+  display: block;
+  width: 100%;
+  max-height: 210px;
+  aspect-ratio: 2.8;
+  border-radius: 18px;
+  box-shadow: 0 8px 22px #08071d44;
+  overflow: hidden;
+}
+.small { max-width: 340px; margin-inline: auto; }
+.send, .receive { offset-path: path("M280 62 Q187 62 76 38"); }
+.send { offset-distance: 100%; }
+.receive { offset-distance: 45%; }
+@media (prefers-reduced-motion: no-preference) {
+  .rotor { transform-origin:76px 38px; animation: rotate 14s linear infinite; }
+  .cloud { animation: drift 9s ease-in-out infinite alternate; }
+  .aura { animation: pulse 1.7s ease-in-out infinite alternate; }
+  .receive { animation: travel 2.7s ease-in-out reverse infinite; }
+  .send { animation: travel .85s cubic-bezier(.6,0,.3,1) 3; }
+  .spark { animation: shatter .85s ease-out both; }
+}
+@keyframes rotate { to { transform: rotate(360deg); } }
+@keyframes drift { from { transform: translateX(-16px); } to { transform: translateX(20px); } }
+@keyframes travel { from { offset-distance:0%; } to { offset-distance:100%; } }
+@keyframes pulse { to { opacity: .09; } }
+@keyframes shatter { to { transform: translateY(45px); opacity:0; } }
+.deposit {
+  offset-path: path("M280 62 Q195 155 76 79");
+  offset-distance: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deposit { animation: travel .65s ease-out; }
+}

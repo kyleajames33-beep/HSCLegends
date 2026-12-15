@@ -148,11 +148,11 @@ export async function gamblePopulateQuestions(sb: SupabaseClient, room: string, 
 }
 
 // Fallback fetch for when the realtime insert event is missed (dropped socket).
-export async function gambleGetResult(sb: SupabaseClient, room: string, round: number): Promise<GambleResultRow | null> {
+export async function gambleGetResult(sb: SupabaseClient, room: string, round: number, player: string): Promise<GambleResultRow | null> {
   const { data, error } = await sb.from('gamble_results').select('*')
-    .eq('room_id', room).eq('round', round).maybeSingle();
+    .eq('room_id', room).eq('round', round);
   if (error) return null;
-  return (data ?? null) as GambleResultRow | null;
+  return (data as GambleResultRow[] | null)?.find(row => row.player_a_id === player || row.player_b_id === player) ?? null;
 }
 
 export function subscribeGamble(
