@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { SUBJECTS, type Subject } from '@/lib/questions';
+import HeistSkyline from '@/components/heist-skyline';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
 import { celebrate } from '@/lib/confetti';
 import { useJuice, TimerBar, atEvent, type JuiceAt } from '@/components/juice';
-import { VaultBoard } from '@/components/heist-vault';
+import { briefing, exitDelay, laserHit, lootEstimate, moveRaider, type Point } from '@/lib/heist-run';
+import { VaultBoard, Scout, Sentry } from '@/components/heist-vault';
 import {
   heistQuickJoin, heistJoin, heistRejoin, heistState, heistSubmit, heistStart, heistAdvance, heistResults,
   heistMe, heistPlaceTrap, heistGetTraps, heistRaidStart, heistRaidEnd, heistLeaderboard,
@@ -19,36 +21,10 @@ import {
 } from '@/lib/heist';
 import { startHeartbeat, saveArenaSession, loadArenaSession, clearArenaSession, type ArenaSession } from '@/lib/presence';
 
-const VAULT = 'linear-gradient(165deg,#16182a 0%,#243d5e 55%,#a87f3f 140%)';
+const VAULT = 'radial-gradient(ellipse at top, #223e5f, #101c34 64%, #0c1527)';
 const TEAM = { a: { name: 'Crimson', color: '#c47b8a', deep: '#9c5c6e' }, b: { name: 'Violet', color: '#8a86d6', deep: '#4e4068' } };
 const B = HEIST_BOARD;
 
-// ── Deterministic lasers — pure functions of wall-clock seconds, so every ──
-// client computes the same sweep with zero sync traffic (design doc §8.2).
-const l1x = (t: number) => 50 + 33 * Math.sin(t * 0.9);         // room 1: sweeping bar
-const l2a = (t: number) => t * 1.1;                              // room 2: rotating beam
-const l3a = (t: number) => -t * 1.6;                             // room 3: twin beams
-function distToRay(px: number, py: number, cx: number, cy: number, ang: number, len: number) {
-  const dx = Math.cos(ang), dy = Math.sin(ang);
-  const s = Math.max(0, Math.min(len, (px - cx) * dx + (py - cy) * dy));
-  return Math.hypot(px - (cx + dx * s), py - (cy + dy * s));
-}
-function laserHit(px: number, py: number, t: number): boolean {
-  if (py > 63 && py < B.entryY) return Math.abs(px - l1x(t)) < 2.2;
-  if (py > 39 && py < 61) return distToRay(px, py, 50, 50, l2a(t), 20) < 2.2;
-  if (py < 37) return distToRay(px, py, 50, 20, l3a(t), 15) < 2.2 || distToRay(px, py, 50, 20, l3a(t) + Math.PI, 15) < 2.2;
-  return false;
-}
-function hitsWall(x: number, y: number): boolean {
-  const r = B.playerR;
-  if (x < r || x > 100 - r || y < r || y > 100 - r) return true;
-  for (const w of B.walls) {
-    const cx = Math.max(w.x, Math.min(w.x + w.w, x));
-    const cy = Math.max(w.y, Math.min(w.y + w.h, y));
-    if (Math.hypot(x - cx, y - cy) < r) return true;
-  }
-  return false;
-}
 function boardCoords(e: { clientX: number; clientY: number; currentTarget: SVGSVGElement }) {
   const r = e.currentTarget.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 };
@@ -63,6 +39,7 @@ export default function HeistPage() {
   const sb = useMemo(() => createClient(), []);
   const { user } = useUser();
   const juice = useJuice();
+  const [practice, setPractice] = useState(false);
   const [alias, setAlias] = useState('');
   const [subject, setSubject] = useState<Subject>('biology');
   const [year, setYear] = useState<11 | 12>(12);
@@ -320,12 +297,30 @@ export default function HeistPage() {
 
   const secs = (target: string | null, add = 0) => target ? Math.max(0, Math.ceil((new Date(target).getTime() + add - now) / 1000)) : 0;
 
+  if (practice && !room) return <Rehearsal exit={() => setPractice(false)} />;
+
   // PICK
   if (!room) {
     return (
       <Vault>
-        <h1 className="text-3xl font-display font-extrabold">🥷 Heist</h1>
-        <p className="text-white/60 mt-1 text-sm">Answer questions to bank gold and charge energy — then break into the other team&apos;s vault and rob it in person. Laptop + keyboard recommended.</p>
+        <Link href="/games" className="text-sm text-teal-200">← All games</Link>
+        <header className="relative mt-4 flex h-32 flex-col justify-center overflow-hidden rounded-2xl border border-sky-200/20 pl-5">
+          <HeistSkyline />
+          <p className="relative text-xs font-bold tracking-widest text-teal-200">HSC LEGENDS</p>
+          <h1 className="relative text-5xl font-black">Heist</h1>
+        </header>
+        <p className="mt-2 text-sm text-slate-200">Answer questions to build energy. Defend your team’s gold or raid the other vault.</p>
+        <button onClick={() => setPractice(true)} disabled={busy} className="mt-5 flex items-center gap-4 rounded-2xl border border-teal-300/40 bg-teal-950/70 p-4 text-left">
+          <svg viewBox="0 0 64 64" aria-hidden className="size-16 shrink-0">
+            <rect x="1" y="1" width="62" height="62" rx="10" fill="#0b192b" stroke="#6097ac"/>
+            <circle cx="32" cy="32" r="24" stroke="#80d5d6" strokeWidth="5" fill="#214159"/>
+            <circle cx="32" cy="32" r="17" stroke="#9afbe7" strokeWidth="3" strokeDasharray="2 5" fill="#0d2335"/>
+            <path d="M32 14V50M16 23L48 41M16 41L48 23" stroke="#ffca69" strokeWidth="4" strokeLinecap="round"/>
+            <circle cx="32" cy="32" r="7" fill="#fae2a7" stroke="#c78e40" strokeWidth="3"/>
+          </svg>
+          <span><b className="block text-lg text-teal-100">Solo practice →</b><span className="text-sm text-slate-200">Three physics questions, then a 45-second raid. No sign-in.</span></span>
+        </button>
+        <h2 className="mt-6 font-bold">Team game</h2>
         {resume && (
           <button onClick={() => rejoin(resume)} disabled={busy}
             className="mt-5 w-full rounded-2xl border border-gold/60 bg-gold/20 px-4 py-3 text-left active:translate-y-0.5 disabled:opacity-40">
@@ -334,23 +329,23 @@ export default function HeistPage() {
           </button>
         )}
 
-        <input value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Your name" maxLength={20}
-          className="mt-5 w-full rounded-xl bg-white/10 border border-white/20 px-4 py-3 text-white placeholder-white/40 outline-none focus:border-white/50" />
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        <input aria-label="Your name" value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Your name" maxLength={20}
+          className="mt-5 w-full rounded-xl bg-white/10 border border-white/20 px-4 py-3 text-white placeholder-white/70 outline-none focus:border-white/50" />
+        <div className="mt-3 flex flex-wrap gap-2">
           {SUBJECTS.map((s) => (
-            <button key={s.id} onClick={() => setSubject(s.id)} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold ${subject === s.id ? 'bg-white text-ink' : 'bg-white/10 text-white/80'}`}>{s.label}</button>
+            <button key={s.id} aria-pressed={subject === s.id} onClick={() => setSubject(s.id)} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold ${subject === s.id ? 'bg-white text-ink' : 'bg-white/10 text-white/80'}`}>{s.label}</button>
           ))}
         </div>
         <div className="mt-2 flex gap-2">
-          {[11, 12].map((y) => (<button key={y} onClick={() => setYear(y as 11 | 12)} className={`rounded-full px-3 py-1 text-sm font-semibold ${year === y ? 'bg-gold text-ink' : 'bg-white/10 text-white/80'}`}>Year {y}</button>))}
+          {[11, 12].map((y) => (<button key={y} aria-pressed={year === y} onClick={() => setYear(y as 11 | 12)} className={`rounded-full px-3 py-1 text-sm font-semibold ${year === y ? 'bg-gold text-ink' : 'bg-white/10 text-white/80'}`}>Year {y}</button>))}
         </div>
-        <button onClick={quickPlay} disabled={busy || !alias.trim()} className="mt-6 w-full rounded-2xl bg-gold text-ink px-6 py-5 text-lg font-display font-extrabold active:translate-y-0.5 disabled:opacity-40" style={{ boxShadow: '0 4px 0 #a87f3f' }}>🥷 Quick Play</button>
+        <button onClick={quickPlay} disabled={busy || !alias.trim()} className="mt-6 w-full rounded-2xl bg-gold text-ink px-6 py-5 text-lg font-display font-extrabold active:translate-y-0.5 disabled:opacity-40" style={{ boxShadow: '0 4px 0 #a87f3f' }}>Quick Play</button>
         <div className="mt-4 flex gap-2">
-          <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6))} placeholder="CODE" className="flex-1 rounded-xl bg-white/10 border border-white/20 px-4 py-2.5 tracking-[0.2em] text-white placeholder-white/40 outline-none focus:border-white/50" />
+          <input aria-label="Game code" value={joinCode} onChange={(e) => setJoinCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6))} placeholder="CODE" className="min-w-0 flex-1 rounded-xl bg-white/10 border border-white/20 px-4 py-2.5 tracking-[0.2em] text-white placeholder-white/70 outline-none focus:border-white/50" />
           <button onClick={joinByCode} disabled={busy || joinCode.length < 6 || !alias.trim()} className="rounded-xl bg-white/15 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">Join</button>
         </div>
         {err && <p className="mt-3 text-rose-300 text-sm">{err}</p>}
-        <Link href="/" className="mt-6 text-center text-sm text-white/50 underline">Home</Link>
+        <Link href="/" className="mt-6 text-center text-sm text-white/80 underline">Home</Link>
       </Vault>
     );
   }
@@ -411,7 +406,7 @@ export default function HeistPage() {
             <ol className="mt-2 space-y-1.5">
               {leaders.slice(0, 5).map((l, i) => (
                 <li key={i} className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-sm ${l.is_me ? 'bg-gold/25 border border-gold/60' : 'bg-white/5'}`}>
-                  <span>#{i + 1} {l.alias}{l.is_me ? ' (you)' : ''} <span className="text-white/40 text-xs">· {l.games} heists · {l.wins} wins</span></span>
+                  <span>#{i + 1} {l.alias}{l.is_me ? ' (you)' : ''} <span className="text-white/70 text-xs">· {l.games} heists · {l.wins} wins</span></span>
                   <span className="tabular-nums font-bold text-gold">{l.stolen}g stolen</span>
                 </li>
               ))}
@@ -434,8 +429,8 @@ export default function HeistPage() {
 
   return (
     <Vault wide>
-      {juice.overlay}
-      <div className={juice.shakeClass}>
+      {!raid && juice.overlay}
+      <div className={raid ? undefined : juice.shakeClass}>
         <div className="flex items-center justify-between text-sm gap-4">
           <span className="text-white/60 whitespace-nowrap">Q{(st?.round ?? 0) + 1}/{st?.total ?? 0}</span>
           <div className="flex-1"><TimerBar secondsLeft={tLeft} totalSeconds={st?.per_q_seconds ?? 18} trackClass="bg-black/30" /></div>
@@ -446,9 +441,9 @@ export default function HeistPage() {
           <div className="lg-pop mt-2 rounded-xl border border-gold bg-gold/25 px-3 py-1.5 text-center font-display font-extrabold text-gold">{callout}</div>
         )}
 
-        <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1fr)_440px] items-start">
+        <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_440px] items-start">
           {/* Quiz pane — the engine. Raiding costs you these questions. */}
-          <div className={raid ? 'opacity-40 pointer-events-none select-none' : ''}>
+          <div className={raid ? 'hidden lg:block opacity-40 pointer-events-none select-none' : ''}>
             {raid ? (
               <p className="mb-2 text-center font-display font-extrabold text-gold">🥷 You&apos;re inside their vault — your crew is answering without you!</p>
             ) : null}
@@ -466,13 +461,14 @@ export default function HeistPage() {
                 {answered.correct ? `+${answered.points}g banked · +⚡ energy` : '✗ Wrong — +5⚡ for trying'}
               </p>
             )}
-            <p className="mt-3 text-center text-xs text-white/35">Keys 1–4 answer · WASD moves during a raid</p>
+            <p className="mt-3 text-center text-xs text-white/70">Keys 1–4 answer · Tap or use WASD during raids</p>
             {err && <p className="mt-3 text-rose-300 text-sm text-center">{err}</p>}
           </div>
 
           {/* Action pane — defend by default; flips to the enemy vault during a raid. */}
           <div className={`rounded-2xl border p-3 ${alarmed > 0 && !raid ? 'border-rose-400/80' : 'border-white/15'} bg-black/25`}
             style={alarmed > 0 && !raid ? { boxShadow: '0 0 0 3px rgba(251,113,133,0.25), 0 0 24px rgba(251,113,133,0.35)' } : undefined}>
+            {!raid && <>
             <EnergyBar energy={me.energy} />
             <div className="mt-2 flex gap-2">
               <button onClick={startRaid} disabled={!canRaid || busy}
@@ -485,6 +481,7 @@ export default function HeistPage() {
                 ⚡ SENTRY · {HEIST_COST.sentry}⚡
               </button>
             </div>
+            </>}
             {raid ? (
               <RaidGame key={raid.raid_id} raid={raid} player={player} alias={alias} enemyVault={enemyVault}
                 sendPos={(p) => liveRef.current?.sendPos(p)} spotsRef={spotsRef}
@@ -501,9 +498,84 @@ export default function HeistPage() {
   );
 }
 
+const trainingRaid: HeistRaid = {
+  raid_id: 'practice', started_at: '', target_team: 'b', energy: 0, traps: [],
+};
+
+function Rehearsal({ exit }: { exit: () => void }) {
+  const [index, setIndex] = useState(0);
+  const [pick, setPick] = useState<number | null>(null);
+  const [charges, setCharges] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState('');
+  const spots = useRef(new Map<string, Spot>());
+  const q = briefing[index];
+
+  if (running) return (
+    <Vault>
+      <RaidGame raid={trainingRaid} player="" alias="" enemyVault={1000} spotsRef={spots} sendPos={() => {}}
+        practiceCharges={charges}
+        onEnd={(outcome, count, _catcher, _trap, cause) => {
+          setRunning(false);
+          setResult(outcome === 'banked' ? `Escaped with ${lootEstimate(1000, count)} practice gold`
+            : cause === 'laser' ? 'Caught by a laser' : 'Run ended');
+        }} />
+    </Vault>
+  );
+
+  return (
+    <Vault>
+      <button onClick={exit} className="self-start py-2 text-sm text-teal-200">← Back to Heist</button>
+      <p className="mt-4 text-xs font-bold tracking-widest text-amber-200">SOLO PRACTICE · PHYSICS</p>
+      <h1 className="mt-2 text-2xl font-black">{result || (q ? 'Charge your scanner' : 'Plan your escape')}</h1>
+      {q ? (
+        <>
+          <p className="mt-2 text-sm text-slate-200">Each correct answer gives you one 3-second laser pause. Practice has no account rewards.</p>
+          <p className="mt-5 text-sm font-semibold text-teal-200">Question {index+1}/{briefing.length} · Pauses earned {charges}</p>
+          <h2 className="mt-3 text-lg font-bold">{q.stem}</h2>
+          <div className="mt-4 grid gap-3">
+            {q.options.map((option,i) => (
+              <AnswerTile key={i} index={i} disabled={pick !== null}
+                reveal={pick === null ? null : i === q.answer ? 'correct' : i === pick ? 'wrong' : 'dim'}
+                onClick={() => { setPick(i); if (i === q.answer) setCharges(n => n + 1); }}>{option}</AnswerTile>
+            ))}
+          </div>
+          {pick !== null && (
+            <div className="mt-5 rounded-xl bg-black/25 p-4">
+              <p role="status"><b>{pick === q.answer ? 'Correct! +1 pause.' : 'Not quite.'}</b> {q.why}</p>
+              <button autoFocus onClick={() => { setIndex(i => i+1); setPick(null); }}
+                className="mt-3 w-full rounded-xl bg-teal-200 py-3 font-bold text-slate-950">{index + 1 === briefing.length ? 'Plan your route' : 'Next question'}</button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="mt-4 rounded-2xl bg-slate-950/45 p-4 text-sm leading-relaxed">
+            <p className="font-bold text-teal-200">45 seconds · {charges} laser pauses</p>
+            <ol className="mt-3 list-decimal space-y-2 pl-4">
+              <li>Tap a destination or use arrow keys. Steer through the gaps in the walls.</li>
+              <li>Stay clear of red beams. Use Pause or P for a 3-second opening. Tap again to extend it. The clock keeps running.</li>
+              <li>Stop on a gold pad. Hold Grab or Space for {B.grabSeconds}s.</li>
+              <li>Return to the green exit below or risk another pad. Each haul slows you down.</li>
+            </ol>
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {[1,2,3].map(n => <div key={n} className="rounded-xl bg-white/10 p-2 text-center">
+                {n} {n === 1 ? 'pad' : 'pads'}<b className="block text-lg text-amber-200">{lootEstimate(1000,n)}g</b>
+              </div>)}
+            </div>
+          </div>
+          <button onClick={() => setRunning(true)} className="mt-5 rounded-xl bg-amber-300 p-4 font-bold text-slate-950">{result ? 'Retry raid' : 'Enter vault'}</button>
+          {result && <button onClick={() => { setResult(''); setIndex(0); setCharges(0); }} className="mt-2 py-3 font-bold text-teal-200">Redo physics questions</button>}
+        </>
+      )}
+    </Vault>
+  );
+}
+
 // ── The raid: WASD through their vault. All hazards resolve on THIS client ──
 // (the raider's view is authoritative; the server clamps the stakes).
-function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd }: {
+function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd, practiceCharges }: {
+  practiceCharges?: number;
   raid: HeistRaid; player: string; alias: string; enemyVault: number;
   sendPos: (p: LivePos) => void;
   spotsRef: React.RefObject<Map<string, Spot>>;
@@ -512,16 +584,33 @@ function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd }:
   // Mutable simulation lives in a ref (touched only inside effects); each
   // frame publishes an immutable render snapshot through setView.
   const [view, setView] = useState(() => ({
+    target: null as Point | null, wait: 0, charges: practiceCharges ?? 0, pause: 0,
     x: 50, y: 93, tSec: 0, timeLeft: B.raidSeconds as number,
     grabbed: [] as number[], grabPad: -1, grabT: 0, det: 0, spots: [] as Spot[],
   }));
   const eng = useRef({
+    target: null as Point | null, holding: false, charges: practiceCharges ?? 0, offUntil: 0,
     x: 50, y: 93, keys: new Set<string>(),
     grabbed: [] as number[], grabPad: -1, grabT: 0,
     det: 0, detBy: null as string | null,
     leftEntry: false, done: false, lastSend: 0, last: 0, t0: 0,
   });
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.scrollIntoView({block: 'nearest'}); }, []);
   const endRef = useRef(onEnd);
+  function bail() {
+    if (eng.current.done) return;
+    eng.current.done = true;
+    endRef.current('expired', 0, null, null, null);
+  }
+  function pause() {
+    const s = eng.current;
+    const now = Date.now();
+    if (s.charges > 0 && !s.done) {
+      s.charges--;
+      s.offUntil = Math.max(s.offUntil, now) + 3000;
+    }
+  }
   useEffect(() => { endRef.current = onEnd; });
 
   useEffect(() => {
@@ -531,13 +620,22 @@ function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd }:
     };
     const dn = (e: KeyboardEvent) => {
       const k = KEYMAP[e.key.toLowerCase()];
-      if (k) { eng.current.keys.add(k); e.preventDefault(); }
-      if (e.key === 'Escape' && !eng.current.done) { eng.current.done = true; endRef.current('expired', 0, null, null, null); }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (k) {
+        if (k !== 'grab') eng.current.target = null;
+        eng.current.keys.add(k); e.preventDefault();
+      }
+      if (e.key.toLowerCase() === 'p' && !e.repeat) pause();
+      if (e.key === 'Escape') bail();
     };
     const up = (e: KeyboardEvent) => { const k = KEYMAP[e.key.toLowerCase()]; if (k) eng.current.keys.delete(k); };
+    const clear = () => {
+      eng.current.keys.clear(); eng.current.target = null; eng.current.holding = false;
+    };
+    window.addEventListener('blur', clear);
     window.addEventListener('keydown', dn);
     window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); };
+    return () => { window.removeEventListener('blur', clear); window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); };
   }, []);
 
   useEffect(() => {
@@ -561,17 +659,16 @@ function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd }:
       let vx = 0, vy = 0;
       if (s.keys.has('up')) vy -= 1; if (s.keys.has('down')) vy += 1;
       if (s.keys.has('left')) vx -= 1; if (s.keys.has('right')) vx += 1;
-      if (vx || vy) {
-        const n = Math.hypot(vx, vy), sp = (25 - 2.5 * s.grabbed.length) * dt;
-        const nx = s.x + (vx / n) * sp, ny = s.y + (vy / n) * sp;
-        if (!hitsWall(nx, s.y)) s.x = nx;
-        if (!hitsWall(s.x, ny)) s.y = ny;
-      }
+      const next = moveRaider(s, { x: vx, y: vy }, s.grabbed.length, dt, s.target);
+      const stopped = next.x === s.x && next.y === s.y;
+      s.x = next.x; s.y = next.y;
+      if (s.target && (stopped || Math.hypot(s.x - s.target.x, s.y - s.target.y) < .01)) s.target = null;
+      const remainingPause = Math.max(0, Math.ceil((s.offUntil - Date.now()) / 1000));
       if (s.y < B.entryY - 3) s.leftEntry = true;
 
       // hazards — resolved here, on the raider's client
       if (elapsed > B.raidSeconds) { s.done = true; endRef.current('expired', 0, null, null, null); return; }
-      if (s.y < B.entryY && laserHit(s.x, s.y, tSec)) return finish('caught', null, null, 'laser');
+      if (!remainingPause && s.y < B.entryY && laserHit(s.x, s.y, tSec)) return finish('caught', null, null, 'laser');
       for (const t of raid.traps) {
         if (Math.hypot(s.x - t.x, s.y - t.y) < B.sentryR + B.playerR) return finish('caught', null, t.id, 'sentry');
       }
@@ -587,19 +684,21 @@ function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd }:
       s.det = lit ? s.det + dt : Math.max(0, s.det - dt * 0.8);
       if (s.det >= B.catchSeconds) return finish('caught', s.detBy, null, 'spotlight');
 
-      // grab: hold SPACE on an uncracked pad
+      // Hold the touch control or Space on an uncracked pad.
       let padIdx = -1;
       for (let i = 0; i < B.pads.length; i++) {
         if (!s.grabbed.includes(i) && Math.hypot(s.x - B.pads[i].x, s.y - B.pads[i].y) < B.padR) { padIdx = i; break; }
       }
-      if (padIdx >= 0 && s.keys.has('grab')) {
+      if (padIdx >= 0 && (s.keys.has('grab') || s.holding)) {
         if (s.grabPad !== padIdx) { s.grabPad = padIdx; s.grabT = 0; }
         s.grabT += dt;
         if (s.grabT >= B.grabSeconds) { s.grabbed.push(padIdx); s.grabPad = -1; s.grabT = 0; }
       } else { s.grabPad = -1; s.grabT = 0; }
 
       // escape with loot = banked
-      if (s.leftEntry && s.y >= B.entryY && s.grabbed.length > 0) { s.done = true; endRef.current('banked', s.grabbed.length, null, null, null); return; }
+      const atExit = s.leftEntry && s.y >= B.entryY && s.grabbed.length > 0;
+      const wait = atExit ? exitDelay(elapsed, s.grabbed.length) : 0;
+      if (atExit && !wait) { s.done = true; endRef.current('banked', s.grabbed.length, null, null, null); return; }
 
       // broadcast ~10Hz
       if (tms - s.lastSend > 100) {
@@ -608,6 +707,7 @@ function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd }:
       }
       const spotCut = Date.now() - 600;
       setView({
+        wait, target: s.target, charges: s.charges, pause: remainingPause,
         x: s.x, y: s.y, tSec, timeLeft: Math.max(0, Math.ceil(B.raidSeconds - elapsed)),
         grabbed: [...s.grabbed], grabPad: s.grabPad, grabT: s.grabT, det: s.det,
         spots: [...(spotsRef.current?.values() ?? [])].filter((sp) => sp.team === raid.target_team && sp.ts >= spotCut),
@@ -619,35 +719,55 @@ function RaidGame({ raid, player, alias, enemyVault, sendPos, spotsRef, onEnd }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const carryPct = view.grabbed.reduce((a, i) => a + B.pads[i].pct, 0);
-  const carryEst = Math.max(5 * view.grabbed.length, Math.floor((enemyVault * carryPct) / 100));
+  const rooms = view.grabbed.length;
+  const carry = lootEstimate(enemyVault, rooms);
   const enemy = TEAM[raid.target_team];
+  const onPad = B.pads.some((p,i) => !view.grabbed.includes(i) && Math.hypot(view.x-p.x,view.y-p.y)<B.padR);
+  const goal = view.wait ? `Exit opens in ${view.wait}s · Stay here`
+    : onPad ? 'Hold Grab or Space to collect'
+    : rooms ? 'Return to the green exit or risk another pad'
+    : 'Tap to move or use arrows · Reach a gold pad';
+  function steer(e: React.PointerEvent<SVGSVGElement>) {
+    const p = boardCoords(e);
+    const clamp = (v: number) => Math.max(B.playerR, Math.min(100-B.playerR, v));
+    eng.current.target = { x: clamp(p.x), y: clamp(p.y) };
+  }
+  function release() { eng.current.holding = false; }
 
   return (
-    <div className="mt-3">
-      <div className="flex items-center justify-between text-xs font-bold">
-        <span style={{ color: enemy.color }}>BREAKING INTO {enemy.name.toUpperCase()}&apos;S VAULT</span>
-        <span className={`tabular-nums ${view.timeLeft <= 10 ? 'text-rose-300 fx-urgent' : 'text-white/70'}`}>⏱ {view.timeLeft}s</span>
+    <section ref={panel} className="mx-auto w-full max-w-[min(440px,65dvh)] py-1">
+      <div className="flex items-center justify-between text-sm font-bold">
+        <span className="text-teal-200">{practiceCharges !== undefined ? 'Practice' : enemy.name + ' vault'}</span>
+        <span className="text-amber-200">{rooms}/3 · ~{carry}g</span>
+        <span className={view.timeLeft <= 10 ? 'text-rose-300' : 'text-white'}>{view.timeLeft}s</span>
       </div>
-      <VaultBoard
-        tSec={view.tSec}
-        teamColor={enemy.color}
-        grabbed={view.grabbed}
-        raiderX={view.x}
-        raiderY={view.y}
+      <VaultBoard tSec={view.tSec} teamColor={enemy.color} grabbed={view.grabbed}
+        raiderX={view.x} raiderY={view.y} target={view.target} paused={view.pause > 0}
         grabProgress={view.grabPad >= 0 ? view.grabT / B.grabSeconds : 0}
         detectionProgress={view.det / B.catchSeconds}
-        onPointerMove={undefined}
-        onClick={undefined}
-      >
+        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); steer(e); }}
+        onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) steer(e); }}>
         {raid.traps.map((t) => <Sentry key={t.id} x={t.x} y={t.y} color={enemy.color} />)}
         {view.spots.map((sp) => <Spotlight key={sp.player} x={sp.x} y={sp.y} />)}
       </VaultBoard>
-      <div className="mt-1.5 flex items-center justify-between text-xs text-white/70">
-        <span>{view.grabbed.length > 0 ? <>💰 carrying ~<b className="text-gold">{carryEst}g</b> — escape out the bottom!</> : 'Hold SPACE on a gold pad to crack it'}</span>
-        <span className="text-white/40">ESC bails</span>
+      <p role="status" className="my-2 min-h-8 text-center text-xs font-bold text-teal-100">{goal}</p>
+      <div className="flex gap-2 text-sm font-bold">
+        <button type="button" onClick={bail} className="rounded-xl border border-slate-500 px-3">Exit run</button>
+        {practiceCharges !== undefined &&
+          <button type="button" disabled={!view.charges} onClick={pause}
+            className="flex-1 rounded-xl bg-teal-200 py-3 text-slate-950 disabled:bg-slate-400">
+            {view.pause > 0 ? `Off ${view.pause}s · ${view.charges} left` : `Pause · ${view.charges}`}
+          </button>}
+        <button type="button" onContextMenu={e => e.preventDefault()}
+          onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); eng.current.holding = true; }}
+          onLostPointerCapture={release} onPointerUp={release} onPointerCancel={release}
+          onKeyDown={e => { if (e.key === 'Enter') eng.current.holding = true; }}
+          onKeyUp={release} onBlur={release} aria-label="Grab gold"
+          className="min-h-12 flex-1 touch-none select-none rounded-xl bg-amber-300 text-slate-950 active:bg-amber-100">
+          {view.grabPad >= 0 ? Math.floor(view.grabT/B.grabSeconds*100) + '%' : 'Grab'}
+        </button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -659,7 +779,20 @@ function DefenseBoard({ myTeam, player, traps, placing, alarmed, intrudersRef, s
   onPlace: (x: number, y: number) => void;
 }) {
   const mouse = useRef<{ x: number; y: number } | null>(null);
-  const lastSend = useRef(0);
+
+  // Held pointers must refresh before the raider drops stale positions.
+  // Keep the same broadcast budget for both mouse and touch.
+  useEffect(() => {
+    if (placing) return;
+    const timer = window.setInterval(() => {
+      const p = mouse.current;
+      if (p && !document.hidden) sendSpot({player, team: myTeam, ...p});
+    }, 100);
+    const stop = () => { mouse.current = null; };
+    window.addEventListener('blur', stop);
+    return () => { window.clearInterval(timer); window.removeEventListener('blur', stop); };
+  }, [placing, player, myTeam, sendSpot]);
+
   // Per-frame render snapshot (lasers animate; intruders arrive via broadcast refs).
   const [view, setView] = useState(() => ({
     tSec: 0, intruders: [] as Intruder[], mouse: null as { x: number; y: number } | null,
@@ -687,28 +820,24 @@ function DefenseBoard({ myTeam, player, traps, placing, alarmed, intrudersRef, s
   return (
     <div className="mt-3">
       <div className="flex items-center justify-between text-xs font-bold">
-        <span style={{ color: mine.color }}>{mine.name.toUpperCase()}&apos;S VAULT {placing ? '— click to place a sentry' : ''}</span>
+        <span style={{ color: mine.color }}>{mine.name.toUpperCase()}&apos;S VAULT {placing ? '— tap to place a sentry' : ''}</span>
         {alarmed
           ? <span className="text-rose-300 fx-urgent">🚨 INTRUDER — spotlight them!</span>
-          : <span className="text-white/40">🔦 mouse = spotlight</span>}
+          : <span className="text-white/70">Drag to aim</span>}
       </div>
       <VaultBoard
         tSec={view.tSec}
         teamColor={mine.color}
         grabbed={[]}
-        onPointerMove={(e) => {
-          const c = boardCoords(e);
-          mouse.current = c;
-          const t = Date.now();
-          if (!placing && t - lastSend.current > 100) { lastSend.current = t; sendSpot({ player, team: myTeam, x: c.x, y: c.y }); }
-        }}
+        onPointerDown={e => { mouse.current = boardCoords(e); }}
+        onPointerLeave={() => { mouse.current = null; }}
+        onPointerMove={e => { mouse.current = boardCoords(e); }}
         onClick={(e) => { if (placing) { const c = boardCoords(e); onPlace(c.x, c.y); } }}
       >
         {traps.map((t) => <Sentry key={t.id} x={t.x} y={t.y} color={mine.color} />)}
         {view.intruders.map((p) => (
           <g key={p.raid}>
-            <circle cx={p.x} cy={p.y} r={B.playerR} fill="#fff" stroke="#16182a" strokeWidth={0.8} />
-            {p.rooms > 0 && <circle cx={p.x} cy={p.y} r={B.playerR + 1} fill="none" stroke="#ffd34d" strokeWidth={0.9} />}
+            <Scout x={p.x} y={p.y} carrying={p.rooms > 0} />
             {p.det > 0 && (
               <circle cx={p.x} cy={p.y} r={B.playerR + 2.2} fill="none" stroke="#ff5555" strokeWidth={1}
                 strokeDasharray={`${p.det * 2 * Math.PI * (B.playerR + 2.2)} 999`} />
@@ -724,22 +853,12 @@ function DefenseBoard({ myTeam, player, traps, placing, alarmed, intrudersRef, s
       </VaultBoard>
       <div className="mt-1.5 flex items-center justify-between text-xs text-white/70">
         <span>⚡ {traps.length}/6 sentries live</span>
-        <span className="text-white/40">{view.intruders.length > 0 ? 'Hold the beam on them to catch!' : 'All quiet…'}</span>
+        <span className="text-white/70">{view.intruders.length > 0 ? 'Hold the beam on them to catch!' : 'All quiet…'}</span>
       </div>
     </div>
   );
 }
 
-
-function Sentry({ x, y, color }: { x: number; y: number; color: string }) {
-  return (
-    <g>
-      <circle cx={x} cy={y} r={B.sentryR} fill={color} opacity="0.22" />
-      <circle cx={x} cy={y} r={B.sentryR} fill="none" stroke={color} strokeWidth="0.6" strokeDasharray="1.6 1.2" />
-      <text x={x} y={y + 1.6} textAnchor="middle" fontSize="4.4">⚡</text>
-    </g>
-  );
-}
 
 function Spotlight({ x, y }: { x: number; y: number }) {
   return (
@@ -788,7 +907,7 @@ function Vault({ children, wide = false }: { children: React.ReactNode; wide?: b
   return (
     <main className="flex flex-1 flex-col w-full text-white" style={{ background: VAULT }}>
       <div
-        className={`flex flex-1 flex-col w-full mx-auto px-6 pt-12 pb-10 ${
+        className={`flex flex-1 flex-col w-full mx-auto px-4 pt-5 pb-8 ${
           wide ? 'max-w-md md:max-w-6xl md:justify-center md:px-12' : 'max-w-md'
         }`}
       >

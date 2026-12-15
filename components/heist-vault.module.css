@@ -1,0 +1,19 @@
+.board {
+  width:100%; aspect-ratio:1; display:block; margin-top:8px;
+  touch-action:none; user-select:none; border-radius:16px;
+  box-shadow:0 0 0 1px #a1b6e457, 0 6px 18px #02061170;
+  background:#0a1626;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pulse { animation: glow 1.6s ease-in-out infinite alternate; }
+  .opened { transform-box:fill-box; transform-origin:center; animation:pop .38s ease-out; }
+  .target { animation: glow .55s ease-in-out infinite alternate; }
+  .drone { transform-box:fill-box; transform-origin:center; animation:spin 5s linear infinite; }
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes glow { from { opacity:.45; } to { opacity:1; } }
+@keyframes pop { 40% { transform:scale(1.45); } }
+@media (prefers-reduced-motion:no-preference) {
+  .search { transform-origin:300px 110px; animation:sweep 6s ease-in-out infinite alternate; }
+}
+@keyframes sweep { from { transform:rotate(-12deg); } to { transform:rotate(46deg); } }
