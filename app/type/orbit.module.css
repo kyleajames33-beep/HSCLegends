@@ -1,0 +1,26 @@
+.scene { width:100%; display:block; border-radius:18px; overflow:hidden; background:#061126; }
+.compact { max-width:320px; margin-inline:auto; }
+.flame { transform-origin: -97px 0; }
+.fault { opacity:.9; }
+@media (prefers-reduced-motion: no-preference) {
+  .planet, .position { transition: transform 1s cubic-bezier(.25,.7,.22,1); }
+  .stars { animation: drift 13s linear infinite alternate; }
+  .land { animation: drift 5s ease-in-out infinite alternate; }
+  .idle { animation: hover 3.8s ease-in-out infinite alternate; }
+  .beacon { animation: beacon 1.5s ease-in-out infinite alternate; }
+  .flame { animation: thrust .38s ease-in-out infinite alternate; }
+  .right .flame { animation: boost 1.2s ease-out; }
+  .right { animation: launch 1.2s ease-out; }
+  .wrong { animation: roll .52s ease-in-out; }
+  .wrong .flame { animation: stall .64s ease-in-out; }
+  .fault { animation: sparks .7s ease-out forwards; }
+}
+@keyframes drift { to { transform:translateX(-58px); } }
+@keyframes beacon { to { opacity:.22; } }
+@keyframes hover { from { transform:translateY(-5px) rotate(-1deg); } to { transform:translateY(7px) rotate(2deg); } }
+@keyframes thrust { to { transform:scale(.79,.88); } }
+@keyframes boost { 35% { transform:scale(2.3,1.4); } }
+@keyframes launch { 20% { transform:translate(-11px,3px) rotate(-6deg); } 54% { transform:translate(42px,-10px); } }
+@keyframes roll { 20% { transform:rotate(8deg); } 58% { transform:rotate(-6deg); } }
+@keyframes stall { 30%,70% { transform:scale(.18); } }
+@keyframes sparks { to { transform:translate(-48px,26px); opacity:0; } }

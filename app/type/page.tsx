@@ -7,11 +7,13 @@ import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, type Question, type Subject } from '@/lib/questions';
 import { gradeRecall } from '@/lib/fuzzy';
-import { celebrate } from '@/lib/confetti';
 import MathText from '@/components/math-text';
 import LessonVideoLink from '@/components/lesson-video-link';
 
-type Phase = 'pick' | 'loading' | 'play' | 'done' | 'error';
+import { Orbit } from './orbit';
+import IonDrive from './flight';
+
+type Phase = 'flight' | 'pick' | 'loading' | 'play' | 'done' | 'error';
 const TARGET = 8; // aim to present ~8 typeable questions
 
 // A "typeable" answer is short and not a full sentence — free-recall works best
@@ -44,11 +46,23 @@ export default function TypeGame() {
   const [err, setErr] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const [original, setOriginal] = useState<{ question: Question; response: string; correct: boolean }[]>([]);
+  const [payment, setPayment] = useState<'guest'|'pending'|'confirmed'|'unknown'>('guest');
+  const run = useRef(0);
+  const locked = useRef(false);
+
   async function start(subject: Subject, year: 11 | 12) {
+    const token = ++run.current;
     setPhase('loading');
+    setOriginal([]);
+    setPayment('guest');
+    locked.current = false;
     try {
       const raw = await getQuizQuestions(sb, { subject, year, count: 12 });
-      const usable = raw.filter(typeable).slice(0, TARGET);
+      if (token !== run.current) return;
+      const usable = raw.filter(typeable)
+        .filter((q,j,list) => list.findIndex(item => item.id===q.id)===j)
+        .slice(0, TARGET);
       if (!usable.length) throw new Error('No short-answer questions found for that selection. Try another.');
       setMisses([]);
       setRetry(false);
@@ -61,6 +75,7 @@ export default function TypeGame() {
       setWasCorrect(false);
       setPhase('play');
     } catch (e) {
+      if (token !== run.current) return;
       setErr(e instanceof Error ? e.message : 'Something went wrong.');
       setPhase('error');
     }
@@ -68,13 +83,16 @@ export default function TypeGame() {
 
   // Autofocus the input on each new question.
   useEffect(() => {
+    if (phase!=='play' || !checked) window.scrollTo(0,0);
     if (phase === 'play' && !checked) inputRef.current?.focus();
   }, [phase, i, checked]);
 
   function submit() {
-    if (checked) return;
+    if (checked || locked.current || !typed.trim()) return;
+    locked.current = true;
     const q = questions[i];
-    const correct = gradeRecall(typed, q.options, q.correct_index);
+    const correct = gradeRecall(typed, q.options, q.correct_index, q.subject === 'chemistry');
+    if (!retry) setOriginal(prev=>[...prev,{ question:q, response:typed, correct }]);
     setWasCorrect(correct);
     setChecked(true);
     if (correct) setScore((s) => s + 1);
@@ -89,6 +107,7 @@ export default function TypeGame() {
   }
 
   function practiceMisses() {
+    locked.current = false;
     setQuestions(misses);
     setMisses([]);
     setRetry(true);
@@ -101,8 +120,20 @@ export default function TypeGame() {
   }
 
   function next() {
-    if (i + 1 >= questions.length) setPhase('done');
-    else {
+    if (!locked.current || !checked) return;
+    locked.current = false;
+    if (i + 1 >= questions.length) {
+      setPhase('done');
+      if (user && !retry) {
+        const token = run.current;
+        setPayment('pending');
+        const settle = (ok: boolean) => {
+          if (token === run.current) setPayment(ok ? 'confirmed' : 'unknown');
+        };
+        sb.rpc('credit_coins', { p_amount: score * 3 + 5, p_reason: 'type_game', p_meta: null })
+          .then(({ error }) => settle(!error), () => settle(false));
+      }
+    } else {
       setI((n) => n + 1);
       setTyped('');
       setChecked(false);
@@ -110,19 +141,17 @@ export default function TypeGame() {
     }
   }
 
-  // On finish: celebrate + credit Sparks (typing is harder, reward a bit more).
-  useEffect(() => {
-    if (phase !== 'done') return;
-    celebrate(score === questions.length && questions.length > 0);
-    if (user && !retry) {
-      sb.rpc('credit_coins', { p_amount: score * 3 + 5, p_reason: 'type_game', p_meta: null }).then(undefined, () => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  if (phase === 'flight') return <IonDrive exit={()=>setPhase('pick')}/>;
 
   if (phase === 'pick' || phase === 'loading') {
     return (
       <SoloSetup title="Type it" description="Recall up to 8 answers from memory. Retry the ones you miss." loading={phase === 'loading'} onStart={start}>
+        <div className="mt-3"><Orbit filled={3}/></div>
+        <button className="w-full text-left rounded-2xl border border-teal-200/50 bg-[#0a1831] p-3 mt-3 disabled:opacity-50"
+          disabled={phase==='loading'} onClick={()=>setPhase('flight')}>
+          <b className="block text-teal-200">Ion Drive →</b>
+          <span className="text-sm">Chemistry · Build formulas to power your ship</span>
+        </button>
       </SoloSetup>
     );
   }
@@ -131,7 +160,7 @@ export default function TypeGame() {
     return (
       <Shell>
         <h1 className="text-xl font-extrabold text-brick">Couldn’t load</h1>
-        <p className="mt-2 text-inksoft">{err}</p>
+        <p role="alert" className="mt-2 text-inksoft">{err}</p>
         <button onClick={() => setPhase('pick')} className="lg-btn lg-btn-primary mt-6 px-5 py-2.5">
           Back
         </button>
@@ -141,9 +170,11 @@ export default function TypeGame() {
 
   if (phase === 'done') {
     const total = questions.length;
+    const firstScore = original.filter(item=>item.correct).length;
     return (
       <Shell>
-        <p className="text-berrydeep font-display font-bold tracking-wide text-sm">{retry ? 'PRACTICE COMPLETE' : 'TYPE IT COMPLETE'}</p>
+        <div className="mb-4"><Orbit state={score===total ? 'right' : 'idle'} progress={6} filled={Math.round(6*score/total)}/></div>
+        <p className="text-plumdeep font-display font-bold tracking-wide text-sm">{retry ? 'PRACTICE COMPLETE' : 'TYPE IT COMPLETE'}</p>
         <h1 className="mt-2 text-6xl font-extrabold text-ink">
           {score}/{total}
         </h1>
@@ -151,15 +182,27 @@ export default function TypeGame() {
           {score === total ? 'Flawless recall. Legend.' : 'Try the missed questions again while they’re fresh.'}
         </p>
 
-        {!retry && user && <div className="lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
-          <div className="text-golddeep font-display font-extrabold text-sm">+{score * 3 + 5} ✨ Sparks</div>
-        </div>}
+        {retry && <p className="text-sm font-bold mt-3">First pass · {firstScore}/{original.length} · Retries are practice only.</p>}
+        {payment!=='guest' && <p role="status" className="lg-card mt-4 p-3 font-bold text-center text-plumdeep">
+          {payment==='confirmed' ? `+${firstScore*3+5} Sparks for the first pass` :
+            payment==='pending' ? 'Confirming Sparks…' : 'Couldn’t confirm Sparks. Check your balance.'}
+        </p>}
         <div className="mt-6 space-y-3">
           {misses.length > 0 && (
             <button onClick={practiceMisses} className="lg-btn lg-btn-berry w-full p-4">
               Retry missed questions ({misses.length}) · Practice only
             </button>
           )}
+          <details className="lg-card px-3 py-1">
+            <summary className="font-bold py-3 cursor-pointer">Review first attempts</summary>
+            {original.map(({ question:item, response, correct })=><div key={item.id} className="border-t border-rule py-3 overflow-x-auto text-sm">
+              <p className="font-bold"><MathText text={item.stem}/></p>
+              <p className="break-words">{correct?'Correct':'Missed'} · You wrote {response}</p>
+              <p className="font-bold text-plumdeep"><MathText text={item.options[item.correct_index]}/></p>
+              <MathText text={item.explanation}/>
+              <LessonVideoLink q={item}/>
+            </div>)}
+          </details>
           <button onClick={() => setPhase('pick')} className="lg-btn lg-btn-primary block w-full px-4 py-4">
             Play again
           </button>
@@ -176,14 +219,18 @@ export default function TypeGame() {
   const answer = q.options[q.correct_index];
   return (
     <Shell>
+      <div className="mb-2">
+        <Orbit compact progress={6*(i+Number(checked))/questions.length} filled={Math.round(6*score/questions.length)}
+          state={checked ? wasCorrect?'right':'wrong':'idle'}/>
+      </div>
       <RoundBar subject={q.subject} label={`Question ${i + 1}/${questions.length}`} stat={`${score} correct`}
         completed={i + Number(checked)} total={questions.length} />
 
       {thin && i === 0 && (
-        <p className="mt-2 text-xs text-muted">Only {questions.length} short-answer question{questions.length === 1 ? '' : 's'} for this pick.</p>
+        <p className="mt-2 text-xs text-inksoft">Only {questions.length} short-answer question{questions.length === 1 ? '' : 's'} for this pick.</p>
       )}
 
-      <h2 className="mt-5 text-xl font-display font-bold leading-snug text-ink">
+      <h2 className="mt-4 text-xl font-display font-bold leading-snug text-ink overflow-x-auto [overflow-wrap:anywhere]">
         <MathText text={q.stem} />
       </h2>
 
@@ -201,7 +248,8 @@ export default function TypeGame() {
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           disabled={checked}
-          autoFocus
+          maxLength={120}
+          autoCorrect="off"
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -216,8 +264,8 @@ export default function TypeGame() {
       </form>
 
       {checked && (
-        <div role="status" className="lg-card mt-5 p-4">
-          <p className={`font-display font-extrabold text-xl ${wasCorrect ? 'text-leaf' : 'text-brick'}`}>
+        <div role="status" className="lg-card mt-5 p-4 overflow-x-auto">
+          <p className={`font-display font-extrabold text-xl ${wasCorrect ? 'text-[#146345]' : 'text-[#a03246]'}`}>
             {wasCorrect ? '✅ Correct!' : '❌ Not quite'}
           </p>
           <p className="mt-1 text-inksoft">
@@ -239,7 +287,7 @@ export default function TypeGame() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex flex-1 flex-col px-6 pt-12 pb-10 max-w-md w-full mx-auto">
+    <main className="flex flex-1 flex-col px-4 pt-3 pb-10 max-w-lg w-full mx-auto">
       {children}
     </main>
   );

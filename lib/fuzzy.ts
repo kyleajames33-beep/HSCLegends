@@ -52,14 +52,28 @@ export function isCloseEnough(typed: string, answer: string): boolean {
   const a = normalise(raw);
   if (!t || !a) return false;
   if (t === a) return true;
+  // Real scientific terms can be a single edit apart, even when the
+  // contrasting term is absent from the question's choices.
+  for (const pair of [['nitrate','nitrite'], ['sulfate','sulfite'], ['sulphate','sulphite'],
+    ['hypertonic','hypotonic'], ['hypertonic','isotonic'], ['proton','photon'], ['ethane','ethene'],
+    ['ethane','ethyne'], ['ethene','ethyne']]) {
+    if (pair.some((word,i)=>a.split(' ').includes(word) && t.split(' ').includes(pair[1-i]))) return false;
+  }
   if (a.length < 5 || /[A-Z]{2}/.test(raw)) return false;
   return levenshtein(t, a) <= Math.min(2, Math.floor(a.length / 5));
 }
 
 // The bank often pairs similar terms. Never award typo credit for a distractor.
-export function gradeRecall(typed: string, options: string[], correctIndex: number) {
+export function gradeRecall(typed: string, options: string[], correctIndex: number, chemistry = false) {
   const answer = options[correctIndex];
+  if (!answer?.trim() || !typed.trim()) return false;
   if (typed.trim() === answer.trim()) return true;
+  // Preserve symbol case even if the alternative (Co vs CO) isn't listed.
+  // Accept standard subscript digits from the chemistry bank on a phone.
+  if (chemistry && /^(?:[A-Z][a-z]?|[()0-9₀-₉])+$/.test(answer.trim()) && /[A-Z]/.test(answer)) {
+    const digits = (s: string) => s.trim().replace(/[₀-₉]/g, d => String(d.charCodeAt(0)-0x2080));
+    return digits(typed) === digits(answer);
+  }
   if (options.some((option, index) =>
     index !== correctIndex && normalise(option) === normalise(typed))) return false;
   return isCloseEnough(typed, answer);

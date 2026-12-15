@@ -8,7 +8,7 @@ const sections: [string, Mode[]][] = [
   ['Quick play', [
     ['play', 'Quick quiz', '10 questions', Zap, '#b44528'],
     ['match', 'Match', 'Timed pairs or freight run', Link2, '#00766e'],
-    ['type', 'Type it', 'Recall from memory', Keyboard, '#6645bd'],
+    ['type', 'Type it', 'Recall or Ion Drive', Keyboard, '#6645bd'],
     ['specimens', 'Specimen Lab', 'Identify & collect', Microscope, '#225db1'],
   ]],
   ['Arena', [
