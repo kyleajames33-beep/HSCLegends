@@ -11,7 +11,7 @@
 .panel button:enabled:active { transform:translateY(2px) }
 .panel header button { background:none; border:0; color:#94f5d9; padding-left:0 }
 .panel .pass,.panel .boost { width:100%; margin:9px 0; padding:9px 12px }
-.panel .pass { min-height:51px }
+.panel .pass { min-height:54px; background-size:cover; background-position:center; text-shadow:0 1px 3px #070f25 }
 .panel .pass small,.stats b { color:#ffdf98 }
 .panel small { font-size:13px; display:block; font-weight:500 }
 .panel .primary { width:100%; color:#10263c; background:#80f6db; border-color:#c0ffed }
@@ -48,9 +48,9 @@
   .panel .choices button { font-size:14px }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .clouds { animation:drift 4.8s ease-in-out }
+  .stack { animation:load .39s ease-out }
+  .fragments { animation:crack .45s 1.54s ease-out both }
   .snow { animation:snow 4s ease-in-out both }
-  .aurora { animation:shimmer 4.4s ease-in-out }
   .travel { animation:ride 2.6s both }
   .swing { animation:sway 2.6s both }
   .collect { animation:collect .38s 1.15s both }
@@ -74,7 +74,9 @@
 @keyframes collect { from { opacity:0; transform:translate(39px,-18px) scale(.6) } to { opacity:1 } }
 @keyframes transfer { from { opacity:1 } to { opacity:0; transform:scale(.2) } }
 @keyframes drop { from { opacity:1 } to { transform:translateY(120px) rotate(60deg); opacity:0 } }
-@keyframes drift { 50% { transform:translateX(44px) } }
 @keyframes snow { from { transform:translate(-20px,-36px) } to { transform:translate(8px,40px) } }
-@keyframes shimmer { 50% { transform:skewX(16deg); opacity:.4 } }
 @keyframes fill { from { transform:scaleX(0) } }
+.car { filter:drop-shadow(0 3px 3px #0e1636aa) }
+.fragments { opacity:0 }
+@keyframes load { from { transform:translateY(-12px); opacity:.3 } 70% { transform:translateY(4px) } }
+@keyframes crack { from { transform:scale(.2); opacity:0 } 20% { opacity:1 } to { transform:scale(1.4); opacity:0 } }

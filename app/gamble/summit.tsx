@@ -3,7 +3,7 @@ import {
   chance, deliver, distribution, legs, optimum, parseGuess, passes, quote, sampleTrips, schedule, score,
   type Flight, type Move, type Receipt,
 } from '@/lib/summit-pact';
-import Scene from './summit-scene';
+import Scene, { valleys } from './summit-scene';
 import s from './summit.module.css';
 
 function feedback({ guess, expected, payout, move, double, odds }:Receipt) {
@@ -228,7 +228,8 @@ export default function Summit({ exit }: { exit:()=>void }) {
         <p>Run four crossings in the teal car. If your rival shares, take half with Share or all with Steal. If they steal, you get nothing.</p>
         <p>Share raises their next chance of sharing by 20 percentage points. Steal lowers it by 30. Double one load per trip.</p>
         <p><strong>Win on expected points.</strong> Reach the target, share at least twice and calculate at least three expected payouts correctly. Random results never decide the win.</p>
-        {passes.map((pass,i)=><button key={pass.name} className={s.pass} onClick={()=>setSite(i)}>
+        {passes.map((pass,i)=><button key={pass.name} className={s.pass}
+          style={{backgroundImage:`linear-gradient(90deg,#111834f5,#111834aa 32%,#11183430 57%,#111834cc 87%,#111834ed),url(/art/alpine/${valleys[i]}.webp)`}} onClick={()=>setSite(i)}>
           <b>{pass.name}</b><small>4 days →</small>
         </button>)}
         <p>Untimed practice · No rewards or rating changes</p>

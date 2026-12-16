@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import type { Deal } from '@/lib/gamble-relay';
 import styles from './relay.module.css';
 
@@ -23,57 +23,41 @@ function Station({ tint }: { tint: string }) {
 }
 
 export const Relay = memo(function Relay({ deal, charged, small, banked }: { banked?: boolean; deal?: Deal; charged?: boolean; small?: boolean }) {
+  const flare = useId();
+  const active = charged || !!deal;
   const lost = deal && deal.mine === 'steal' && deal.theirs === 'steal';
   const tint = lost ? '#ff6868' : charged || deal ? '#fff2ac' : '#dac2ff';
   return <svg aria-hidden="true" viewBox="0 0 560 200" className={`${styles.scene} ${small ? styles.small : ''}`}>
     <defs>
-      <linearGradient id="dusk" x2="0" y2="1">
-        <stop stopColor="#151c46"/><stop offset=".36" stopColor="#654280"/>
-        <stop offset=".65" stopColor="#ed7973"/><stop offset=".83" stopColor="#ffbe79"/><stop offset="1" stopColor="#673958"/>
-      </linearGradient>
-      <linearGradient id="inlet" x2="0" y2="1"><stop stopColor="#a36186"/><stop offset="1" stopColor="#132344"/></linearGradient>
-      <radialGradient id="flare"><stop stopColor="#fff1ae"/><stop offset="1" stopColor="#ffac78" stopOpacity="0"/></radialGradient>
-      <pattern id="lights" width="9" height="7" patternUnits="userSpaceOnUse"><path d="M1 1h3m2 4h1" stroke="#ffcc7f" strokeWidth="1.7"/></pattern>
+      <radialGradient id={flare}><stop stopColor="#fff1ae"/><stop offset="1" stopColor="#ffac78" stopOpacity="0"/></radialGradient>
     </defs>
-    <path fill="url(#dusk)" d="M0 0h560v200H0z"/>
-    {Array.from({length:54},(_,i)=><circle key={i} cx={(i*137)%560} cy={i*i*11%84} r={i%3?0.85:1.45} fill="#ffecd9" opacity={i%2 ? .46 : .87}/>)}
-    <circle cx="280" cy="108" r="95" fill="url(#flare)"/>
-    <circle cx="280" cy="108" r="38" fill="#ffebae"/>
-    <path fill="#ffd5a6" opacity=".43" className={styles.cloud} d="M130 85l42-4 17-7 26 6 47 4Zm167 14 58-7 24-9 55 11-32 4Zm-156 7 97-5 58 6Z"/>
-    <path fill="#8a537b" d="M0 80l94-29 67 52 38-18 31 24 13-6 40 29 58-22 35-27 17 10 54-39 113 45v60H0Z"/>
-    <path fill="#543864" d="M0 76l128 15 85 42 27-13 40 20 38-19 36-5 63-29 43 10 100-27v90H0Z"/>
-    <path fill="url(#inlet)" d="M0 144h560v56H0z"/>
-    {Array.from({length:21},(_,i)=><path key={i} stroke="#ffbb92" opacity={.88-i*.035} strokeWidth="2" d={`M${255+i*23%36} ${146+i*2.6}h${16+i*11%24}`}/>)}
-    {[0,1].map(side=><g key={side} transform={side?'translate(560 0) scale(-1 1)':undefined}>
-      <path d="M0 110l162 12 34 20 45 5-32 6-27 13-182 30Z" fill="#252144"/>
-      {Array.from({length:13},(_,i)=>{
-        const h=10+(i*19+side*7)%27;
-        return <g key={i} transform={`translate(${121+i*9} ${143-h})`}>
-          <path d={`M0 ${h}V0h4v-6h2v6h6v${h}Z`} fill="#292449"/>
-          <rect y="3" x="2" width="8" height={h-4} fill="url(#lights)"/>
-        </g>;
-      })}
-      <path d="M73 58Q128 174 201 108v37m-90-49q38 59 90 12" fill="none" stroke="#261931" strokeWidth="1.75"/>
-      <Station tint={side?'#ffc184':'#78ffe8'}/>
+    <image width="560" height="200" preserveAspectRatio="xMidYMid slice" href="/art/alpine/dusk.webp"/>
+    <image width="560" height="200" preserveAspectRatio="xMidYMid slice" href="/art/alpine/night.webp"
+      className={styles.night} opacity={active?1:0}/>
+    {[false,true].map(right => <g key={String(right)} transform={right?'translate(560 0) scale(-1 1)':undefined}>
+      <Station tint={right?'#ffc184':'#78ffe8'}/>
     </g>)}
     <path d="M94 38Q280 86 466 38" fill="none" stroke="#211c43" strokeWidth="6"/>
     <path d="M94 38Q280 86 466 38" fill="none" stroke={tint} strokeWidth={charged?3:1.5} strokeDasharray={lost?'4 10':'9 3'}/>
     {banked && <g className={styles.deposit}>
-      <circle r="18" fill="url(#flare)"/>
+      <circle r="18" fill={`url(#${flare})`}/>
       <path d="M0-8 8 0 0 8-8 0Z" fill="#ffde8e" stroke="#fffbd6" strokeWidth="2"/>
     </g>}
     <g key={deal?.round ?? String(charged)}>
       {([false,true] as const).map(right=>{
         const flow = deal && !lost && (right ? deal.theirs === 'steal' || deal.mine === 'share' : deal.mine === 'steal' || deal.theirs === 'share');
         return <g key={String(right)} transform={right?'translate(560 0) scale(-1 1)':undefined}>
+          {flow && <g transform="translate(76 38)">
+            <circle className={styles.arrival} r="22" fill="none" stroke={right?'#ffbd85':'#78ffe8'} strokeWidth="4"/>
+          </g>}
           {(!deal||flow) && <g className={flow?styles.send:styles.receive}>
             <path d="M-36 0L0-3V3Z" fill={flow?'#ffe386':'#a9d9ff'} opacity={flow ? .95 : .6}/>
-            <circle cx="0" cy="0" r={charged||flow?15:9} fill="url(#flare)"/>
+            <circle cx="0" cy="0" r={charged||flow?15:9} fill={`url(#${flare})`}/>
             <circle r={flow?6:3} fill="white"/>
           </g>}
         </g>;
       })}
-      <circle cx="280" cy="62" r={charged||deal?31:19} fill="url(#flare)" className={styles.aura}/>
+      <circle cx="280" cy="62" r={charged||deal?31:19} fill={`url(#${flare})`} className={styles.aura}/>
       <path d="M280 44l16 18-16 18-16-18Z" fill="#372341" stroke={tint} strokeWidth="2"/>
       <path fill={tint} d={lost?'M273 58l3-3 4 4 4-4 3 3-4 4 4 4-3 3-4-4-4 4-3-3 4-4Z':'M283 50l-10 14h6l-2 10 10-15h-6Z'}/>
       {lost && Array.from({length:12},(_,i)=><g key={i} transform={`translate(280 62) rotate(${i*30})`}><path d="M0 21v12" stroke={tint} strokeWidth="3" className={styles.spark}/></g>)}

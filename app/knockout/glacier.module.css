@@ -27,14 +27,19 @@
   .lights { animation:ripple 4.8s ease-in-out }
   .level { transition:transform .43s ease-out }
   .wave { animation:wave 1.4s ease-in-out 3 }
-  .rotor { animation:spin 4.8s linear }
+
   .stream { animation:pour .45s ease-out }
   .seal { animation:lift .72s cubic-bezier(.2,.9,.4,1.2) }
   .shake { animation:shake .36s ease-in-out }
 }
 @keyframes wave { 50% { transform:translateX(11px) } }
-@keyframes spin { to { transform:rotate(360deg) } }
-@keyframes ripple { 50% { transform:translate(-16px,-12px); opacity:.4 } }
+
+.lights { opacity:0 }
+@keyframes ripple {
+  from { transform:translate(-15px,22px) }
+  45% { opacity:.72 }
+  to { transform:translate(13px,-32px) }
+}
 @keyframes lift { from { opacity:0; transform:translateY(20px) } }
 @keyframes shake { 25% { transform:translateX(4px) } 75% { transform:translateX(-4px) } }
 @keyframes pour { 0% { opacity:1; stroke-dasharray:0 100 } 55% { opacity:1; stroke-dasharray:100 0 } 100% { opacity:0 } }

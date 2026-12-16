@@ -5,6 +5,12 @@ import AnswerTile from '@/components/answer-tile';
 import { Stage, Decisions, RevealCard, History, primary } from '@/components/gamble-ui';
 import { newRun, rivals, settle, stake, totals, type Run } from '@/lib/gamble-relay';
 import { Relay } from './relay';
+import styles from './relay.module.css';
+
+function Portrait({ name }: { name: string }) {
+  return <span aria-hidden className={styles.portrait}
+    style={{backgroundImage:`url(/art/alpine/${name.toLowerCase()}.webp)`}}/>;
+}
 
 export default function Practice({ exit }: { exit: () => void }) {
   const [run, setRun] = useState<Run | null>(null);
@@ -17,9 +23,12 @@ export default function Practice({ exit }: { exit: () => void }) {
     <h1 className="text-3xl font-black font-display">Choose a rival</h1>
     <p className="text-white/85 text-sm">Six untimed probability puzzles. Aim for <b>300 points</b>, <b>4 correct</b> and <b>2 mutual shares</b>. Practice stays on this device.</p>
     {rivals.map(({ name, tell },i)=><button key={name} onClick={()=>setRun(newRun(i))}
-      className="rounded-2xl bg-white/10 text-left px-4 py-3 border border-white/20 active:bg-white/20">
-      <span className="font-display font-bold text-xl text-gold">{name} →</span>
-      <span className="block text-sm text-white/90">{tell}</span>
+      className={styles.rival}>
+      <Portrait name={name}/>
+      <span>
+        <span className="font-display font-bold text-xl text-gold">{name} →</span>
+        <span className="block text-sm text-white/90">{tell}</span>
+      </span>
     </button>)}
     <button className="py-3 underline" onClick={exit}>Back to Trust or Bust</button>
   </Stage>;
@@ -57,7 +66,9 @@ export default function Practice({ exit }: { exit: () => void }) {
   const displayRound = step === 'reveal' ? round : round + 1;
   return <Stage title={`Round ${displayRound} ${step} ${answer!==null?'answered':''}`}>
     <div className="flex justify-between items-center font-bold">
-      <span>{rival.name} · {displayRound} of {run.deck.length}</span>
+      <span className="flex items-center gap-2 text-sm">
+        <Portrait name={rival.name}/>{rival.name} · {displayRound} of {run.deck.length}
+      </span>
       <button className="px-3 min-h-11 text-sm underline" onClick={exit}>Exit solo</button>
     </div>
     {goals}

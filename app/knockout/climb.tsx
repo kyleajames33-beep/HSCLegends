@@ -53,7 +53,7 @@ export default function Climb({ exit }: { exit: () => void }) {
         <button className="flex min-h-11 items-center gap-1 text-cyan-100" onClick={exit}><ChevronLeft size={16}/> Knockout</button>
         <span className="font-bold tabular-nums text-amber-200">{score} pts · {cleared}/{stages.length} cleared</span>
       </div>
-      <KnockoutPeak progress={cleared / stages.length} status={out ? 'out' : won ? 'win' : shield === 'armed' ? 'shield' : 'normal'} compact />
+      <KnockoutPeak stages={stages.length} progress={cleared / stages.length} status={out ? 'out' : won ? 'win' : shield === 'armed' ? 'shield' : 'normal'} compact />
       <div className="mt-4 flex items-center justify-between gap-2 text-xs font-bold tracking-wide text-cyan-100">
         <span>CHEMISTRY · {phase === 'result' ? 'RESULTS' : `STAGE ${phase === 'feedback' ? history.length : history.length + 1}`}</span>
         {phase === 'question' && timed ?
@@ -96,11 +96,13 @@ export default function Climb({ exit }: { exit: () => void }) {
       {phase === 'question' && (
         <>
           <button aria-pressed={shield === 'armed'} disabled={shield === 'spent'}
-            className={`my-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold ${shield === 'armed' ? 'border-teal-200 bg-teal-200 text-slate-950' : 'border-white/30 bg-white/10'}`}
+            className={`my-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold ${shield === 'armed' ? 'border-teal-200 bg-teal-200 text-slate-950' : 'border-white/30 bg-white/10'}`}
             onClick={() => dispatch({type:'shield', now:Date.now()})}>
             <Shield size={17}/>{shield === 'spent' ? 'Shield used' : shield === 'armed' ? 'Shield armed · Tap to cancel' : 'Arm shield for this round'}
           </button>
-          <div className={`grid gap-2 sm:gap-3 ${question.options.every(o => o.length <= 6) ? 'grid-cols-2' : 'sm:grid-cols-2'}`}>
+          <div className={`grid gap-2 sm:gap-3 ${question.options.every(o => o.length <= 11)
+            ? 'grid-cols-2 max-sm:[&>button]:flex-col max-sm:[&>button]:gap-1 max-sm:[&>button]:p-2 max-sm:[&>button]:text-center'
+            : 'sm:grid-cols-2 max-sm:[&>button]:min-h-12 max-sm:[&>button]:p-2'}`}>
             {question.options.map((text, i) => (
               <AnswerTile key={i} index={i} onClick={() => dispatch({type:'answer', choice:i, now:Date.now()})}>{text}</AnswerTile>
             ))}

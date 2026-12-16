@@ -317,14 +317,16 @@ export default function KnockoutPage() {
         <h1 className="mt-4 text-4xl font-black">Knockout</h1>
         <p className="mt-1 text-sm text-slate-200">Survive each round and climb to the summit.</p>
         <button onClick={() => setPractice(true)} disabled={busy}
-          className="mt-4 flex items-center gap-3 rounded-2xl border border-teal-200/40 bg-teal-900/50 p-4 text-left active:translate-y-0.5">
+          className="mt-4 flex items-center gap-3 rounded-2xl border border-teal-200/40 bg-teal-900/50 bg-cover bg-center p-3 text-left active:translate-y-0.5"
+          style={{ backgroundImage: 'linear-gradient(90deg,#091632f2,#091632cf 62%,#09163266),url(/art/alpine/ascent.webp)' }}>
           <MountainSnow className="shrink-0 text-teal-200" />
           <span className="flex-1"><b className="block text-lg">Solo climb</b>
             <span className="block text-sm text-teal-100">Six Chemistry rounds · One shield</span></span>
           <ChevronRight className="shrink-0" />
         </button>
         <button onClick={() => setGlacier(true)} disabled={busy}
-          className="mt-3 flex items-center gap-3 rounded-2xl border border-sky-200/40 bg-sky-900/50 p-4 text-left active:translate-y-0.5">
+          className="mt-3 flex items-center gap-3 rounded-2xl border border-sky-200/40 bg-sky-900/50 bg-cover bg-center p-3 text-left active:translate-y-0.5"
+          style={{ backgroundImage: 'linear-gradient(90deg,#091632f2,#091632cf 62%,#09163266),url(/art/alpine/shelf.webp)' }}>
           <FlaskConical className="shrink-0 text-sky-200" />
           <span className="flex-1"><b className="block text-lg">Glacier Lab</b>
             <span className="block text-sm text-sky-100">Mix solutions · Three solo missions</span></span>

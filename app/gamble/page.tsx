@@ -463,12 +463,16 @@ export default function GamblePage() {
         <p className="text-white/80 mt-1 text-sm">
           Answer to build the pot. Both share and you split it. One thief takes it all. Two thieves lose it.
         </p>
-        <button className="mt-4 rounded-2xl border border-teal-200/45 bg-teal-200/10 p-3 text-left" disabled={busy} onClick={()=>setPhase('solo')}>
+        <button className="mt-4 rounded-2xl border border-teal-200/45 bg-teal-200/10 bg-cover bg-center p-3 text-left active:translate-y-0.5"
+          style={{ backgroundImage: 'linear-gradient(90deg,#15112ffa,#15112fc9 65%,#15112f80),url(/art/alpine/night.webp)' }}
+          disabled={busy} onClick={()=>setPhase('solo')}>
           <span className="font-display font-extrabold text-teal-200">Solo relay →</span>
           <span className="block text-sm text-white/85">Probability · 3 rivals · Untimed practice</span>
         </button>
 
-        <button className="mt-3 rounded-2xl border border-amber-200/50 bg-amber-200/10 p-3 text-left" disabled={busy} onClick={()=>setPhase('summit')}>
+        <button className="mt-3 rounded-2xl border border-amber-200/50 bg-amber-200/10 bg-cover bg-center p-3 text-left active:translate-y-0.5"
+          style={{ backgroundImage: 'linear-gradient(90deg,#15112ffa,#15112fc9 65%,#15112f80),url(/art/alpine/amber.webp)' }}
+          disabled={busy} onClick={()=>setPhase('summit')}>
           <span className="font-display font-extrabold text-amber-200">Summit Pact →</span>
           <span className="block text-sm text-white/90">Cable cars · Expected value · Solo practice</span>
         </button>

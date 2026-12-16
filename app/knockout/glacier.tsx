@@ -2,7 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { begin, dose, label, left, measure, missions, mix, mmol, names, plan, reserveHint, unchanged, type Run } from '@/lib/glacier';
-import GlacierScene from './glacier-scene';
+import GlacierScene, { bases } from './glacier-scene';
 import css from './glacier.module.css';
 
 function Working({ pours }: { pours: number[] }) {
@@ -129,7 +129,8 @@ export default function Glacier({ exit }: { exit: () => void }) {
       <h1 className={css.title} tabIndex={-1} ref={heading}>Glacier Lab</h1>
       <p className={css.copy}>Prepare three NaCl solutions from one supply. Each pour adds 50 mL. Assume volumes add. Save enough stock for all three targets.</p>
       <p className={css.copy}>Edit freely before testing. Two wrong concentrations knock you out. A correct mix that blocks a later sample can be changed for free.</p>
-      {missions.map((mission,i) => <button key={mission.name} className={css.mission} onClick={() => setSite(i)}>
+      {missions.map((mission,i) => <button key={mission.name} className={css.mission}
+        style={{backgroundImage:`linear-gradient(90deg,#0c1d37f5,#0c1d37b0 40%,#0c1d37e6),url(/art/alpine/${bases[i]}.webp)`,backgroundSize:'cover',backgroundPosition:'center'}} onClick={() => setSite(i)}>
         <b>{i+1} · {mission.name} →</b>
         <span>{mission.targets.map(t => t.ml+' mL').join(' / ')}</span>
       </button>)}
