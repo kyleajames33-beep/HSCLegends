@@ -139,13 +139,15 @@ function CardLab({ signedIn, loading, trail, census }: { signedIn: boolean; load
         <Link href="/games" className="mb-3 text-sm font-bold text-plumdeep">← All games</Link>
         <Glasshouse lamps={[true,true,false,false]} progress={.4}/>
         <h1 ref={title} tabIndex={-1} className="mt-4 text-3xl font-extrabold text-ink outline-none">Specimen Lab</h1>
-        <button onClick={trail} className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-[#103944] p-4 text-left text-white active:translate-y-0.5">
+        <button onClick={trail} style={{background: 'linear-gradient(90deg,#092537 0%,#092537e8 53%,#09253780), center / cover url(/art/field/fern.webp)'}}
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-[#103944] p-4 text-left text-white active:translate-y-0.5">
           <ScanSearch className="shrink-0 text-teal-200"/>
           <span className="flex-1"><b className="block text-lg">Evidence Trail</b>
             <span className="block text-sm text-teal-100">Pair exhibits and explain the link</span></span>
           <ChevronRight className="shrink-0"/>
         </button>
-        <button onClick={census} className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-[#123650] p-4 text-left text-white active:translate-y-0.5">
+        <button onClick={census} style={{background: 'linear-gradient(90deg,#092537 0%,#092537e8 53%,#09253780), center / cover url(/art/field/lagoon.webp)'}}
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-[#123650] p-4 text-left text-white active:translate-y-0.5">
           <Fish className="shrink-0 text-amber-200"/>
           <span className="flex-1"><b className="block text-lg">Reef Census</b>
             <span className="block text-sm text-teal-100">Plan dives and survey marine life</span></span>
@@ -195,7 +197,7 @@ function CardLab({ signedIn, loading, trail, census }: { signedIn: boolean; load
     const collected = set.questions.filter((q) => newCards.includes(q.card.id));
     return (
       <Shell>
-        <Glasshouse progress={1} lamps={set.questions.map((q,n) => answers[n] === q.correctIndex)}/>
+        <Glasshouse track={set.subject} progress={1} lamps={set.questions.map((q,n) => answers[n] === q.correctIndex)}/>
         <p className="mt-4 text-plumdeep font-display font-bold tracking-wide text-sm">SPECIMEN LAB</p>
         <h1 ref={title} tabIndex={-1} className="mt-2 outline-none text-6xl font-extrabold text-ink">
           {score}/{total}
@@ -255,10 +257,13 @@ function CardLab({ signedIn, loading, trail, census }: { signedIn: boolean; load
         </span>
         <button disabled={saving} onClick={() => setSet(null)} className="min-h-11 px-2 font-bold text-plumdeep underline">Other sets</button>
       </div>
-      <div className="mt-1 h-2 rounded-full bg-parchment-deep overflow-hidden">
-        <div className="h-full bg-gold motion-safe:transition-all" style={{ width: `${((i + Number(revealed)) / set.questions.length) * 100}%` }} />
+      <div className="mt-1 flex gap-1" aria-hidden>
+        {set.questions.map((item,n) => (
+          <span key={item.id} className={'h-2 flex-1 rounded-full motion-safe:transition-colors ' +
+            (n >= answers.length ? 'bg-parchment-deep' : answers[n] === item.correctIndex ? 'bg-teal-700' : 'bg-amber-600')}/>
+        ))}
       </div>
-
+      <span className="sr-only">{score} correct out of {answers.length} answered</span>
       <button className="lg-card relative mt-3 overflow-hidden p-2" onClick={() => zoom.current?.showModal()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img key={q.id} src={specimenImageSrc(q.image)} alt={q.alt} className="mx-auto h-32 w-full object-contain sm:h-52"/>

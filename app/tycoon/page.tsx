@@ -8,7 +8,7 @@ import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, SUBJECTS, type Subject, type Question } from '@/lib/questions';
-import { answerGrid } from './answers';
+import { answerGrid } from '@/components/answer-grid';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
 import Dive, { Review } from './expedition';

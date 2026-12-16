@@ -1,0 +1,22 @@
+.scene { width:100%; display:block; overflow:hidden; background:#132442 }
+.ship { filter:drop-shadow(0 5px 3px #18163670) }
+.wake { opacity:.65 }
+@media (prefers-reduced-motion:no-preference) {
+  .course { transition:transform .76s cubic-bezier(.26,.68,.34,1) }
+  .glide { animation:float 2.2s ease-in-out 2 alternate }
+  .light { animation:arrive .6s ease-out }
+  .hit { animation:climb .88s ease-out }
+  .miss { animation:dip 1s ease-in-out }
+  .boost { animation:thrust .7s ease-out }
+  .wake { animation:stream 1.1s linear 4 }
+  .ring { animation:shock .8s ease-out both }
+  .stars { animation:shine 1.1s ease-in-out 4 alternate }
+}
+@keyframes shine { to {opacity:.18} }
+@keyframes arrive { from {opacity:.56} }
+@keyframes float { 50% {transform:translate(4px,-7px) rotate(-3deg)} to {transform:translate(-4px,6px) rotate(2deg)} }
+@keyframes climb { 35% {transform:translate(13px,-13px) rotate(-6deg)} 72% {transform:translate(7px,-6px) rotate(3deg)} }
+@keyframes dip { 40% {transform:translate(-7px,21px) rotate(9deg)} 78% {transform:translate(0,6px) rotate(-5deg)} }
+@keyframes thrust { 20% {transform:translateX(-8px)} 58% {transform:translateX(14px)} }
+@keyframes stream { to {stroke-dashoffset:-88} }
+@keyframes shock { from {transform:translateX(-30px) scale(.55);opacity:1} to {transform:translateX(-139px) scale(1.4);opacity:0} }

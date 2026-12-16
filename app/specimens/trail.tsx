@@ -51,8 +51,10 @@ export default function EvidenceTrail({ exit }: { exit: () => void }) {
     <h1 tabIndex={-1} ref={title} className="mt-4 text-2xl font-bold outline-none">Find the link</h1>
     <p className="mt-2 text-sm text-slate-100">Pin two exhibits that fit the question. Then choose the science that connects them. Get both parts right to light a lantern.</p>
     <p className="mt-2 text-sm text-slate-200">Four cases per trail. Take your time and use a hint whenever you need one.</p>
-    {(['Mixed','Biology','Chemistry'] as const).map(choice =>
-      <button key={choice} onClick={() => { setTrack(choice); setRun(startTrail(choice)); }}
+    {(['Mixed','Biology','Chemistry'] as const).map((choice,i) =>
+      <button key={choice}
+        style={{background: 'linear-gradient(90deg,#092537cd,#092537a8,#092537ea), center / cover url(/art/field/'+['orchid','fern','moon'][i]+'.webp)'}}
+        onClick={() => { setTrack(choice); setRun(startTrail(choice)); }}
         className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-teal-100/30 bg-white/10 p-4 text-left active:bg-white/20">
         <b>{choice}</b>
         <span className="text-sm text-teal-100">{choice === 'Mixed' ? 'Two of each' : choice === 'Biology' ? 'Reproduction' : 'Equilibrium'}</span>
@@ -70,7 +72,7 @@ export default function EvidenceTrail({ exit }: { exit: () => void }) {
   const index = entries.length - Number(feedback);
   const board = boards[index];
   const entry = entries.at(-1);
-  const scene = <Glasshouse progress={entries.length/boards.length}
+  const scene = <Glasshouse track={track} progress={entries.length/boards.length}
     lamps={boards.map((_,i) => !!entries[i]?.pairOK && entries[i].reasonOK)}/>;
 
   if (phase === 'results') return panel(<>

@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { SoloSetup, RoundBar } from '@/components/solo-game';
+import Flight, { airship } from './flight';
+import panel from './watch.module.css';
+import { answerGrid } from '@/components/answer-grid';
+import { SoloSetup } from '@/components/solo-game';
 import Link from 'next/link';
 import { emptyCoast, sheltered, transmit } from '@/lib/night-watch';
 import { Watch, WatchResult, WatchSetup } from './watch';
@@ -314,7 +317,12 @@ export default function QuickGame() {
           {score === total ? 'Flawless. Legend.' : 'Nice. Come back tomorrow to keep the streak.'}
         </p>
 
-        {watching && <WatchResult power={power}/>}
+        {watching ? <WatchResult power={power}/> : questions.length > 0 && (
+          <div className={panel.panel}>
+            <Flight completed={total} total={total} best={maxCombo}/>
+            <p className={panel.status}>Arrived · {airship(maxCombo)} airship · Best streak {maxCombo}</p>
+          </div>
+        )}
         {result ? (
           <div className="lg-pop lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
             <div className="text-leaf font-display font-extrabold text-lg">+<CountUp to={result.xp_awarded} /> XP</div>
@@ -396,8 +404,19 @@ export default function QuickGame() {
           <Watch power={power} route={route} turn={i} total={total} score={score}
             feedback={feedback} select={setDestination}/>
         ) : (
-          <RoundBar subject={q.subject} label={`Question ${i + 1}/${questions.length}`} stat={`${score} correct`}
-            completed={i + Number(picked !== null)} total={questions.length} />
+          <header className={panel.panel}>
+            <div className={panel.bar}>
+              <span>{SUBJECTS.find(subject => subject.id === q.subject)?.label}</span>
+              <b>Q {i+1}/{total} · {score} correct</b>
+            </div>
+            <div className={panel.progress} aria-hidden>
+              {questions.map((_,n) => <span key={n} data-done={n < i + Number(picked !== null)}/>)}
+            </div>
+            <span role="status" className="sr-only">{airship(maxCombo)} airship</span>
+            <Flight completed={i + Number(picked !== null)} total={total} best={maxCombo}
+              signal={picked !== null ? picked === q.correct_index ? 'hit' : 'miss'
+                : doubleActive || hintShown || eliminated.length ? 'boost' : undefined}/>
+          </header>
         )}
       </div>
 
@@ -430,34 +449,34 @@ export default function QuickGame() {
 
       {picked === null && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-plumdeep">⚡ Energy</span>
-          <div className="flex gap-1" aria-label="Energy">
+          <span className="text-xs font-bold text-plumdeep">⚡ Energy {energy}/{MAX_ENERGY}</span>
+          <div className="flex gap-1" aria-hidden>
             {Array.from({ length: MAX_ENERGY }).map((_, k) => (
               <span key={k} className={`h-2.5 w-2.5 rounded-full ${k < energy ? 'bg-gold' : 'bg-parchment-deep border border-rule'}`} />
             ))}
           </div>
-          <div className="grid w-full grid-cols-3 gap-2 whitespace-nowrap sm:ml-auto sm:w-auto [&>button]:min-h-10">
+          <div className="grid w-full grid-cols-3 gap-2 whitespace-nowrap sm:ml-auto sm:w-auto [&>button]:min-h-11">
             <button onClick={spendEnergy5050} disabled={energy < 3 || eliminated.length > 0 || q.options.length < 3}
-              className="rounded-full bg-plum/15 px-2.5 py-1 text-xs font-bold text-plumdeep transition active:translate-y-0.5 disabled:opacity-40">50/50 · 3</button>
+              className="rounded-full bg-[#42336e] px-2 py-1 text-xs font-bold text-white transition active:translate-y-0.5 disabled:bg-slate-200 disabled:text-slate-600">50/50 · 3</button>
             <button onClick={spendEnergyHint} disabled={energy < 2 || hintShown || !q.explanation?.trim()}
-              className="rounded-full bg-plum/15 px-2.5 py-1 text-xs font-bold text-plumdeep transition active:translate-y-0.5 disabled:opacity-40">Hint · 2</button>
+              className="rounded-full bg-[#42336e] px-2 py-1 text-xs font-bold text-white transition active:translate-y-0.5 disabled:bg-slate-200 disabled:text-slate-600">Hint · 2</button>
             <button onClick={spendEnergyDouble} disabled={energy < 4 || doubleActive}
-              className="rounded-full bg-gold/25 px-2.5 py-1 text-xs font-bold text-golddeep transition active:translate-y-0.5 disabled:opacity-40">2× · 4</button>
+              className="rounded-full bg-[#ffcb62] px-2 py-1 text-xs font-bold text-[#442500] transition active:translate-y-0.5 disabled:bg-slate-200 disabled:text-slate-600">2× · 4</button>
           </div>
         </div>
       )}
 
       {combo >= 2 && (
         <div className="mt-3 text-center">
-          <StreakFlame combo={combo} label={`streak${combo >= 3 ? ' · +Sparks!' : ''}`} />
+          <StreakFlame className="text-[#8c2e12]! motion-reduce:animate-none!" combo={combo} label={`streak${combo >= 3 ? ' · +Sparks!' : ''}`} />
         </div>
       )}
 
-      <div className="mt-3 grid gap-3 md:grid-cols-2" onPointerDownCapture={(e) => { lastTap.current = atEvent(e); }}>
+      <div className={answerGrid(q.options)} onPointerDownCapture={(e) => { lastTap.current = atEvent(e); }}>
         {q.options.map((opt, idx) => {
           if (eliminated.includes(idx)) {
             return (
-              <div key={idx} className="rounded-2xl border-2 border-dashed border-rule grid place-items-center py-4 text-muted text-sm opacity-50">
+              <div key={idx} className="rounded-2xl border-2 border-dashed border-rule grid place-items-center py-4 text-inksoft text-sm">
                 removed ✂️
               </div>
             );

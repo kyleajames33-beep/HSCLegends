@@ -18,15 +18,15 @@
 .species b { flex:1; text-align:left }
 .animal { width:52px; height:52px; flex:none }
 .guide { min-height:64px; margin-bottom:8px }
-.row { padding:7px 0; border-top:1px solid #83c6c733 }
+.row { padding:7px; border-radius:14px; margin-top:6px; background-size:cover; background-position:center }
 .row span { flex:1 }
 .row button { font-size:20px; padding:4px }
-.row>b { text-align:center; min-width:18px }
+.row>b { text-align:center; min-width:24px; padding:3px; background:#092034; border-radius:8px }
 .scene,.banner { position:relative; width:100%; overflow:hidden; border-radius:18px; border:1px solid #669cb4; isolation:isolate }
 .scene { aspect-ratio:480/306 }
 .banner { aspect-ratio:3/1 }
 .water { width:100%; height:100%; position:absolute; inset:0; z-index:-1 }
-.frame { position:absolute; inset:16% 14% 3%; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(3,1fr); background:#051f35b8; border-radius:10px; border:2px solid #ffe6af }
+.frame { position:absolute; inset:16% 14% 3%; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(3,1fr); background:#051f35cf; border-radius:10px; border:2px solid #ffe6af }
 .frame button,.frame button:disabled { position:relative; min-width:0; min-height:0; background:#00254240; border:1px solid #edf8ff45; border-radius:5px; padding:0 }
 .frame button .animal { position:absolute; width:92%; height:92%; top:4%; left:4% }
 .frame button[aria-pressed=true] { background:#04675e; box-shadow:inset 0 0 0 2px #79ffdb }
@@ -57,12 +57,12 @@
   .frame [data-status=Missed] .animal { animation:mark .5s }
 }
 @keyframes swim { from { transform:translate(-74px,3px) } 60% { transform:translate(51px,-6px) } to { transform:translate(109px,2px) } }
-@keyframes lift { from { transform:translateY(50px); opacity:0 } 35% { opacity:.95 } to { transform:translateY(-42px); opacity:.15 } }
+@keyframes lift { from { transform:translateY(50px); opacity:0 } 35% { opacity:.95 } to { transform:translate(7px,-113px); opacity:.15 } }
 @keyframes sway { 50% { transform:skewX(-10deg); opacity:.48 } }
 @keyframes lower { from { transform:translateY(-15%); opacity:.2 } 80% { transform:translateY(2%) } }
 @keyframes mark { from { transform:scale(.45) } 65% { transform:scale(1.18) } }
 @keyframes shake { 30% { transform:rotate(14deg) } 60% { transform:rotate(-13deg) } }
-.banner .animal { position:absolute; width:28%; height:77%; left:36%; top:14% }
+.banner .animal { filter:drop-shadow(0 3px 4px #022431cc); position:absolute; width:28%; height:77%; left:36%; top:14% }
 .frame [aria-disabled=true] { cursor:default }
 .order,.panel .compare { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; font-size:14px }
 .order { color:#ccedf7; padding:0 8px; font-weight:bold }
@@ -74,7 +74,7 @@
 .compare[aria-pressed=true] i { background:#ffe0a1 }
 @media (prefers-reduced-motion:no-preference) {
   .compare i { transform-origin:left; animation:grow .5s ease-out }
-  .banner .animal { animation:arrive 1.2s ease-out }
+  .banner .animal { animation:arrive .82s ease-out }
 }
 @keyframes grow { from { transform:scaleX(0) } }
-@keyframes arrive { from { transform:translateY(-45%) rotate(-24deg); opacity:0 } }
+@keyframes arrive { from { transform:translateY(-30%) rotate(-18deg); opacity:.7 } }

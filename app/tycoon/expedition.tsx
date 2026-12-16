@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { ChevronLeft, RadioTower, ScanLine, Waves } from 'lucide-react';
-import { answerGrid } from './answers';
+import { answerGrid } from '@/components/answer-grid';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
 import {

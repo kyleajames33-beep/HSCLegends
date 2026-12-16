@@ -119,7 +119,8 @@ function Dive({ reef, back, again, initial }: {
       <h1 tabIndex={-1} ref={title}>Plan five dives</h1>
       <p>Each dive samples a random 1 m² plot without replacement. Give each habitat at least one dive. Larger, patchier habitats may need more.</p>
       <p role="status"><strong>{remaining} dives left to assign</strong></p>
-      {reef.zones.map((zone,i) => <div className={s.row} key={i}>
+      {reef.zones.map((zone,i) => <div className={s.row} key={i}
+        style={{backgroundImage:'linear-gradient(90deg,#081c31f2,#081c31a8 50%,#081c3111),url(/art/field/'+habitats[i].toLowerCase()+'.webp)'}}>
         <span><b>{habitats[i]}</b><small>{zone.area} m² · {zone.area===18?'Patchy':'More uniform'}</small></span>
         <button disabled={plan[i]===1} aria-label={'Remove dive from '+habitats[i]} onClick={() => step(i,-1)}>−</button>
         <b>{plan[i]}</b>

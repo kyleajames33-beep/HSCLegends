@@ -1,3 +1,4 @@
+import Flight from './flight';
 import { capacity, current, stations } from '@/lib/night-watch';
 import Coast from './coast';
 import s from './watch.module.css';
@@ -6,8 +7,16 @@ export function WatchSetup({ enabled, toggle, loading }: {
   enabled: boolean; toggle: () => void; loading: boolean;
 }) {
   return <div className={s.panel}>
-    <button type="button" className={s.switch} aria-label="Night Watch" aria-pressed={enabled}
-      disabled={loading} onClick={toggle}>Night Watch <span>{enabled ? 'On ✓' : 'Off'}</span></button>
+    <div className={s.switch} role="group" aria-label="Quiz mode">
+      <button type="button" aria-pressed={enabled} disabled={loading}
+        onClick={() => !enabled && toggle()}>Night Watch</button>
+      <button type="button" aria-pressed={!enabled} disabled={loading}
+        onClick={() => enabled && toggle()}>Sky Voyage</button>
+    </div>
+    {!enabled && <>
+      <Flight completed={0} total={10} best={0}/>
+      <p className={s.note}>Every answer moves your airship. Streaks of 3 and 6 upgrade your ship for this flight.</p>
+    </>}
     {enabled && <>
       <Coast power={[0, capacity, 0]}/>
       <p className={s.note}>Fill three beacons to guide the boat home. Pick a route each turn. Miss a surge and each unlit beacon loses one charge. Quiz rewards stay the same.</p>
