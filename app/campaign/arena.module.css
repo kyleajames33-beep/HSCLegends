@@ -1,8 +1,44 @@
 .stage { position:relative; isolation:isolate; height:clamp(145px, 43vw, 248px); overflow:hidden; }
-.contender { position:absolute; bottom:21%; width:36%; display:flex; justify-content:center; }
-.contender img { width:100%; height:100%; }
-.hero { left:6%; height:52%; }
-.boss { right:6%; height:71%; }
+.stage.thumbnail { height:134px }
+.siege {
+  background:linear-gradient(90deg,#11132dfc,#151631d9 56%,#16173744),
+    url(/art/campaign/glass.webp) center 12% / cover, #151631;
+}
+.siege span { text-shadow:0 1px 4px #070b26 }
+.contender {
+  position:absolute; bottom:11%; aspect-ratio:1; translate:-50% 0;
+}
+.contender > span { width:100%; height:100% }
+.contender::before {
+  content:''; position:absolute; bottom:-3%; inset-inline:8%; height:11%;
+  background:radial-gradient(ellipse, #020519cc,transparent 70%);
+}
+.hero { left:23%; height:57%; }
+.boss { left:77%; height:74%; }
+.burst {
+  position:absolute; top:51%; left:77%; color:#ffdf71; font-size:clamp(12px,4vw,24px);
+}
+.burst[data-target=player] { left:23%; color:#ff739c; }
+.burst[data-power=true] { font-size:clamp(18px,6vw,36px); }
+.burst i {
+  position:absolute; opacity:0; width:1em; height:.15em; border-radius:100%;
+  background:white; box-shadow:0 0 .36em .1em currentColor; transform-origin:left;
+}
+.compact { grid-template-columns:repeat(2,minmax(0,1fr)) }
+@media (max-width:767px) {
+  .answers button { min-height:50px; padding:8px; gap:7px; font-size:15px }
+  .answers button span:first-child { width:26px; height:30px; border-radius:9px }
+}
+@media (max-width:360px) {
+  .compact button { flex-direction:column; justify-content:center; gap:3px; padding:6px; font-size:14px }
+  .compact button span:first-child { height:21px; width:24px }
+  .compact button span:last-child { text-align:center; max-width:100% }
+}
+@media (max-height:710px) and (max-width:767px) {
+  .answers { row-gap:9px }
+  .answers button { min-height:44px; padding-block:5px }
+  .stage:not(.thumbnail) { height:clamp(126px,38vw,155px) }
+}
 .shield::after, .charge::after {
   content:''; position:absolute; inset:-7% 4% -4%; border:2px solid #99faff;
   background:radial-gradient(ellipse,transparent 48%, #37edff66);
@@ -19,7 +55,9 @@
 .return { transform:rotate(180deg); box-shadow:0 0 8px 3px #ff4a83; }
 .damage { position:absolute; top:16%; font-weight:1000; font-size:clamp(16px,5vw,30px); color:white; text-shadow:0 2px 3px #000, 0 0 8px #000; }
 @media (prefers-reduced-motion:no-preference) {
-  .charge::after { animation:charge .72s ease-in-out infinite alternate; }
+  .charge::after { animation:charge .72s ease-in-out 6 alternate; }
+  .burst i { animation:scatter .43s .19s ease-out both }
+  .burst i:nth-child(even) { animation-delay:.24s }
   .shield::after { animation:guard .32s ease-out; }
   .bolt { animation:shoot .45s ease-out both; }
   .damage { animation:rise .86s ease-out both; }
@@ -29,7 +67,6 @@
   .hero { --dir:1; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .stage img { animation:none !important; }
   .bolt { display:none; }
 }
 @keyframes charge { to { transform:scale(1.09); opacity:.55; } }
@@ -47,4 +84,10 @@
 @keyframes recoil {
   35% { transform:none; }
   55% { transform:translateX(calc(-16% * var(--dir))) rotate(calc(-9deg * var(--dir))); filter:brightness(2); }
+}
+
+@keyframes scatter {
+  from { transform:translateX(.1em) scaleX(.2); opacity:0; }
+  25% { opacity:1; }
+  to { transform:translateX(2.5em) scaleX(.6); opacity:0; }
 }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { SUBJECTS, type Subject } from '@/lib/questions';
+import CampaignSprite from './campaign-sprite';
 import { getDailyDone } from '@/lib/daily';
 
 // The front door: ONE thing to do today — the next unplayed daily quiz from the
@@ -89,15 +90,14 @@ function Hero({ eyebrow, title, sub, boss, children }: {
 }) {
   return (
     <div className="relative overflow-hidden rounded-3xl bg-plum px-5 py-5 text-white" style={{ boxShadow: '0 5px 0 #4e4068' }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/bosses/${boss}/idle.png`} alt="" aria-hidden
-        className="pointer-events-none absolute -bottom-3 -right-4 h-40 w-32 object-contain opacity-95" />
+      <CampaignSprite name={`boss-${boss}`} pose="idle"
+        className="pointer-events-none absolute right-0 bottom-2 w-[30%] max-w-36" />
       <div className="relative max-w-[70%]">
         <p className="text-xs font-display font-bold tracking-[0.12em] text-white/85">{eyebrow}</p>
         <p className="mt-1 text-[1.65rem] font-display font-extrabold leading-[1.1]">{title}</p>
         <p className="mt-1.5 text-sm text-white/90">{sub}</p>
       </div>
-      <div className="relative">{children}</div>
+      <div className="relative max-w-[70%]">{children}</div>
     </div>
   );
 }

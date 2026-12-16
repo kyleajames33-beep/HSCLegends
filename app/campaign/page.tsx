@@ -24,7 +24,7 @@ const Eclipse = dynamic(() => import('./eclipse'), {
 });
 
 function EclipseEntry({ open }: { open:()=>void }) {
-  return <button onClick={open} className="mt-4 w-full rounded-2xl bg-linear-to-r from-[#211944] to-[#63305c] px-4 py-3 text-left text-white">
+  return <button onClick={open} className={`${arena.siege} mt-4 w-full rounded-2xl px-4 py-3 text-left text-white`}>
     <b className="block text-lg text-amber-200">Eclipse Siege →</b>
     <span className="text-sm">Biology · Three untimed tactical battles</span>
   </button>;
@@ -86,7 +86,7 @@ export default function CampaignPage() {
   const [bossAnim, setBossAnim] = useState<'hurt' | 'lunge' | null>(null);
   const [playerAnim, setPlayerAnim] = useState<'hurt' | 'lunge' | null>(null);
 
-  const [floatHit, setFloatHit] = useState<{ who: 'boss' | 'player'; text: string; key: number } | null>(null);
+  const [floatHit, setFloatHit] = useState<{ who: 'boss' | 'player'; text: string; power: boolean; key: number } | null>(null);
   const [fighter, setFighter] = useState<FighterId>('male-adventurer');
   const fxId = useRef(0);
   const defeatedRef = useRef(false);
@@ -141,7 +141,7 @@ export default function CampaignPage() {
       navigator.vibrate(power ? [40, 30, 70] : target === 'player' ? 60 : 30);
     }
     fxId.current += 1;
-    setFloatHit({ who: target, text, key: fxId.current });
+    setFloatHit({ who: target, text, power, key: fxId.current });
     const effect = fxId.current;
     window.setTimeout(() => {
       if (effect !== fxId.current) return;
@@ -348,15 +348,18 @@ export default function CampaignPage() {
   if (active) {
     const frac = bmax > 0 ? bhp / bmax : 0;
     const bossPose = bossAnim === 'lunge' ? 'attack' : bossAnim === 'hurt' ? 'hurt' : bossCharging ? 'attack' : undefined;
-    const playerPose: 'idle' | 'attack' | 'hurt' = playerAnim === 'lunge' ? 'attack' : playerAnim === 'hurt' ? 'hurt' : 'idle';
+    const playerPose = playerAnim === 'lunge' ? (floatHit?.power ? 'special' : 'attack')
+      : playerAnim === 'hurt' ? 'hurt' : 'idle';
     const enraged = bhp > 0 && bmax > 0 && bhp / bmax < 0.4;
     const lore = bossLore(active);
     const tFrac = timeLeft / QUESTION_TIME;
-    const tColor = tFrac > 0.5 ? '#6b9b7c' : tFrac > 0.25 ? '#d6a85f' : '#c4646b';
+    const tColor = tFrac > 0.5 ? '#35604d' : tFrac > 0.25 ? '#865006' : '#a02842';
+    const compactAnswers = q?.options?.every(o => o.length <= 24 && !o.includes('\\') &&
+      o.split(/\s+/).every(word => word.length <= 13));
     return (
       <Shell wide>
-        <div className="flex items-center justify-between text-sm text-muted">
-          <button onClick={toMap} disabled={bhp <= 0 && !victory && !err} className="underline disabled:opacity-50">← Map</button>
+        <div className="flex items-center justify-between text-sm text-inksoft">
+          <button onClick={toMap} disabled={bhp <= 0 && !victory && !err} className="font-bold text-plumdeep underline disabled:opacity-50">← Map</button>
           <span>{label(active)} · {practice ? 'Practice' : 'Stage ' + stage}</span>
         </div>
 
@@ -376,10 +379,14 @@ export default function CampaignPage() {
             {floatHit && (
               <div key={floatHit.key} aria-hidden>
                 <span className={`${arena.bolt} ${floatHit.who === 'player' ? arena.return : ''}`} />
+                <span className={arena.burst} data-power={floatHit.power} data-target={floatHit.who}>
+                  {Array.from({ length: floatHit.power ? 12 : 6 }, (_, i) =>
+                    <i key={i} style={{ rotate: (i * (floatHit.power ? 30 : 60)) + 'deg' }} />)}
+                </span>
                 <span className={arena.damage} style={{left: floatHit.who === 'boss' ? '60%' : '13%'}}>{floatHit.text}</span>
               </div>
             )}
-            {intro && <div className="absolute inset-x-0 bottom-0 bg-black/65 py-1 text-center text-xs font-bold">{lore.name} · {lore.title}</div>}
+            {intro && <div className="absolute inset-x-0 bottom-0 bg-black/75 text-center text-xs font-bold">{lore.name}<span className="hidden sm:inline"> · {lore.title}</span></div>}
           </div>
           {battling && <div className="px-3 pt-2 pb-4">
             <div className="flex items-center justify-between gap-2 text-xs font-bold">
@@ -481,17 +488,17 @@ export default function CampaignPage() {
         ) : q ? (
           <>
             {/* Countdown */}
-            <div className="mt-5 flex items-center gap-2">
+            <div className="mt-3 flex items-center gap-2">
               <div className="h-2 flex-1 rounded-full bg-parchment-deep overflow-hidden">
-                <div className="h-full transition-all duration-1000 ease-linear" style={{ width: `${Math.max(0, tFrac) * 100}%`, background: tColor }} />
+                <div className="h-full motion-safe:transition-all duration-1000 ease-linear" style={{ width: `${Math.max(0, tFrac) * 100}%`, background: tColor }} />
               </div>
               <span className="text-xs font-mono tabular-nums" style={{ color: tColor }}>{Math.max(0, timeLeft)}s</span>
             </div>
 
-            <h2 className="mt-4 text-xl md:text-2xl md:text-center font-display font-bold text-ink leading-snug">
+            <h2 className="mt-3 text-lg md:text-2xl md:text-center font-display font-bold text-ink leading-snug">
               <MathText text={q.stem ?? ''} />
             </h2>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className={`${arena.answers} mt-3 grid gap-3 md:grid-cols-2 ${compactAnswers ? arena.compact : ''}`}>
               {(q.options ?? []).map((o, i) => (
                 <AnswerTile key={i} index={i} disabled={!!answered} onClick={() => answer(i)}
                   reveal={answered ? (i === q.correct_index ? 'correct' : i === answered.picked ? 'wrong' : 'dim') : null}>
@@ -500,7 +507,7 @@ export default function CampaignPage() {
               ))}
             </div>
             {answered && (
-              <p role="status" className={`mt-4 font-display font-extrabold ${answered.correct && !answered.chargeLanded ? 'text-leaf' : 'text-brick'}`}>
+              <p role="status" className={`mt-4 font-display font-extrabold ${answered.correct && !answered.chargeLanded ? 'text-emerald-800' : 'text-rose-800'}`}>
                 {answered.chargeLanded
                   ? `💥 The charge LANDED! −${CHARGE_DMG} HP — Block it next time!`
                   : answered.correct
@@ -525,7 +532,7 @@ export default function CampaignPage() {
   // ---------- MAP ----------
   return (
     <Shell map>
-      <H>⚔️ Campaign</H>
+      <H>Campaign</H>
       <p className="text-inksoft text-sm mt-1">Take on each subject’s boss solo. Answer questions to charge Energy, then unleash Hit / Special / Block. Beat a boss to unlock a tougher stage.</p>
 
       {/* Choose your fighter */}
@@ -534,9 +541,9 @@ export default function CampaignPage() {
         <div className="mt-2 grid max-w-sm grid-cols-4 gap-2">
           {FIGHTERS.map((f) => (
             <button key={f} aria-pressed={fighter === f} onClick={() => chooseFighter(f)}
-              className={`rounded-2xl p-1.5 text-center transition ${fighter === f ? 'ring-2 ring-plum bg-parchment-deep' : 'bg-panel border border-rule'}`}>
-              <PlayerFighter char={f} pose="idle" className="mx-auto h-14 w-14" />
-              <div className="text-[10px] text-muted">{FIGHTER_LABEL[f]}</div>
+              className={`min-w-0 rounded-2xl py-2 text-center motion-safe:transition ${fighter === f ? 'ring-2 ring-plum bg-parchment-deep' : 'bg-panel border border-rule'}`}>
+              <PlayerFighter char={f} pose="idle" className="mx-auto w-full max-w-18" />
+              <div className="text-[11px] font-bold text-ink">{FIGHTER_LABEL[f]}</div>
             </button>
           ))}
         </div>
@@ -551,7 +558,7 @@ export default function CampaignPage() {
         {bosses.map(b => (
           <button key={b.subject} onClick={() => enter(b)} disabled={busy}
             className="group overflow-hidden rounded-3xl bg-[#101d36] text-left text-white shadow-[0_4px_0_#050d1c] disabled:opacity-60 motion-safe:transition-transform motion-safe:hover:-translate-y-1">
-            <div className="relative h-32 overflow-hidden">
+            <div className={`${arena.stage} ${arena.thumbnail}`}>
               <CampaignLandscape subject={b.subject}/>
               <div className={`${arena.contender} ${arena.boss}`}>
                 <BossArt subject={b.subject} frac={1}/>

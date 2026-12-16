@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { arenas, costs, outcome, resolve, retry, start, type Move, type Turn } from '@/lib/eclipse';
-import Sky from './eclipse-sky';
+import Sky, { skies } from './eclipse-sky';
 import s from './eclipse.module.css';
 
 const moves = Object.keys(costs) as Move[];
@@ -40,7 +40,7 @@ function Battle({ site, back }: { site:number; back:()=>void }) {
     <div className={s.stats}>
       <b>Hull {hull}/6</b><b>Energy {available}/5</b><b>Core {core}/{arena.hp}</b>
     </div>
-    <Sky key={turn} site={site} last={last}/>
+    <Sky key={turn} site={site} last={last} preview={choice}/>
     {!end && <div className={s.timeline}>
       <span>Wave {turn+1}/{arena.wave.length}<br/><b>Incoming {wave}</b></span>
       {arena.wave.map((value,i) => <span key={i} role="img" aria-label={`Wave ${i+1}, ${value} damage`}
@@ -109,7 +109,8 @@ export default function Eclipse({ exit }: { exit:()=>void }) {
         <h1 ref={title} tabIndex={-1}>Eclipse Siege</h1>
         <p>Break the guardian’s core before the sixth wave ends. Each correct answer adds 2 energy. Spend it now or save up to 5.</p>
         <p>Each wave costs its number in hull points. You move first. Mirror turns the wave back on the guardian. A finishing blow cancels its reply.</p>
-        {arenas.map((a,i) => <button key={a.name} className={s.option} onClick={() => setSite(i)}>
+        {arenas.map((a,i) => <button key={a.name} className={`${s.option} ${s.site}`} onClick={() => setSite(i)}>
+          <span aria-hidden className={s.view} style={{backgroundImage: `url(/art/campaign/${skies[i]}.webp)`}}/>
           <b>0{i+1}</b><span>{a.name}<small>{a.topic} · {a.hp} core</small></span>
         </button>)}
         <p>Untimed practice · No rewards or campaign unlocks</p>

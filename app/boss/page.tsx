@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { SUBJECTS, type Subject } from '@/lib/questions';
 import { getBoss, type Boss } from '@/lib/boss';
+import CampaignLandscape from '@/components/campaign-landscape';
 import BossArt from '@/components/boss-art';
 import CountUp from '@/components/count-up';
 
@@ -38,37 +39,33 @@ export default function BossPage() {
       className="flex flex-1 flex-col w-full text-white"
       style={{ background: ARENA, backgroundImage: `${STARS},${ARENA}` }}
     >
-      <div className="flex flex-1 flex-col px-6 pt-12 pb-10 w-full mx-auto max-w-md md:max-w-2xl">
+      <div className="flex flex-1 flex-col px-4 pt-6 md:pt-12 pb-10 w-full mx-auto max-w-md md:max-w-2xl">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-display font-extrabold">Weekly Boss 👹</h1>
-        <Link href="/" className="text-sm text-white/60 underline">Home</Link>
+        <h1 className="text-2xl font-display font-extrabold">Weekly Boss</h1>
+        <Link href="/" className="text-sm text-white/90 underline">Home</Link>
       </div>
 
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+      <div className="mt-4 grid grid-cols-3 gap-2">
         {SUBJECTS.map((s) => (
-          <button key={s.id} onClick={() => setSubject(s.id)}
-            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold transition ${subject === s.id ? 'bg-white text-ink' : 'bg-white/10 text-white/80'}`}>
+          <button key={s.id} aria-pressed={subject === s.id} onClick={() => setSubject(s.id)}
+            className={`min-h-11 rounded-2xl px-1 py-1 text-[13px] leading-tight font-semibold md:text-sm motion-safe:transition ${subject === s.id ? 'bg-white text-ink' : 'bg-white/10 text-white/80'}`}>
             {s.label}
           </button>
         ))}
       </div>
 
       {loading || !boss ? (
-        <p className="mt-10 text-white/60">Summoning…</p>
+        <p className="mt-10 text-white/85">Summoning…</p>
       ) : (
-        <div className="mt-6 flex-1 flex flex-col">
+        <div className="mt-4 flex-1 flex flex-col">
           <div className="text-center">
-            <div
-              className={`relative mx-auto flex h-56 w-56 md:h-64 md:w-64 items-end justify-center overflow-hidden rounded-full ${frac <= 0.25 && !boss.defeated ? 'animate-pulse' : ''}`}
-              style={{ background: 'radial-gradient(ellipse at center,#2d3142 0%,#16182a 70%)', boxShadow: '0 0 60px rgba(156,92,110,0.6)' }}
-            >
-              {/* ground shadow so the (transparent, no-baked-shadow) boss reads as standing on a stage */}
-              <div className="pointer-events-none absolute bottom-5 left-1/2 h-3 w-24 -translate-x-1/2 rounded-[50%]"
-                style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.55) 0%, transparent 70%)' }} />
-              <BossArt subject={subject} frac={frac} defeated={boss.defeated} className="relative h-52 w-52 md:h-60 md:w-60 pb-4" />
+            <div className="relative flex h-48 items-end justify-center overflow-hidden rounded-3xl border border-white/20 shadow-xl md:h-64">
+              <CampaignLandscape key={subject} subject={subject} />
+              <div aria-hidden className="absolute bottom-3 h-4 w-36 rounded-full bg-black/50 blur-sm" />
+              <BossArt subject={subject} frac={frac} defeated={boss.defeated} className="relative mb-4 h-40 md:h-56" />
             </div>
-            <h2 className="mt-4 text-3xl font-display font-extrabold">{boss.name}</h2>
-            <p className="text-white/50 text-sm">Signature move: {boss.attack_name}</p>
+            <h2 className="mt-4 text-2xl md:text-3xl font-display font-extrabold">{boss.name}</h2>
+            <p className="text-white/85 text-sm">Signature move: {boss.attack_name}</p>
           </div>
 
           {boss.defeated ? (
@@ -82,9 +79,9 @@ export default function BossPage() {
                 <span className="tabular-nums font-mono">{boss.hp} / {boss.max_hp}</span>
               </div>
               <div className="h-5 rounded-full bg-black/40 overflow-hidden border border-white/10">
-                <div className="h-full transition-all" style={{ width: `${frac * 100}%`, background: barColor }} />
+                <div className="h-full motion-safe:transition-all" style={{ width: `${frac * 100}%`, background: barColor }} />
               </div>
-              <p className="mt-1.5 text-center text-xs text-white/60">
+              <p className="mt-1.5 text-center text-xs text-white/85">
                 {pctDefeated >= 90 ? '🔥 So close — finish it!' : `${pctDefeated}% defeated`} · {dealt} damage dealt by the class
               </p>
             </div>
@@ -93,15 +90,15 @@ export default function BossPage() {
           <div className="mt-6 grid grid-cols-2 gap-3 text-center">
             <div className="rounded-2xl bg-white/10 px-4 py-3">
               <div className="text-2xl font-display font-extrabold"><CountUp to={boss.your_damage} /></div>
-              <div className="text-xs text-white/50">your damage{yourShare > 0 ? ` · ${yourShare}% of the raid` : ''}</div>
+              <div className="text-xs text-white/85">your damage{yourShare > 0 ? ` · ${yourShare}% of the raid` : ''}</div>
             </div>
             <div className="rounded-2xl bg-white/10 px-4 py-3">
               <div className="text-2xl font-display font-extrabold"><CountUp to={boss.contributors} /></div>
-              <div className="text-xs text-white/50">students fighting</div>
+              <div className="text-xs text-white/85">students fighting</div>
             </div>
           </div>
 
-          <p className="mt-4 text-center text-xs text-white/40">
+          <p className="my-4 text-center text-xs text-white/80">
             The whole class shares this HP bar · resets Monday
           </p>
 

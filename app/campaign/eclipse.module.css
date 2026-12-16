@@ -29,7 +29,16 @@
 .timeline span[aria-current=step] { background:#ffbda5; color:#1f183b; box-shadow:0 0 0 1px #ffbda5 }
 .panel .receipt { font-size:13px; color:#ffda90 }
 .wave,.beam,.reflect,.guard { opacity:0 }
-.spin { transform-origin:0 0 }
+.panel .site { position:relative; isolation:isolate; overflow:hidden; min-height:64px }
+.view {
+  position:absolute; inset:0 0 0 30%; z-index:-1; background:center / cover;
+  mask-image:linear-gradient(90deg,transparent,#0003 42%,black 90%);
+}
+.site span:not(.view) { text-shadow:0 1px 3px #030921,0 0 6px #030921 }
+.sky { background:#10172c }
+.sky g image { filter:drop-shadow(0 4px 4px #18092199) }
+.aim { transform-box:fill-box; transform-origin:center }
+.spin,.jet { transform-origin:0 0 }
 @media (prefers-reduced-motion:no-preference) {
   .mist { animation:drift 4s ease-in-out }
   .spin { animation:rotate 3s ease-out }
@@ -64,7 +73,8 @@
   .collapse { animation:collapse .65s .36s backwards }
   .reflectedFall { animation:collapse .65s 1.13s backwards }
   .fall { animation:fall .58s .8s backwards }
-  .aurora { animation:shimmer 4s ease-in-out }
+  .jet { animation:burn .26s ease-in-out 14 alternate }
+  .aim { animation:focusRing .38s ease-out }
 }
 @keyframes collapse {
   from { transform:translate(427px,85px) }
@@ -75,4 +85,5 @@
   from { transform:translate(103px,85px) }
   to { transform:translate(103px,135px) rotate(22deg) }
 }
-@keyframes shimmer { 50% { opacity:.45; transform:translate(-20px,8px) } }
+@keyframes burn { to { transform:scaleX(.58); opacity:.5 } }
+@keyframes focusRing { from { transform:scale(.35); opacity:0 } 70% { transform:scale(1.08) } }
