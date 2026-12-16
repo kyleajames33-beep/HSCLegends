@@ -6,60 +6,88 @@
   color: white;
   padding: clamp(18px, 4vw, 42px);
   border-radius: 24px;
-  background: radial-gradient(ellipse at 77% 90%, #48cebd, #285273 40%, #201e47 80%);
+  background: #101832;
   box-shadow: 0 5px #171633;
 }
-.sky, .sky::before, .sky::after {
-  content: '';
+.sky, .sparks, .frame > div {
   position: absolute;
   inset: 0;
 }
 .sky {
-  background: radial-gradient(circle at 78% 47%, #fff6c9 0 72px, #ffefbc24 73px 84px, transparent 85px),
-    radial-gradient(#fff9 1px, transparent 1.5px) 0 0 / 63px 47px,
-    radial-gradient(#fffc 1px, transparent 1.5px) 7px 6px / 97px 71px;
-  mask-image: linear-gradient(to right,transparent 25%, black 60%);
+  background: linear-gradient(90deg,#09112cef, #09112c80 40%,transparent 64%),
+    url('/art/games/guardian.webp') 77% top / cover;
 }
-.sky::before {
-  background: #206179;
-  clip-path: polygon(0 100%,48% 60%,55% 68%,66% 38%,76% 78%,88% 50%,93% 57%,100% 32%,100% 100%);
-}
-.sky::after {
-  background: #182345;
-  clip-path: polygon(0 65%,25% 81%,40% 74%,52% 88%,63% 68%,76% 96%,88% 77%,91% 79%,100% 57%,100% 100%,0 100%);
-}
-.boss {
-  position: absolute;
-  inset: 2% 0 0 56%;
-  background: url('/bosses/biology/idle.png') center / contain no-repeat;
-  filter: drop-shadow(0 5px 9px #04172e99);
+.sparks i {
+  position:absolute;
+  width:3px;
+  height:3px;
+  background:#fff4b4;
+  border-radius:50%;
+  box-shadow:0 0 6px 2px #ffb24baf;
+  opacity:0;
 }
 .mode {
-  position: relative;
-  background: linear-gradient(145deg, color-mix(in srgb,currentColor 9%, white), white 80%);
-  border: 1px solid color-mix(in srgb,currentColor 22%, white);
-  box-shadow: 0 3px color-mix(in srgb,currentColor 32%, white);
-  border-radius: 18px;
-  padding: clamp(12px, 2vw, 18px);
-  overflow-wrap: anywhere;
+  overflow:hidden;
+  border:1px solid #e4d5c4;
+  box-shadow:0 3px #ddcdbd;
+  background:#fffdfa;
+  border-radius:17px;
+  overflow-wrap:anywhere;
 }
-.icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
-  background: currentColor;
-  box-shadow: inset 0 -3px #0002;
+.caption { padding:10px clamp(10px,1.5vw,15px) 13px }
+.caption h3 { font-size:clamp(15px,3.9vw,18px) }
+.frame {
+  position:relative;
+  overflow:hidden;
+  aspect-ratio:2.15;
+  background:#182742;
 }
-.icon svg { color: white; }
-@media (prefers-reduced-motion: no-preference) {
-  .mode, .hero, .boss { transition: transform .2s ease; }
-  .mode:hover { transform: translateY(-3px); }
-  .hero:hover .boss { transform: scale(1.06) rotate(3deg); }
-  .mode:active, .hero:active { transform: translateY(3px); }
+.frame > svg {
+  position:absolute;
+  right:7px;
+  bottom:7px;
+  padding:2px;
+  background:#091630cc;
+  border-radius:50%;
+  color:white;
 }
-@media (max-width: 420px) {
-  .sky { mask-image: linear-gradient(to right, transparent 45%, black 69%); }
-  .boss { left: 55%; right: -4%; }
+.coast { background:url('/art/play/coast.webp') center / cover }
+.vault { background:url('/art/heist/vault.webp') center / cover }
+.missions { background-image:url('/art/games/missions.webp') }
+.legends { background-image:url('/art/games/legends.webp') }
+/* Each sheet holds two columns of three wide scenes. Crop slightly
+   inside each illustration so borders never show at fractional widths. */
+.frame [data-tile] { background-size:212% 318% }
+.frame [data-tile="0"] { background-position:2.68% 1.38% }
+.frame [data-tile="1"] { background-position:97.32% 1.38% }
+.frame [data-tile="2"] { background-position:2.68% 50% }
+.frame [data-tile="3"] { background-position:97.32% 50% }
+.frame [data-tile="4"] { background-position:2.68% 98.62% }
+.frame [data-tile="5"] { background-position:97.32% 98.62% }
+.hero:focus-visible, .mode:focus-visible { outline:3px solid #473066; outline-offset:4px }
+@media (prefers-reduced-motion:no-preference) {
+  .sparks i { animation:rise 3.1s ease-out both }
+  .mode, .hero, .frame svg { transition:transform .2s ease }
+  .sky, .frame > div { transition:transform .65s cubic-bezier(.2,.7,.2,1) }
+  .mode:is(:hover,:focus-visible) .frame > div, .hero:is(:hover,:focus-visible) .sky { transform:scale(1.06) }
+  .mode:is(:hover,:focus-visible) .frame svg { transform:translateX(3px) }
+  .mode:active, .hero:active { transform:translateY(3px) }
+}
+@keyframes rise {
+  from { opacity:0; transform:translateY(18px) }
+  30% { opacity:.88 }
+  60% { transform:translate(7px,-16px) }
+  to { opacity:0; transform:translate(-6px,-62px) }
+}
+.sky { transform-origin:75% top }
+.hero,.mode { scroll-margin-block:12px calc(72px + env(safe-area-inset-bottom,0px)) }
+@media (min-width:640px) {
+  .hero { min-height:clamp(230px,28vw,290px); display:flex; align-items:center }
+}
+@media (max-width:540px) {
+  .sky {
+    background-image:linear-gradient(90deg,#071027ee,#09112caa 44%,transparent 72%),url('/art/games/guardian.webp');
+    background-position:68% top;
+  }
+  .hero h2,.hero p { text-shadow:0 1px 6px #070e24 }
 }
