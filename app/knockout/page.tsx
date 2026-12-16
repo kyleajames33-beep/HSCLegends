@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, MountainSnow } from 'lucide-react';
+import { ChevronRight, FlaskConical, MountainSnow } from 'lucide-react';
 import KnockoutPeak from '@/components/knockout-peak';
+import Glacier from './glacier';
 import Climb from './climb';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
@@ -25,6 +26,7 @@ const ARENA = 'radial-gradient(ellipse at top,#273565,#131f3e 55%,#0e1730)';
 export default function KnockoutPage() {
   const sb = useMemo(() => createClient(), []);
   const { user } = useUser();
+  const [glacier, setGlacier] = useState(false);
   const [practice, setPractice] = useState(false);
   const [enteredAlias, setAlias] = useState<string | null>(null);
   const alias = enteredAlias ?? (user?.email ?? '').split('@')[0].slice(0,16);
@@ -303,6 +305,7 @@ export default function KnockoutPage() {
   const secs = (target: string | null, add = 0) =>
     target ? Math.max(0, Math.ceil((new Date(target).getTime() + add - now) / 1000)) : 0;
 
+  if (glacier && !room) return <Arena wide><Glacier exit={() => setGlacier(false)} /></Arena>;
   if (practice && !room) return <Arena wide><Climb exit={() => setPractice(false)} /></Arena>;
 
   // ---------- PICK ----------
@@ -318,6 +321,13 @@ export default function KnockoutPage() {
           <MountainSnow className="shrink-0 text-teal-200" />
           <span className="flex-1"><b className="block text-lg">Solo climb</b>
             <span className="block text-sm text-teal-100">Six Chemistry rounds · One shield</span></span>
+          <ChevronRight className="shrink-0" />
+        </button>
+        <button onClick={() => setGlacier(true)} disabled={busy}
+          className="mt-3 flex items-center gap-3 rounded-2xl border border-sky-200/40 bg-sky-900/50 p-4 text-left active:translate-y-0.5">
+          <FlaskConical className="shrink-0 text-sky-200" />
+          <span className="flex-1"><b className="block text-lg">Glacier Lab</b>
+            <span className="block text-sm text-sky-100">Mix solutions · Three solo missions</span></span>
           <ChevronRight className="shrink-0" />
         </button>
         <h2 className="mt-5 text-xl font-bold">Play live</h2>

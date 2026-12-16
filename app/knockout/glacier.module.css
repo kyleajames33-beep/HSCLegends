@@ -1,0 +1,56 @@
+.lab { margin:0 auto; width:100%; max-width:480px; font-size:14px; font-variant-numeric:tabular-nums; line-height:1.4 }
+.lab button,.lab summary { cursor:pointer; min-height:44px; font-weight:700 }
+.lab button:disabled { cursor:default; opacity:.64 }
+.lab button:focus-visible,.lab summary:focus-visible { outline:3px solid #ffd888; outline-offset:2px }
+.lab [tabindex="-1"] { outline:none }
+.line,.row,.mission { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px }
+.line { color:#ffda9a; font-size:13px; font-weight:700 }
+.link { color:#acfff1; font-size:14px }
+.title { font-size:clamp(17px,5vw,23px); font-weight:800; margin-top:12px; color:#f8fbff }
+.head { font-size:16px; font-weight:800; color:#a6ffeb; margin:10px 0 8px }
+.copy,.box p { margin:6px 0; color:#d9e7fa }
+.mission,.box { padding:12px; margin-top:12px; background:#101e36db; border:1px solid #466085; border-radius:15px }
+.mission { width:100%; text-align:left; border-color:#63c9c6; color:#99f9eb; font-size:16px }
+.mission span { color:#e5edff; font-size:13px }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.grid button { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:3px; border:1px solid #78b6cc; background:#183958; padding:10px; border-radius:12px; color:white }
+.grid span { color:#a6ffeb; font-size:12px }
+.grid button:enabled:active,.mission:active,.primary:enabled:active { transform:translateY(2px) }
+.row button { width:48%; color:#c1faf5; background:#223b59; border-radius:10px }
+.primary { width:100%; border-radius:13px; padding:12px; color:#102039; background:#ffcd73; margin-top:10px; font-size:16px; box-shadow:0 3px #b16d35 }
+.box summary { line-height:44px; color:#bcf4fd }
+.lab details { padding:0 12px }
+.box .math { color:#ffde96; margin:12px 0; font-weight:700 }
+.scene { display:block; width:100%; border-radius:17px; border:1px solid #445676 }
+.stream { opacity:0 }
+@media (prefers-reduced-motion:no-preference) {
+  .lights { animation:ripple 4.8s ease-in-out }
+  .level { transition:transform .43s ease-out }
+  .wave { animation:wave 1.4s ease-in-out 3 }
+  .rotor { animation:spin 4.8s linear }
+  .stream { animation:pour .45s ease-out }
+  .seal { animation:lift .72s cubic-bezier(.2,.9,.4,1.2) }
+  .shake { animation:shake .36s ease-in-out }
+}
+@keyframes wave { 50% { transform:translateX(11px) } }
+@keyframes spin { to { transform:rotate(360deg) } }
+@keyframes ripple { 50% { transform:translate(-16px,-12px); opacity:.4 } }
+@keyframes lift { from { opacity:0; transform:translateY(20px) } }
+@keyframes shake { 25% { transform:translateX(4px) } 75% { transform:translateX(-4px) } }
+@keyframes pour { 0% { opacity:1; stroke-dasharray:0 100 } 55% { opacity:1; stroke-dasharray:100 0 } 100% { opacity:0 } }
+.transfer,.bubbles { opacity:0 }
+@media (prefers-reduced-motion:no-preference) {
+  .transfer { animation:carry .65s ease-in-out both; stroke-dasharray:.19 1.2 }
+  .bubbles { animation:stir .55s ease-in-out }
+  .seal { animation-delay:.46s; animation-fill-mode:backwards }
+}
+@keyframes carry {
+  from { stroke-dashoffset:.2; opacity:0 }
+  20%,80% { opacity:1 }
+  to { stroke-dashoffset:-1; opacity:0 }
+}
+@keyframes stir {
+  from { transform:translateY(7px); opacity:0 }
+  60% { opacity:.72 }
+  to { transform:translateY(-3px); opacity:0 }
+}
