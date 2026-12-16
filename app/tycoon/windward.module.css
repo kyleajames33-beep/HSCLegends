@@ -1,0 +1,52 @@
+.shell { flex:1; min-height:100dvh; color:#f3fbff; background:linear-gradient(#153a50,#08192b) }
+.panel { max-width:514px; margin:auto; padding:2px 12px 32px; font-size:15px; line-height:1.38; font-variant-numeric:tabular-nums }
+.panel header,.stats,.panel .island,.jobs,.entry { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.panel header,.stats { font-size:14px; flex-wrap:wrap }
+.stats { margin:9px 0; color:#ffdf92 }
+.panel h1 { font-size:21px; font-weight:800; outline:none; margin:8px 0 }
+.panel h2 { font-weight:800; margin:16px 0 6px; font-size:17px }
+.panel p { font-size:14px; color:#dbe9f3; margin:8px 0 }
+.panel strong,.panel header button { color:#85f2d9 }
+.panel button,.entry input { min-height:46px; padding:8px; border-radius:12px; font-weight:700; background:#183f59; border:1px solid #66889e }
+.panel button { cursor:pointer }
+.panel button:disabled { cursor:default; color:#bfcdd9; background:#253a4a; border-color:#516171 }
+.panel button:enabled:active { transform:translateY(2px) }
+.panel :is(button,input):focus-visible { outline:3px solid #ffcf83; outline-offset:2px }
+.panel button[aria-pressed=true] { color:#102f3b; background:#ffda93; border-color:#fff6dc }
+.panel header button { background:none; border:0; padding-left:0 }
+.panel small { display:block; font-size:13px; font-weight:500 }
+.panel .island { width:100%; margin:10px 0; min-height:55px; flex-wrap:wrap }
+.island small { color:#ffdf92 }
+.panel table { font-size:14px; width:100%; text-align:right; border-spacing:0; border-collapse:separate }
+.panel :is(td,th) { padding:4px 3px; border-bottom:1px solid #ffffff22 }
+.panel th:first-child { text-align:left }
+.panel thead { color:#9ed4e6; font-size:13px }
+.panel tr[aria-current] { color:#ffdf92; background:#ffffff0f; font-weight:bold }
+.jobs { margin:12px 0; align-items:stretch }
+.jobs button { flex:1; padding:8px 2px }
+.panel label { font-size:14px; font-weight:700 }
+.panel form p { margin:4px 0 8px }
+.entry input { width:0; flex:1; font-size:17px; background:#091e33 }
+.entry button:first-child { width:46px; font-size:19px }
+.panel .primary { color:#0b2937; background:#81f0d9; width:100%; border-color:#d1ffef }
+.entry .primary { width:43% }
+.panel article { border:1px solid #527892; background:#0c263e; padding:12px; border-radius:15px; margin:10px 0 }
+.coast { width:100%; border-radius:16px; border:1px solid #749cb1 }
+@media (max-width:359px) {
+  .panel table,.panel header,.stats { font-size:13px }
+  .panel small,.panel thead { font-size:12px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .rotor { animation:spin linear }
+  .cloud { animation:slide 4.8s ease-in-out }
+  .ripples { animation:ripple 2.2s ease-in-out 2 }
+  .dish { transition:transform .52s cubic-bezier(.27,.88,.45,1.25) }
+  .cell { transition:fill .55s }
+  .flow { animation:send 1.8s ease-out }
+  .signal { animation:pulse .92s ease-out 3 both }
+}
+@keyframes spin { to { transform:rotate(360deg) } }
+@keyframes send { from { stroke-dashoffset:243 } to { stroke-dashoffset:0 } }
+@keyframes ripple { 50% { transform:translateX(11px); opacity:.52 } }
+@keyframes slide { 50% { transform:translateX(35px) } }
+@keyframes pulse { from { opacity:0; transform:translateY(6px) } 30% { opacity:1 } to { opacity:0; transform:translateY(-12px) } }

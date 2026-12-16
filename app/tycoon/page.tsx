@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloSetup } from '@/components/solo-game';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, SUBJECTS, type Subject, type Question } from '@/lib/questions';
@@ -33,7 +34,11 @@ const UP = {
 } as const;
 const INSURANCE_COST = 60;
 
-type Phase = 'dive' | 'pick' | 'loading' | 'play' | 'done' | 'error';
+const Windward = dynamic(() => import('./windward'), {
+  loading: () => <p role="status">Loading Windward…</p>,
+});
+
+type Phase = 'grid' | 'dive' | 'pick' | 'loading' | 'play' | 'done' | 'error';
 
 export default function TycoonPage() {
   const sb = useMemo(() => createClient(), []);
@@ -265,6 +270,8 @@ export default function TycoonPage() {
     }
   }
 
+  if (phase === 'grid') return <Windward exit={() => setPhase('pick')}/>;
+
   if (phase === 'dive' && dive && sel) {
     return <Dive initial={dive} exit={() => setPhase('pick')} replay={() => start(sel.subject,sel.year)}/>;
   }
@@ -282,6 +289,11 @@ export default function TycoonPage() {
               className={`min-h-11 flex-1 rounded-lg ${practice === !!i ? 'bg-teal-200 text-slate-950' : ''}`}>{name}</button>
           ))}
         </div>
+        <button disabled={phase === 'loading'} onClick={() => setPhase('grid')}
+          className="mt-3 flex w-full flex-wrap items-center justify-between gap-1 rounded-xl border border-teal-300/60 bg-slate-950/40 px-3 py-3 text-left">
+          <b className="text-amber-200">Windward →</b>
+          <span className="text-sm">Run an island grid · Solo Physics</span>
+        </button>
         {!practice && best > 0 && <p className="mt-2 font-bold text-amber-200">Best balance · {fmt(best)}</p>}
       </SoloSetup>
     );
