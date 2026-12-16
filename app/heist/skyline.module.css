@@ -1,0 +1,50 @@
+.run { font-variant-numeric:tabular-nums; line-height:1.35; }
+.run button { cursor:pointer; min-height:44px; }
+.run button:disabled { cursor:default; }
+.run button:focus-visible { outline:3px solid #ffda85; outline-offset:2px }
+.back { color:#a3f6eb; font-weight:700; font-size:14px }
+.title,.stats,.tools { display:flex; justify-content:space-between; gap:6px; align-items:center; flex-wrap:wrap }
+.title { font:800 24px var(--font-display); padding:4px 0 8px; outline:none }
+.title span { color:#ffe3a2; font-size:14px }
+.scene { display:block; width:100%; border-radius:16px; border:1px solid #517195; background:#182d4e }
+.copy,.rules { margin:14px 0; font-size:15px; line-height:1.48 }
+.rules { padding:12px; border-radius:14px; background:#08152699; color:#e0efff; font-size:14px }
+.rules li+li, .rules p { margin-top:8px }
+.rules li::before { content:"◆ "; color:#69e6d9 }
+.split { margin-top:10px; display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.split button,.tools button { background:#213854; border:2px solid #486183; border-radius:12px; padding:7px 3px; font-weight:700; font-size:14px }
+.split small { display:block; color:#d4e6f8; font-size:12px; margin-top:2px }
+.run button[aria-pressed=true] { background:#124852; border-color:#6cf6db; color:white }
+.run button[aria-pressed=true]::before { content:"✓ " }
+.run button[aria-pressed=false]:disabled { color:#bcc7d9; background:#10243b; border-color:#304766 }
+.primary { display:block; width:100%; color:#13243c; background:#75f2d9; font-weight:800; padding:12px; border-radius:13px; margin-top:12px }
+.stats { font-size:13px; font-weight:700; color:#ffdc91; margin-bottom:8px }
+.stats span:first-child { color:#acfbef }
+.tools { margin-top:8px; color:#d4e6f8; font-size:12px }
+.tools p { flex:1; text-align:right }
+.tools button { padding:5px 10px; font-size:13px }
+.stem { font-weight:700; font-size:17px; margin:12px 0 }
+.sub { text-align:center; margin-top:13px; font-size:13px; color:#d1e4f8 }
+.feedback { margin-top:15px; font-size:14px; line-height:1.5 }
+.feedback b { color:#ffdb99 }
+.result { color:#7bf6db; margin-top:15px; font-weight:800; font-size:21px }
+@media (prefers-reduced-motion:no-preference) {
+  .flight { transition:transform .76s cubic-bezier(.34,0,.21,1) }
+  .lift { animation:arc .76s ease-in-out }
+  .dip { animation:drop .76s ease-in-out }
+  .rotor { animation:spin .18s linear 20 alternate }
+  .train { animation:cross 4s ease-out both }
+  .echo { animation:ping .46s .68s both }
+}
+@keyframes cross { from { transform:translateX(-90px) } to { transform:translateX(365px) } }
+@keyframes arc { 40% { transform:translateY(-28px) rotate(9deg) } 80% { transform:translateY(-4px) rotate(-7deg) } }
+@keyframes drop { 45% { transform:translateY(18px) rotate(18deg) } 75% { transform:translateY(-6px) rotate(-10deg) } }
+@keyframes spin { to { transform:scaleX(.2) } }
+@keyframes ping { from { opacity:1; transform:scale(.45) } to { opacity:0; transform:scale(2.1) } }
+.collect,.fade { opacity:0 }
+@media (prefers-reduced-motion:no-preference) {
+  .collect { animation:pickup .38s .42s both }
+  .fade { animation:fall .38s .42s both }
+}
+@keyframes pickup { from { opacity:1 } to { opacity:0; transform:translateY(-26px) scale(.4) } }
+@keyframes fall { from { opacity:1 } to { opacity:0; transform:translateY(16px) rotate(45deg) } }

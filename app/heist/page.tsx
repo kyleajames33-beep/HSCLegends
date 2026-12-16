@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { SUBJECTS, type Subject } from '@/lib/questions';
+import SkylineRun from './skyline-run';
 import HeistSkyline from '@/components/heist-skyline';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
@@ -39,6 +40,7 @@ export default function HeistPage() {
   const sb = useMemo(() => createClient(), []);
   const { user } = useUser();
   const juice = useJuice();
+  const [skyline, setSkyline] = useState(false);
   const [practice, setPractice] = useState(false);
   const [alias, setAlias] = useState('');
   const [subject, setSubject] = useState<Subject>('biology');
@@ -297,6 +299,7 @@ export default function HeistPage() {
 
   const secs = (target: string | null, add = 0) => target ? Math.max(0, Math.ceil((new Date(target).getTime() + add - now) / 1000)) : 0;
 
+  if (skyline && !room) return <Vault><SkylineRun exit={() => setSkyline(false)} /></Vault>;
   if (practice && !room) return <Rehearsal exit={() => setPractice(false)} />;
 
   // PICK
@@ -319,6 +322,11 @@ export default function HeistPage() {
             <circle cx="32" cy="32" r="7" fill="#fae2a7" stroke="#c78e40" strokeWidth="3"/>
           </svg>
           <span><b className="block text-lg text-teal-100">Solo practice →</b><span className="text-sm text-slate-200">Three physics questions, then a 45-second raid. No sign-in.</span></span>
+        </button>
+        <button disabled={busy} onClick={() => setSkyline(true)}
+          className="mt-3 rounded-2xl border border-amber-200/50 bg-slate-900/60 px-4 py-3 text-left">
+          <b className="block text-lg text-amber-200">Skyline Run →</b>
+          <span className="text-sm text-slate-200">Fly a cargo drone over seven roofs. Two untimed solo Physics missions.</span>
         </button>
         <h2 className="mt-6 font-bold">Team game</h2>
         {resume && (
