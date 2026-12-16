@@ -1,0 +1,37 @@
+.panel {
+  width:100%; max-width:620px; margin:12px auto 0; overflow:hidden;
+  background:#0e1a36; color:#fff; border-radius:18px;
+  box-shadow:0 3px 0 #080d21; font-variant-numeric:tabular-nums;
+}
+.coast { width:100%; display:block; }
+.switch,.bar {
+  display:flex; align-items:center; justify-content:space-between; width:100%;
+  padding:8px 14px; color:#ffdf9d; font-weight:800;
+}
+.switch { min-height:44px; cursor:pointer }
+.switch span { color:#93fae4; background:#24405a; padding:3px 12px; border-radius:14px; font-size:14px }
+.bar { font-size:13px; padding-bottom:5px; color:#e0eaff }
+.bar span { color:#ffd598; text-transform:uppercase; letter-spacing:.1em; font-size:12px }
+.note,.status { padding:9px 12px; font-size:13px; line-height:1.4; color:#e0eaff }
+.status { text-align:center; padding:6px 4px 8px; font-weight:600 }
+.routes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:2px 6px }
+.routes button {
+  display:grid; align-content:center; min-height:48px; border-radius:11px; cursor:pointer;
+  background:#203153; border:2px solid transparent; font-weight:700; font-size:13px;
+}
+.routes button:disabled { cursor:default }
+.routes button span + span { color:#97efdc; font-size:12px }
+.routes button span.risk:last-child { color:#ffc196 }
+.routes button[aria-pressed=true] { background:#164956; border-color:#81f5df }
+.panel button:focus-visible { outline:3px solid #ffcf60; outline-offset:-3px }
+@media (prefers-reduced-motion:no-preference) {
+  .boat { transition:transform .52s cubic-bezier(.25,.75,.32,1) }
+  .beam { animation:sweep 2.8s ease-in-out alternate 1 both }
+  .pulse { animation:ping .7s ease-out both }
+  .rock { animation:bob 2.3s ease-in-out 2 }
+  .tide { animation:drift 4.8s ease-in-out }
+}
+@keyframes sweep { from {transform:scaleX(.04) rotate(-12deg)} 60% {transform:scaleX(1) rotate(4deg)} to {transform:scaleX(.82)} }
+@keyframes ping { to {transform:scale(3.2);opacity:0} }
+@keyframes bob { 50% {transform:translateY(-2px) rotate(-4deg)} }
+@keyframes drift { 50% {transform:translateX(22px)} }

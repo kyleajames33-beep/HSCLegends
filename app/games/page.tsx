@@ -6,7 +6,7 @@ import styles from './games.module.css';
 type Mode = [string, string, string, LucideIcon, string];
 const sections: [string, Mode[]][] = [
   ['Quick play', [
-    ['play', 'Quick quiz', '10 questions', Zap, '#b44528'],
+    ['play', 'Quick quiz', '10 questions · Night Watch', Zap, '#b44528'],
     ['match', 'Match', 'Timed pairs or freight run', Link2, '#00766e'],
     ['type', 'Type it', 'Recall or Ion Drive', Keyboard, '#6645bd'],
     ['specimens', 'Specimen Lab', 'Identify & collect', Microscope, '#225db1'],

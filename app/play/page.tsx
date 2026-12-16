@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloSetup, RoundBar } from '@/components/solo-game';
 import Link from 'next/link';
+import { emptyCoast, sheltered, transmit } from '@/lib/night-watch';
+import { Watch, WatchResult, WatchSetup } from './watch';
+import Retry from './retry';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
@@ -41,11 +44,19 @@ export default function QuickGame() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
+  const [daily, setDaily] = useState<Sel | null>(null);
+  const [night, setNight] = useState(true);
+  const [power, setPower] = useState(emptyCoast);
+  const [destination, setDestination] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<{ correct: boolean; change: number } | null>(null);
+  const [missed, setMissed] = useState<Question[]>([]);
+  // Short pools still work as a quiz without promising an unreachable objective.
+  const watching = night && !daily && questions.length >= 9;
+  const route = destination ?? sheltered(power, i);
   const [score, setScore] = useState(0);
   const [total, setTotal] = useState(10);
   const [sel, setSel] = useState<Sel | null>(null);
   const [result, setResult] = useState<QuickResult | null>(null);
-  const [daily, setDaily] = useState<Sel | null>(null);
   const [dailyCounted, setDailyCounted] = useState(true);
   const [saveErr, setSaveErr] = useState('');
   const [err, setErr] = useState('');
@@ -63,6 +74,15 @@ export default function QuickGame() {
   // Juice Kit FX — bursts/floats anchor to the tapped tile.
   const juice = useJuice();
   const lastTap = useRef<JuiceAt | undefined>(undefined);
+
+  // Bring the route selector back into view after long explanations on phones.
+  const roundTop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (phase === 'play' && roundTop.current) {
+      roundTop.current.focus({ preventScroll: true });
+      roundTop.current.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [phase, i]);
 
   // Daily mode: ?daily=1&subject=…&year=… auto-starts the prescribed quiz.
   useEffect(() => {
@@ -87,6 +107,10 @@ export default function QuickGame() {
       const qs = await getQuizQuestions(sb, { subject, year, count: 10 });
       if (!qs.length) throw new Error('No questions found for that selection.');
       setQuestions(qs);
+      setDestination(null);
+      setFeedback(null);
+      setPower(emptyCoast);
+      setMissed([]);
       setSel({ subject, year });
       setTotal(qs.length);
       setI(0);
@@ -183,6 +207,14 @@ export default function QuickGame() {
     setPicked(idx);
     const q = questions[i];
     const correct = idx === q.correct_index;
+    if (watching && route >= 0) {
+      const updated = transmit(power, i, route, correct);
+      setDestination(route);
+      const change = updated.reduce((delta, n, j) => delta + n - power[j], 0);
+      setFeedback({ correct, change });
+      setPower(updated);
+    }
+    if (!correct) setMissed(previous => [...previous, q]);
     if (correct) {
       setScore((s) => s + 1);
       const nc = combo + 1;
@@ -208,6 +240,8 @@ export default function QuickGame() {
   function next() {
     if (i + 1 >= questions.length) setPhase('done');
     else {
+      setDestination(null);
+      setFeedback(null);
       setI((n) => n + 1);
       setPicked(null);
       setEliminated([]); setHintShown(false); setDoubleActive(false);
@@ -251,6 +285,7 @@ export default function QuickGame() {
   if (phase === 'pick' || phase === 'loading') {
     return (
       <SoloSetup title="Quick quiz" description="Answer 10 questions. Build energy to unlock hints and remove options." loading={phase === 'loading'} onStart={start}>
+        <WatchSetup enabled={night} loading={phase === 'loading'} toggle={() => setNight(n => !n)}/>
       </SoloSetup>
     );
   }
@@ -279,6 +314,7 @@ export default function QuickGame() {
           {score === total ? 'Flawless. Legend.' : 'Nice. Come back tomorrow to keep the streak.'}
         </p>
 
+        {watching && <WatchResult power={power}/>}
         {result ? (
           <div className="lg-pop lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
             <div className="text-leaf font-display font-extrabold text-lg">+<CountUp to={result.xp_awarded} /> XP</div>
@@ -337,6 +373,7 @@ export default function QuickGame() {
           </div>
         )}
 
+        <Retry missed={missed}/>
         <div className="mt-6 space-y-3">
           <button onClick={() => { setDaily(null); setPhase('pick'); }} className="lg-btn lg-btn-primary block w-full px-4 py-4">
             Play again
@@ -353,11 +390,18 @@ export default function QuickGame() {
   const q = questions[i];
   return (
     <Shell wide>
-      {juice.overlay}
-      <RoundBar subject={q.subject} label={`Question ${i + 1}/${questions.length}`} stat={`${score} correct`}
-        completed={i + Number(picked !== null)} total={questions.length} />
+      {picked !== null && <div aria-hidden="true" className="motion-reduce:hidden">{juice.overlay}</div>}
+      <div ref={roundTop} tabIndex={-1} className="outline-none" role="group" aria-label={`Question ${i+1} of ${total}`}>
+        {watching ? (
+          <Watch power={power} route={route} turn={i} total={total} score={score}
+            feedback={feedback} select={setDestination}/>
+        ) : (
+          <RoundBar subject={q.subject} label={`Question ${i + 1}/${questions.length}`} stat={`${score} correct`}
+            completed={i + Number(picked !== null)} total={questions.length} />
+        )}
+      </div>
 
-      <h2 className="mt-5 text-xl md:text-3xl md:text-center font-display font-bold leading-snug text-ink">
+      <h2 aria-live="polite" className="mt-2 text-lg sm:text-xl md:text-3xl md:text-center font-display font-bold leading-snug text-ink">
         <MathText text={q.stem} />
       </h2>
 
@@ -385,7 +429,7 @@ export default function QuickGame() {
       )}
 
       {picked === null && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-plumdeep">⚡ Energy</span>
           <div className="flex gap-1" aria-label="Energy">
             {Array.from({ length: MAX_ENERGY }).map((_, k) => (
@@ -409,7 +453,7 @@ export default function QuickGame() {
         </div>
       )}
 
-      <div className="mt-5 grid gap-3 md:grid-cols-2" onPointerDownCapture={(e) => { lastTap.current = atEvent(e); }}>
+      <div className="mt-3 grid gap-3 md:grid-cols-2" onPointerDownCapture={(e) => { lastTap.current = atEvent(e); }}>
         {q.options.map((opt, idx) => {
           if (eliminated.includes(idx)) {
             return (
@@ -436,7 +480,7 @@ export default function QuickGame() {
 
       {picked !== null && (
         <div className="mt-5">
-          <p className={`font-display font-extrabold text-xl ${picked === q.correct_index ? 'text-leaf' : 'text-brick'}`}>
+          <p role="status" className={`font-display font-extrabold text-xl ${picked === q.correct_index ? 'text-leaf' : 'text-brick'}`}>
             {picked === q.correct_index ? '✅ Correct!' : '❌ Not quite'}
           </p>
           {q.explanation && <p className="mt-1 text-sm text-inksoft"><MathText text={q.explanation} /></p>}
@@ -453,8 +497,8 @@ export default function QuickGame() {
 function Shell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <main
-      className={`flex flex-1 flex-col px-6 pt-12 pb-10 w-full mx-auto ${
-        wide ? 'max-w-md md:max-w-6xl md:justify-center md:px-12' : 'max-w-md'
+      className={`flex flex-1 flex-col pb-10 w-full mx-auto ${
+        wide ? 'px-3 pt-2 max-w-xl md:max-w-5xl md:px-12' : 'px-6 pt-12 max-w-md'
       }`}
     >
       {children}
