@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Harbour from './harbour';
+import Channel from './channel';
 import Regatta from './regatta';
-import { Sailboat, ChevronRight } from 'lucide-react';
+import { Compass, Sailboat, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
@@ -17,7 +18,7 @@ import {
   type DuelMatch, type DuelQ, type DuelResult, type LadderRow,
 } from '@/lib/duel';
 
-type Phase = 'solo' | 'pick' | 'playing' | 'done' | 'ladder';
+type Phase = 'channel' | 'solo' | 'pick' | 'playing' | 'done' | 'ladder';
 
 export default function DuelPage() {
   const sb = useMemo(() => createClient(), []);
@@ -127,6 +128,7 @@ export default function DuelPage() {
     setPhase('pick'); setDuel(null); setResult(null); setErr(''); setIndex(0);
   }
 
+  if (phase === 'channel') return <Channel exit={() => setPhase('pick')} />;
   if (phase === 'solo') return <Regatta exit={() => setPhase('pick')} />;
 
   // ---------- PICK ----------
@@ -141,6 +143,13 @@ export default function DuelPage() {
           <Sailboat className="shrink-0 text-teal-200"/>
           <span className="flex-1"><b className="block text-lg">Harbour Run</b>
             <span className="block text-sm text-teal-100">Solo · Maths Standard</span></span>
+          <ChevronRight className="shrink-0"/>
+        </button>
+        <button disabled={busy} onClick={() => setPhase('channel')}
+          className="mt-3 flex items-center gap-3 rounded-2xl bg-[#123d4e] p-4 text-left text-white active:translate-y-0.5">
+          <Compass className="shrink-0 text-amber-200"/>
+          <span className="flex-1"><b className="block text-lg">Channel Race</b>
+            <span className="block text-sm text-teal-100">Plot a faster route · Solo networks</span></span>
           <ChevronRight className="shrink-0"/>
         </button>
         <h2 className="mt-5 text-xl font-bold">Head to head</h2>
