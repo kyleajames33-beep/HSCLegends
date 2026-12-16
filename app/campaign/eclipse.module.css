@@ -1,0 +1,78 @@
+.shell { flex:1; background:linear-gradient(#151833,#10152a 70%); color:#f6f7ff; min-height:100dvh }
+.panel { max-width:510px; margin:auto; padding:0 14px 32px; font-size:15px; line-height:1.38; font-variant-numeric:tabular-nums }
+.panel header,.stats,.timeline { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:13px; flex-wrap:wrap }
+.panel header { color:#bcbfdf; margin-bottom:4px }
+.panel h1 { font-size:clamp(18px,4vw,21px); line-height:1.24; font-weight:800; margin:12px 0; outline:none }
+.panel h2 { font-size:19px; font-weight:800; margin-top:20px }
+.panel p { margin:10px 0; color:#d8dff3; font-size:14px }
+.panel button { cursor:pointer; background:#242d50; border-radius:13px; border:1px solid #586791; font-weight:700; min-height:46px; padding:8px 10px }
+.panel header button { background:none; border:none; padding-left:0; color:#8df6eb }
+.panel button:focus-visible { outline:3px solid #fff099; outline-offset:2px }
+.panel button:enabled:active { transform:translateY(2px) }
+.panel button:disabled { cursor:default; background:#1c2139; color:#a0a8bc; border-color:#393f5b }
+.panel button[aria-pressed=true],.panel button:enabled:hover { background:#164f58; border-color:#85fff0 }
+.panel button[aria-pressed=true] { box-shadow:inset 0 0 0 2px #85fff0 }
+.panel .option { display:flex; align-items:center; text-align:left; gap:12px; width:100%; margin:8px 0; min-height:51px }
+.option b { display:grid; place-items:center; border-radius:8px; background:#111830; color:#ffdb98; width:32px; height:32px; flex:none }
+.panel small { display:block; font-size:13px; font-weight:500 }
+.panel .gold { width:100%; background:#ffda90; color:#251d37; border-color:#ffe7b4 }
+.panel .gold:enabled:hover { background:#ffe8ba; border-color:white }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:12px }
+.panel article { padding:13px; background:#202744; border-radius:14px; margin:10px 0 }
+.panel article b,.stats b:nth-child(2) { color:#ffda90 }
+.stats b:last-child { color:#ffadbc }
+.panel strong,.stats b:first-child,.timeline b { color:#8df6eb }
+.stats { margin:4px 0 8px }
+.sky { width:100%; display:block; border-radius:18px; border:1px solid #4a5171; overflow:hidden }
+.timeline { margin-top:9px }
+.timeline span:not(:first-child) { background:#242d50; text-align:center; flex:1; border-radius:7px; padding:6px 0; font-weight:bold }
+.timeline span[aria-current=step] { background:#ffbda5; color:#1f183b; box-shadow:0 0 0 1px #ffbda5 }
+.panel .receipt { font-size:13px; color:#ffda90 }
+.wave,.beam,.reflect,.guard { opacity:0 }
+.spin { transform-origin:0 0 }
+@media (prefers-reduced-motion:no-preference) {
+  .mist { animation:drift 4s ease-in-out }
+  .spin { animation:rotate 3s ease-out }
+  .float { animation:float 2s ease-in-out 2 }
+  .beam { animation:cast .39s both }
+  .wave { animation:return .42s .41s both }
+  .guard { animation:block .67s .41s both }
+  .reflect { animation:cast .38s .8s both }
+  .impact { animation:recoil .32s .3s }
+  .sky:has(.reflect) .impact { animation-delay:1.06s }
+  .thrust { animation:launch .4s }
+  .shake { animation:roll .36s .77s }
+}
+@keyframes float { 50% { transform:translateY(-6px) } }
+@keyframes rotate { to { transform:rotate(90deg) } }
+@keyframes drift { 50% { transform:translateX(22px) } }
+@keyframes cast {
+  0% { opacity:0; clip-path:inset(0 100% 0 0) }
+  60% { opacity:1; clip-path:inset(0) }
+  100% { opacity:0; clip-path:inset(0 0 0 100%) }
+}
+@keyframes return {
+  0% { opacity:0; clip-path:inset(0 0 0 100%) }
+  65% { opacity:1; clip-path:inset(0) }
+  100% { opacity:0; clip-path:inset(0 100% 0 0) }
+}
+@keyframes block { 20%,75% { opacity:1 } }
+@keyframes recoil { 40% { transform:translateX(15px) rotate(14deg); filter:brightness(1.7) } }
+@keyframes launch { 40% { transform:translateX(-8px) rotate(-5deg) } }
+@keyframes roll { 30% { transform:translate(-15px,6px) rotate(-14deg) } 70% { transform:rotate(5deg) } }
+@media (prefers-reduced-motion:no-preference) {
+  .collapse { animation:collapse .65s .36s backwards }
+  .reflectedFall { animation:collapse .65s 1.13s backwards }
+  .fall { animation:fall .58s .8s backwards }
+  .aurora { animation:shimmer 4s ease-in-out }
+}
+@keyframes collapse {
+  from { transform:translate(427px,85px) }
+  35% { transform:translate(432px,72px) rotate(20deg) }
+  to { transform:translate(427px,144px) scale(.64) }
+}
+@keyframes fall {
+  from { transform:translate(103px,85px) }
+  to { transform:translate(103px,135px) rotate(22deg) }
+}
+@keyframes shimmer { 50% { opacity:.45; transform:translate(-20px,8px) } }

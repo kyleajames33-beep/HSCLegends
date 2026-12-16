@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, SUBJECTS, type Subject } from '@/lib/questions';
@@ -17,6 +18,17 @@ import { celebrate } from '@/lib/confetti';
 import { getCampaign, campaignDefeat, recordCampaignClear, campaignLeaderboard, type CampaignBoss, type DefeatResult, type ClearRow } from '@/lib/campaign';
 import { campaignLoot, cardImageSrc, RARITY, type PullCard } from '@/lib/cards';
 import { bossLore } from '@/lib/boss-lore';
+
+const Eclipse = dynamic(() => import('./eclipse'), {
+  loading: () => <p role="status">Loading Eclipse Siege…</p>,
+});
+
+function EclipseEntry({ open }: { open:()=>void }) {
+  return <button onClick={open} className="mt-4 w-full rounded-2xl bg-linear-to-r from-[#211944] to-[#63305c] px-4 py-3 text-left text-white">
+    <b className="block text-lg text-amber-200">Eclipse Siege →</b>
+    <span className="text-sm">Biology · Three untimed tactical battles</span>
+  </button>;
+}
 
 const label = (s: Subject) => SUBJECTS.find((x) => x.id === s)?.label ?? s;
 
@@ -38,6 +50,7 @@ export default function CampaignPage() {
   const sb = useMemo(() => createClient(), []);
   const { user, loading } = useUser();
 
+  const [siege, setSiege] = useState(false);
   const [bosses, setBosses] = useState<CampaignBoss[]>([]);
   const [active, setActive] = useState<Subject | null>(null);
 
@@ -302,6 +315,8 @@ export default function CampaignPage() {
     setActive(null); setVictory(null); setAnswered(null); setQueue([]); setErr('');
   }
 
+  if (siege) return <Eclipse exit={() => setSiege(false)} />;
+
   // ---------- SIGN-IN GATE ----------
   if (loading && !active) return <Shell><p role="status">Loading campaign…</p></Shell>;
   if (!loading && !user && !active) {
@@ -322,6 +337,7 @@ export default function CampaignPage() {
             <button onClick={() => enter(practiceBoss, true)} className="lg-btn mt-5 w-full bg-amber-300 p-3 text-ink shadow-[0_3px_0_#b77921]">Start practice battle</button>
           </div>
         </div>
+        <EclipseEntry open={() => setSiege(true)}/>
         <Link href="/login?next=/campaign" className="lg-btn lg-btn-primary mt-6 px-5 py-3 text-center">Sign in for the full campaign</Link>
         <p className="mt-3 text-center text-sm text-inksoft">Practice gives no rewards. Sign in to unlock all six subjects and save your progress.</p>
       </Shell>
@@ -526,6 +542,7 @@ export default function CampaignPage() {
         </div>
       </div>
 
+      <EclipseEntry open={() => setSiege(true)}/>
       <div className="mt-6 flex items-center justify-between gap-2">
         <h2 className="font-display text-lg font-extrabold">Choose an arena</h2>
         <button onClick={() => enter(practiceBoss, true)} className="rounded-xl bg-plumdeep px-3 py-2 text-sm font-bold text-white">Free practice</button>
