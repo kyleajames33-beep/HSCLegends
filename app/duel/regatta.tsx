@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Sailboat, Wind } from 'lucide-react';
+import { ChevronLeft, Wind } from 'lucide-react';
 import { gain, rivals, sail, startRace, total, type Race, type Trim } from '@/lib/duel-regatta';
 import AnswerTile from '@/components/answer-tile';
 import Harbour from './harbour';
@@ -37,8 +37,9 @@ export default function Regatta({ exit }: { exit: () => void }) {
     <p className="mt-2 text-sm text-slate-200">You start with one spare sail. Check the wind before each answer. Reef to earn a sail, cruise for 2 points or fly a sail for a wind bonus. Only correct answers earn points.</p>
     {rivals.map(r =>
       <button key={r.name} onClick={() => setRace(startRace(r))}
-        className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-white/25 bg-white/10 p-4 text-left active:bg-white/20">
-        <Sailboat className="text-orange-200"/><b className="flex-1">{r.name}</b>
+        className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-white/25 bg-white/10 px-3 py-2 text-left active:bg-white/20">
+        <span aria-hidden className="size-12 shrink-0 bg-contain bg-center bg-no-repeat"
+          style={{backgroundImage:`url(/art/tides/${r.name.toLowerCase()}.webp)`}}/><b className="flex-1">{r.name}</b>
         <span className="text-sm font-bold text-teal-100">Beat {total(r.pace)} pts</span>
       </button>
     )}
@@ -57,7 +58,8 @@ export default function Regatta({ exit }: { exit: () => void }) {
   const result = player > opponent ? 'You won!' : player === opponent ? 'Draw' : rival.name + ' won';
   const feedback = last?.gain ? `Correct · +${last.gain} pts` : 'Not quite · 0 pts';
   return panel(<>
-    <Harbour you={player/16} rival={opponent/16} fly={!done && trim === 'fly'}
+    <Harbour skipper={rival.name.toLowerCase()} light={leg < 2 ? 'sunrise' : leg < 4 ? 'noon' : 'twilight'}
+      you={player/16} rival={opponent/16} fly={!done && trim === 'fly'}
       underway={!!log.length} missed={phase === 'feedback' && !last?.gain}/>
     <div className="mt-2 flex items-center justify-between gap-1 text-sm font-bold tabular-nums" aria-live="polite">
       <span className="text-teal-200">You · {player}</span>

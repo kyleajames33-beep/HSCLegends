@@ -1,15 +1,11 @@
-import { memo, useId } from 'react';
+import { memo } from 'react';
 import { exits, links, ports, position, type Chart, type Port, type Voyage } from '@/lib/channel-race';
 import css from './channel.module.css';
 
 const points: Record<Port, [number, number]> = {
   A:[34,140], B:[116,46], C:[116,234], D:[200,140], E:[284,46], F:[284,234], G:[366,140],
 };
-const colours = [
-  ['#113b64','#13798a','#77e4c5','#28856c','#ffc88b'],
-  ['#141b46','#304988','#8699fa','#304574','#d8dffc'],
-  ['#391f46','#924e65','#ffa171','#713651','#ffd297'],
-];
+export const bays = ['coral','moon','ember'];
 
 function ends(edge: string) {
   const [x,y] = points[edge[0] as Port];
@@ -18,33 +14,12 @@ function ends(edge: string) {
 }
 
 const Sea = memo(function Sea({ site }: { site: number }) {
-  const id = useId();
-  const [deep, shallows, surf, grove, shore] = colours[site];
   return <>
-    <defs>
-      <radialGradient id={id+'sea'} cx=".43" cy=".47" r=".65">
-        <stop stopColor={shallows}/><stop offset="1" stopColor={deep}/>
-      </radialGradient>
-      <pattern id={id+'ripple'} width="91" height="39" patternUnits="userSpaceOnUse">
-        <path d="M4 7q6 3 14 0m12 4h4m10 13q4 2 7 0t8 0m8 3h9M10 33h7" stroke={surf} strokeWidth="1.3" fill="none" opacity=".28"/>
-      </pattern>
-      <g id={id+'tree'}>
-        <circle r="6" cy="2" fill="#0a1c36" opacity=".5"/>
-        <circle r="5" fill={grove}/><circle cx="-1" cy="-2" r="3.8" fill={surf} opacity=".45"/>
-      </g>
-      <g id={id+'isle'}>
-        <path d="M-37 8Q-40-6-24-9T-4-22Q12-31 20-15T37-4Q51 15 27 17T-4 23Q-23 28-37 8Z" fill={surf} opacity=".26" stroke={surf} strokeWidth="5"/>
-        <path d="M-29 8Q-33-4-18-6T-3-17Q11-24 16-11T32-1Q41 11 22 13T-4 18Q-21 21-29 8Z" fill={shore} stroke="#fff4df" strokeWidth="2"/>
-        <path d="M-23 6L-12-4 -5-3 6-14 16-4 26 7 15 11 7 9-4 14Z" fill={grove}/>
-        {[[8,1],[-12,6],[14,6],[1,8],[4,-6],[-5,4]].map(([x,y]) => <use key={x} href={'#'+id+'tree'} x={x} y={y}/>)}
-      </g>
-    </defs>
-    <rect width="400" height="280" fill={`url(#${id}sea)`}/>
-    <rect x="-24" width="446" height="280" fill={`url(#${id}ripple)`} className={css.ripple}/>
-    {[[0,6,2,17],[388,3,2.2,-30],[3,270,2.1,-26],[392,287,2.4,23],[204,189,.54,14],[198,89,.58,-29],[11,90,.35,0],[383,201,.33,0]].map(([x,y,k,a]) =>
-      <use key={x} href={'#'+id+'isle'} transform={`translate(${x} ${y}) rotate(${a}) scale(${k})`}/>)}
-    <path d="M9 49h30v24m-9-23v18m320 174h35m-25 0v-22m10 22v-19" stroke="#2c213a" strokeWidth="6" fill="none"/>
-    <path d="M9 49h30v24m-9-23v18m320 174h35m-25 0v-22m10 22v-19" stroke="#db9a71" strokeDasharray="3 1" strokeWidth="4" fill="none"/>
+    <image width="400" height="280" preserveAspectRatio="xMidYMid slice" href={`/art/tides/${bays[site]}.webp`}/>
+    <rect width="400" height="280" fill="#051c36" opacity=".19"/>
+    <g className={css.ripple} stroke="#e3fffa" opacity=".32" fill="none">
+      {Array.from({length:32},(_,i) => <path key={i} d={`M${i*61%400} ${i*97%280}q6 3 12 0t12 0`}/>)}
+    </g>
     <g transform="translate(363 23)">
       <path d="M0 0L-93 13V-16Z" fill="#fff4ae" opacity=".19" className={css.light}/>
       <circle r="10" fill="#092444"/><circle r="8" fill="#f57354"/><circle r="5" fill="#fff6c3"/>
@@ -101,14 +76,18 @@ function Boat({ race, minute, rival=false }: { race: Voyage; minute: number; riv
   const { edge, fraction, waiting } = position(race, minute);
   const { x,y,toX,toY } = ends(edge);
   const angle = Math.atan2(toY-y,toX-x)*180/Math.PI;
+  const boosted = edge === race.boost;
   const colour = rival ? '#ffab55' : '#44ffe1';
   // Fan out into two berths so the finish marker stays readable.
   const dock = edge.endsWith('G') ? Math.max(0, (fraction - .75) * 4) : 0;
   const offset = (10 + dock * 21) * (rival ? 1 : -1);
   return <g transform={`translate(${x+(toX-x)*fraction} ${y+(toY-y)*fraction+offset})`}>
-    {waiting && <circle r="15" fill="none" stroke={colour} strokeWidth="3" strokeDasharray="3 2"/>}
+    {waiting && <circle className={css.wait} r="15" fill="none" stroke={colour} strokeWidth="3" strokeDasharray="3 2"/>}
     <g transform={`rotate(${angle})`}>
       {!waiting && edge!=='GG' && <path d="M-8-5l-29-6 20 10-11 2 20 4z" fill="#ffffff" opacity=".62"/>}
+      {boosted && <g className={css.foam} stroke={colour} strokeLinecap="round" strokeWidth="3">
+        <path d="M-18 -5l-24 -7M-21 0h-29M-18 5l-24 7"/>
+      </g>}
       <path d="M-12-7H1Q10-6 16 0Q10 6 1 7H-12Z" fill={colour} stroke="#07172b" strokeWidth="2"/>
       <path d="M-5-4H4L7 0 4 4H-5Z" fill="#102442" stroke="#fff" strokeWidth="1.5"/>
     </g>

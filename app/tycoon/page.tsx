@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloSetup } from '@/components/solo-game';
+import { Banknote, ChartNoAxesCombined, Zap, Bot, ShieldCheck, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, SUBJECTS, type Subject, type Question } from '@/lib/questions';
+import { answerGrid } from './answers';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
 import Dive, { Review } from './expedition';
@@ -27,10 +29,10 @@ const fmt = (n: number) => '$' + Math.round(n).toLocaleString();
 
 // Upgrade configs: value(level) and cost(level). Costs escalate → exponential pull.
 const UP = {
-  funding:  { name: 'Lab Funding', desc: '+$ per correct',        icon: '💵', cost: (l: number) => Math.round(10 * 1.6 ** l) },
-  grant:    { name: 'Grant Multiplier', desc: '×earnings',         icon: '📈', cost: (l: number) => Math.round(25 * 2 ** l) },
-  momentum: { name: 'Momentum', desc: '+streak bonus',             icon: '🔥', cost: (l: number) => Math.round(20 * 1.8 ** l) },
-  auto:     { name: 'Auto-Lab', desc: 'passive $/sec',             icon: '🤖', cost: (l: number) => Math.round(60 * 1.8 ** l) },
+  funding:  { name: 'Lab Funding', desc: '+$ per correct',        icon: Banknote, cost: (l: number) => Math.round(10 * 1.6 ** l) },
+  grant:    { name: 'Grant Multiplier', desc: '×earnings',         icon: ChartNoAxesCombined, cost: (l: number) => Math.round(25 * 2 ** l) },
+  momentum: { name: 'Momentum', desc: '+streak bonus',             icon: Zap, cost: (l: number) => Math.round(20 * 1.8 ** l) },
+  auto:     { name: 'Auto-Lab', desc: 'passive $/sec',             icon: Bot, cost: (l: number) => Math.round(60 * 1.8 ** l) },
 } as const;
 const INSURANCE_COST = 60;
 
@@ -78,6 +80,8 @@ export default function TycoonPage() {
   const milestoneRef = useRef(0);
 
   const round = useRef(0);
+  // Timed runs descend at the first two earnings milestones.
+  const depth = Number(earnedTotal >= MILESTONES[0]) + Number(earnedTotal >= MILESTONES[1]);
   const checkpoint = MILESTONES.find(value => earnedTotal < value);
   const q = queue[qi];
 
@@ -282,7 +286,7 @@ export default function TycoonPage() {
       <SoloSetup title="Lab Tycoon" description={practice
         ? 'Three dives, 12 questions. Choose contracts and grow your station at your own pace. Practice only · No Sparks.'
         : 'Earn research dollars for two minutes. Reinvest in upgrades or bank your best balance.'} loading={phase === 'loading'} onStart={start}>
-        <div className="my-3"><Station levels={[2,1,3,1]} progress={.4}/></div>
+        <div className="my-3"><Station deep={practice ? 1 : 0} levels={[2,1,3,1]} progress={.4}/></div>
         <div role="group" aria-label="Game mode" className="flex rounded-xl bg-black/25 p-1 text-sm font-bold">
           {['Timed','Expedition'].map((name,i) => (
             <button key={name} disabled={phase === 'loading'} aria-pressed={practice === !!i} onClick={() => setPractice(!!i)}
@@ -290,6 +294,7 @@ export default function TycoonPage() {
           ))}
         </div>
         <button disabled={phase === 'loading'} onClick={() => setPhase('grid')}
+          style={{background: 'linear-gradient(90deg,#0b213bee,#0b213b99 60%,#0b213bce),url(/art/tides/dusk.webp) center/cover'}}
           className="mt-3 flex w-full flex-wrap items-center justify-between gap-1 rounded-xl border border-teal-300/60 bg-slate-950/40 px-3 py-3 text-left">
           <b className="text-amber-200">Windward →</b>
           <span className="text-sm">Run an island grid · Solo Physics</span>
@@ -314,7 +319,7 @@ export default function TycoonPage() {
     const isBest = newBest;
     return (
       <Shell>
-        <Station levels={[fundingLvl,grantLvl,momentumLvl,autoLvl]} progress={earnedTotal/(earnedTotal+25)}/>
+        <Station deep={depth} levels={[fundingLvl,grantLvl,momentumLvl,autoLvl]} progress={earnedTotal/(earnedTotal+25)}/>
         <p className="mt-4 text-plumdeep font-display font-bold tracking-wide text-sm">LAB CLOSED</p>
         {err && <p role="status">{err}</p>}
         <h1 className="lg-pop mt-2 text-5xl font-extrabold text-ink">
@@ -343,7 +348,7 @@ export default function TycoonPage() {
   return (
     <main className="flex flex-1 flex-col px-3 pt-3 pb-8 w-full mx-auto max-w-xl md:max-w-3xl">
       <div className="mx-auto mb-2 w-full max-w-sm">
-        <Station levels={[fundingLvl,grantLvl,momentumLvl,autoLvl]} progress={earnedTotal/(earnedTotal+25)} signal={correctCount}/>
+        <Station deep={depth} levels={[fundingLvl,grantLvl,momentumLvl,autoLvl]} progress={earnedTotal/(earnedTotal+25)} signal={correctCount}/>
       </div>
       <header className="rounded-2xl bg-linear-to-br from-[#192139] to-[#175561] p-3 text-white shadow-[0_4px_0_#112539]">
       <div className="flex items-end justify-between">
@@ -385,7 +390,7 @@ export default function TycoonPage() {
           </div>
           <h2 ref={prompt} tabIndex={-1} className="outline-none text-lg md:text-2xl md:text-center font-display font-bold text-ink leading-snug"><MathText text={q.stem} /></h2>
           <p role="status" className="sr-only">{picked !== null && (picked === q.correct_index ? 'Correct' : 'Incorrect')}</p>
-          <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+          <div className={answerGrid(q.options)}>
             {q.options.map((opt, idx) => {
               const reveal = picked === null ? null : idx === q.correct_index ? 'correct' : idx === picked ? 'wrong' : 'dim';
               return (
@@ -406,7 +411,7 @@ export default function TycoonPage() {
           <ShopBtn icon={UP.grant.icon} name={UP.grant.name} desc={`Pay ×${mult} → ×${mult + 0.5}`} cost={UP.grant.cost(grantLvl)} cash={cash} onClick={() => buy('grant')} lvl={grantLvl} />
           <ShopBtn icon={UP.momentum.icon} name={UP.momentum.name} desc={`Streak ${momentumLvl * 10}% → ${(momentumLvl + 1) * 10}%`} cost={UP.momentum.cost(momentumLvl)} cash={cash} onClick={() => buy('momentum')} lvl={momentumLvl} />
           <ShopBtn icon={UP.auto.icon} name={UP.auto.name} desc={`$${autoLvl}/s → $${autoLvl + 1}/s`} cost={UP.auto.cost(autoLvl)} cash={cash} onClick={() => buy('auto')} lvl={autoLvl} />
-          <ShopBtn icon="🛡️" name="Tenure" desc={insured ? 'Active — streak safe' : 'Wrong answers keep your streak'} cost={INSURANCE_COST} cash={cash} onClick={buyInsurance} lvl={insured ? -1 : 0} owned={insured} />
+          <ShopBtn icon={ShieldCheck} name="Tenure" desc={insured ? 'Active — streak safe' : 'Wrong answers keep your streak'} cost={INSURANCE_COST} cash={cash} onClick={buyInsurance} lvl={insured ? -1 : 0} owned={insured} />
         </div>
         <button className="mt-2 min-h-11 w-full font-bold text-plumdeep underline" onClick={() => {
           browsing.current = false;
@@ -420,14 +425,16 @@ export default function TycoonPage() {
   );
 }
 
-function ShopBtn({ icon, name, desc, cost, cash, onClick, lvl, owned }: {
-  icon: string; name: string; desc: string; cost: number; cash: number; onClick: () => void; lvl: number; owned?: boolean;
+function ShopBtn({ icon: Icon, name, desc, cost, cash, onClick, lvl, owned }: {
+  icon: LucideIcon; name: string; desc: string; cost: number; cash: number; onClick: () => void; lvl: number; owned?: boolean;
 }) {
   const afford = cash >= cost && !owned;
   return (
     <button onClick={onClick} disabled={!afford}
-      className={`lg-card flex items-start gap-2 px-3 py-2.5 text-left transition active:translate-y-0.5 ${afford ? 'ring-2 ring-teal-600 bg-teal-50' : 'bg-white/60'}`}>
-      <span className="text-xl">{icon}</span>
+      className={`lg-card flex items-start gap-2 px-2 py-2.5 text-left transition active:translate-y-0.5 ${afford ? 'ring-2 ring-teal-600 bg-teal-50' : 'bg-white/60'}`}>
+      <span className="shrink-0 rounded-lg bg-[#102b48] p-1.5 text-teal-200">
+        <Icon size={17} aria-hidden/>
+      </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1 font-display font-bold text-ink text-sm">
           {name}{lvl > 0 && <span className="text-[10px] text-plum">Lv{lvl}</span>}

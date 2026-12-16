@@ -1,26 +1,32 @@
 .station { display:block; width:100%; border-radius:16px; overflow:hidden; }
 @media (prefers-reduced-motion:no-preference) {
-  .shaft { animation:glint 7s ease-in-out infinite alternate; }
-  .shoal { animation:school 17s ease-in-out infinite alternate; }
-  .ray { animation:glide 11s ease-in-out infinite alternate; }
-  .wing { animation:flap 2.8s ease-in-out infinite alternate; }
-  .kelp { animation:bend 4s ease-in-out infinite alternate; }
-  .bubbles { animation:rise 5s linear infinite; }
+  .shaft { animation:glint 4.8s ease-in-out both; }
+  .shoal { animation:school 4.8s ease-in-out both; }
+  .ray { animation:glide 4.8s ease-in-out both; }
+  .wing { animation:flap 1.2s ease-in-out 4 alternate; }
+  .bubbles { animation:rise 4.8s linear; }
   .vessel { transition: transform .95s cubic-bezier(.25,.74,.34,1); }
-  .hover { animation:float 3s ease-in-out infinite alternate; }
-  .beam { animation:scan 3.4s ease-in-out infinite alternate; }
+  .hover { animation:float 1.2s ease-in-out 4 alternate; }
+  .beam { animation:scan 2.4s ease-in-out 2 alternate; }
   .echo { animation:ping .95s ease-out both; }
   .build { animation:power .6s ease-out; }
-  .rotor { animation:spin 3s linear infinite; }
+  .rotor { animation:spin 2.4s linear 2; }
 }
-@keyframes glint { from {opacity:.46;transform:translateX(-18px)} to {opacity:.94;transform:translateX(18px)} }
+@keyframes glint { from {opacity:.15;transform:translateX(-18px)} to {opacity:.15;transform:translateX(18px)} }
 @keyframes school { to {transform:translate(113px,17px)} }
 @keyframes glide { to {transform:translate(-98px,-9px) rotate(-4deg)} }
 @keyframes flap { from {transform:scaleY(.48)} to {transform:scaleY(1.1)} }
-@keyframes bend { from {transform:skewX(-4deg)} to {transform:skewX(6deg)} }
 @keyframes rise { 0% {opacity:0} 30% {opacity:.8} 90%,100% {transform:translate(13px,-165px);opacity:0} }
 @keyframes float { from {transform:translateY(-3px) rotate(-2deg)} to {transform:translateY(4px) rotate(2deg)} }
 @keyframes scan { from {transform:rotate(4deg)} to {transform:rotate(28deg)} }
 @keyframes ping { from {opacity:1;transform:scale(.2)} to {opacity:0;transform:scale(1.8)} }
 @keyframes power { 0% {transform:translateY(9px);opacity:.35} 65% {transform:translateY(-3px)} }
 @keyframes spin { to {transform:rotate(360deg)} }
+.jet,.bubbles { opacity:0 }
+@media (prefers-reduced-motion:no-preference) {
+  .jet { animation:thrust .91s ease-out }
+}
+@keyframes thrust {
+  25% { opacity:.9 }
+  to { opacity:0; transform:translate(-65px,-17px) }
+}

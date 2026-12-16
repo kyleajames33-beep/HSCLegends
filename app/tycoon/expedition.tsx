@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { ChevronLeft, RadioTower, ScanLine, Waves } from 'lucide-react';
+import { answerGrid } from './answers';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
 import {
@@ -124,7 +125,7 @@ export default function Dive({ initial, exit, replay }: {
             <span>{contracts[job].name} · {hits(entries)}/{contracts[job].quota} target</span>
             <span>+${nextPay(s)} if correct</span>
           </p>
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+          <div className={answerGrid(q.options)}>
             {q.options.map((opt,i) => <AnswerTile key={i} index={i} onClick={() => act({type:'answer',index:i})}>
               <MathText text={opt}/>
             </AnswerTile>)}

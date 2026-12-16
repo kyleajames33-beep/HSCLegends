@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chartCount, exits, fleet, links, makeChart, position, result, voyage, waters, type Chart, type Plan, type Voyage } from '@/lib/channel-race';
-import ChannelMap from './channel-map';
+import ChannelMap, { bays } from './channel-map';
 import css from './channel.module.css';
 
 const start = { path:'A', boost:'' };
@@ -167,7 +167,8 @@ export default function Channel({ exit }: { exit:()=>void }) {
         <h1 className={css.heading} tabIndex={-1} ref={heading}>Channel Race</h1>
         <ChannelMap site={0} chart={makeChart(0,0)} player={voyage(makeChart(0,0),{path:'ACD',boost:''})} minute={0}/>
         <p className={css.note}>Plot a route from A to G using the numbered travel times. Predict your exact time and beat the rival boat to win. Equal times draw.</p>
-        {waters.map((w,i) => <button key={w.name} className={css.course} onClick={() => setSite(i)}>
+        {waters.map((w,i) => <button key={w.name} className={css.course}
+          style={{background:`linear-gradient(90deg,#071931e6,#07193175,#071931eb),url(/art/tides/${bays[i]}.webp) center/cover`}} onClick={() => setSite(i)}>
           <b>{w.name}</b><span>{w.rule} →</span>
         </button>)}
         <p className={css.note}>Maths Standard · Untimed solo practice · No XP or rating changes</p>

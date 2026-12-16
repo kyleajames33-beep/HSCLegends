@@ -136,9 +136,10 @@ export default function DuelPage() {
     return (
       <Shell>
         <Link href="/games" className="mb-3 text-sm font-bold text-plumdeep">← All games</Link>
-        <Harbour rival={.66} fly />
+        <Harbour light="twilight" rival={.66} fly />
         <h1 ref={title} tabIndex={-1} className="mt-3 text-4xl font-black outline-none">Duel</h1>
         <button disabled={busy} onClick={() => setPhase('solo')}
+          style={{background: 'linear-gradient(90deg,#0b213bee,#0b213b99 60%,#0b213bce),url(/art/tides/sunrise.webp) center/cover'}}
           className="mt-3 flex items-center gap-3 rounded-2xl bg-[#122f48] p-4 text-left text-white active:translate-y-0.5">
           <Sailboat className="shrink-0 text-teal-200"/>
           <span className="flex-1"><b className="block text-lg">Harbour Run</b>
@@ -146,6 +147,7 @@ export default function DuelPage() {
           <ChevronRight className="shrink-0"/>
         </button>
         <button disabled={busy} onClick={() => setPhase('channel')}
+          style={{background: 'linear-gradient(90deg,#0b213bee,#0b213b99 60%,#0b213bce),url(/art/tides/coral.webp) center/cover'}}
           className="mt-3 flex items-center gap-3 rounded-2xl bg-[#123d4e] p-4 text-left text-white active:translate-y-0.5">
           <Compass className="shrink-0 text-amber-200"/>
           <span className="flex-1"><b className="block text-lg">Channel Race</b>
@@ -199,7 +201,7 @@ export default function DuelPage() {
   if (phase === 'playing' && q) {
     return (
       <Shell wide>
-        <Harbour you={score/total} underway={!!score} missed={answered?.correct === false} />
+        <Harbour light="noon" you={score/total} underway={!!score} missed={answered?.correct === false} />
         <div className="mt-3 flex items-center justify-between gap-2 text-sm text-inksoft">
           <span className="shrink-0">Q{index + 1}/{total} · {score} correct</span>
           <span className="truncate">{duel?.is_opponent ? `vs ${duel.opp_name} (${duel.opp_elo})` : 'setting the pace'}</span>
@@ -240,7 +242,7 @@ export default function DuelPage() {
     const move = oldTier ? (nowTier.min > oldTier.min ? 'up' : nowTier.min < oldTier.min ? 'down' : null) : null;
     return (
       <Shell>
-        <Harbour you={result.my_score/total} rival={pending || result.opp_score == null ? undefined : result.opp_score/total}/>
+        <Harbour light="twilight" you={result.my_score/total} rival={pending || result.opp_score == null ? undefined : result.opp_score/total}/>
         <div className="mt-4 flex flex-col items-center text-center">
           <div className="lg-pop text-6xl">{emoji}</div>
           <h1 ref={title} tabIndex={-1} className="text-2xl font-extrabold outline-none">{pending ? `You scored ${result.my_score}/${total}` : result.outcome.toUpperCase()}</h1>

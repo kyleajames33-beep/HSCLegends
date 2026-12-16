@@ -8,14 +8,17 @@ export default function Station({ levels, progress, signal, deep = 0 }: {
   levels: number[]; progress: number; signal?: number; deep?: number;
 }) {
   const id = useId();
+  const habitat = ['reef','kelp','trench'][deep];
+  const sub = ['scout','survey','explorer'][deep];
+  // Rise over the glass dome before dropping back toward the reef.
+  const x = 76 + 465 * Math.min(1,progress);
+  const y = 44 + 17 * ((x - 308) / 233) ** 2;
   const paint = (name: string) => `url(#${id}-${name})`;
   return (
     <svg className={styles.station} aria-hidden="true" viewBox="0 0 620 210">
       <defs>
-        <linearGradient id={id+'-water'} x2="0" y2="1">
-          <stop stopColor={['#37c5c9','#238eb9','#5465a4'][deep]}/>
-          <stop offset=".5" stopColor={['#106385','#154c76','#302e68'][deep]}/>
-          <stop offset="1" stopColor="#081934"/>
+        <linearGradient id={id+'-lamp'}>
+          <stop stopColor="#fffeca"/><stop offset="1" stopColor="#fffeca" stopOpacity="0"/>
         </linearGradient>
         <linearGradient id={id+'-ray'} x2=".2" y2="1">
           <stop stopColor="#befefa" stopOpacity=".47"/><stop offset="1" stopColor="#a3fff3" stopOpacity="0"/>
@@ -27,20 +30,15 @@ export default function Station({ levels, progress, signal, deep = 0 }: {
           <stop stopColor="#1e3b58"/><stop offset=".32" stopColor="#97bdc8"/><stop offset=".75" stopColor="#406589"/><stop offset="1" stopColor="#142946"/>
         </linearGradient>
         <path id={id+'-fish'} d="M0 0Q-7 -7 -17 -1L-23 -5L-21 0L-23 5L-17 1Q-5 6 0 0Z"/>
-        <path id={id+'-leaf'} d="M0 0Q-20 -32 -7 -53T-10 -97Q9 -80 2 -53T0 0Z"/>
-        <path id={id+'-fan'} d="M0 0L1 -23L-14 -35L-13 -49M-14 -35L-24 -33L-29 -44M1 -23L17 -40V-58M17 -40L29 -44L34 -57M1 -10L23 -19L28 -29M1 -23L-2 -57L-10 -63M-2 -50L7 -59" strokeLinecap="round" strokeWidth="5" fill="none"/>
       </defs>
-      <rect width="620" height="210" fill={paint('water')}/>
-      <g fill={paint('ray')} className={styles.shaft}>
-        <path d="M79 0H117L60 155H-42ZM132 0H149L107 147H55ZM248 0H337L281 186H126ZM352 0H372L358 126H287ZM518 0H564L589 150H478Z"/>
-      </g>
-      <path d="M0 5Q70 18 119 6T251 8T418 6T620 11V0H0Z" fill="#d5fffe" opacity=".22"/>
-      <path d="M0 63L53 70L91 117L143 102L219 145L287 124L343 143L418 85L442 88L495 115L577 47L620 28V210H0Z" fill="#113456" opacity=".47"/>
-      <path d="M0 83L51 112L66 155L122 126L171 172L259 135L318 169L407 156L496 137L524 151L560 102L620 68V210H0Z" fill="#0b314a"/>
+      <image width="620" height="210" preserveAspectRatio="xMidYMid slice" href={`/art/tides/${habitat}.webp`}/>
+      {deep === 0 && <g fill={paint('ray')} className={styles.shaft}>
+        <path d="M132 0H149L107 147H55ZM248 0H337L281 186H126ZM352 0H372L358 126H287Z"/>
+      </g>}
       <g className={styles.shoal} fill="#083353" opacity=".76">
         {Array.from({length:12},(_,i) => <use key={i} href={'#'+id+'-fish'} transform={`translate(${28+i*32%169} ${17+i*i*7%61}) scale(${.5+i%4*.15})`}/>)}
       </g>
-      <g transform="translate(498 57)">
+      <g transform="translate(487 45) scale(.71)">
         <g className={styles.ray}>
           <path d="M0 0Q33 -9 97 10" fill="none" stroke="#112d50" strokeWidth="2"/>
           <g className={styles.wing}>
@@ -51,8 +49,10 @@ export default function Station({ levels, progress, signal, deep = 0 }: {
           <circle cx="-21" cy="3" r="1.6" fill="#72e0d9"/>
         </g>
       </g>
-      <path d="M0 155Q119 180 164 169T328 173T620 153V210H0Z" fill="#154560"/>
-      <path d="M62 191Q233 161 347 177T575 166" stroke="#46b9bb" strokeWidth="4" opacity=".42" fill="none"/>
+      <ellipse cx="308" cy="188" rx="210" ry="13" fill="#041733" opacity=".72"/>
+      <g stroke="#112b41" strokeWidth="9">
+        {[120,210,290,328,402,492].map(x => <path key={x} d={`M${x} 175v36`}/>)}
+      </g>
       <g transform="translate(307 164)">
         <path d="M-204 3H203" stroke="#081d33" strokeWidth="21"/>
         <path d="M-204 0H203" stroke={paint('metal')} strokeWidth="10"/>
@@ -66,6 +66,9 @@ export default function Station({ levels, progress, signal, deep = 0 }: {
       </g>
       {levels.map((level,i) => (
         <g key={i} transform={`translate(${[139,211,403,475][i]} 182)`}>
+          {level > 0 && <g transform="translate(0 -32)">
+            <circle key={level} r="31" opacity="0" fill="none" stroke={lights[i]} strokeWidth="4" className={styles.echo}/>
+          </g>}
           <g key={level} className={level ? styles.build : undefined}>
             <rect x="-28" y="-28" width="56" height="32" rx="6" fill={paint('metal')} stroke="#102440" strokeWidth="4"/>
             <g transform={`translate(0 ${-28-Math.min(level,4)*10})`}>
@@ -87,31 +90,18 @@ export default function Station({ levels, progress, signal, deep = 0 }: {
           <circle r="4"/><circle cx="7" cy="13" r="2"/><circle cx="4" cy="22" r="3"/>
         </g>
       </g>)}
-      <g className={styles.vessel} style={{transform:`translate(${60+485*Math.min(1,progress)}px,${54+deep*9}px)`}}>
+      <g className={styles.vessel} style={{transform:`translate(${x}px,${y}px)`}}>
         <g className={styles.hover}>
-          <g transform="translate(21 4)">
-            <path className={styles.beam} d="M0 0L88 6L73 60Z" fill="#fffab0" opacity=".27"/>
+          <g transform="translate(33 12)">
+            <path className={styles.beam} d="M0 0L93 -4L91 46Z" fill={paint('lamp')} opacity=".6" />
           </g>
-          <path d="M-17 -12V-25L-4 -13M-21 -4L-37 -11V9L-21 3" fill="#fb7547" stroke="#14314f" strokeWidth="3"/>
-          <rect x="-27" y="-14" width="54" height="29" rx="14" fill="#ffb849" stroke="#102949" strokeWidth="3"/>
-          <circle cx="12" cy="0" r="11" fill={paint('glass')} stroke="#122e50" strokeWidth="3"/>
-          <path d="M-17 -5H-6M-17 0H-6M-17 5H-6M-18 19H19" stroke="#18304a" strokeWidth="3"/>
-          <circle cx="26" cy="4" r="4" fill="#fff6be"/>
+          <g key={progress} className={styles.jet} fill="#a1f7ff">
+            {Array.from({length:14},(_,i) => <circle key={i} cx={-39-i*11%31} cy={4-i*13%17} r={i%3+1}/>)}
+          </g>
+          <image x="-45" y="-33" width="90" height="66" href={`/art/tides/${sub}.webp`}/>
         </g>
         {!!signal && <circle key={signal} className={styles.echo} opacity="0" r="28" stroke="#acffef" fill="none" strokeWidth="3"/>}
       </g>
-      <path d="M0 144L56 176L104 181L142 202L236 190L316 199L383 193L470 204L532 177L620 147V210H0Z" fill="#061c35"/>
-      {[0,1].map(side => <g key={side} transform={side ? 'translate(620 0) scale(-1 1)' : undefined}>
-        <g transform="translate(28 195)">
-          <g className={styles.kelp}>
-            <use href={'#'+id+'-leaf'} fill="#087577" transform="rotate(-14) scale(1.2)"/>
-            <use href={'#'+id+'-leaf'} fill="#16af99" transform="rotate(12) scale(.9)"/>
-            <use href={'#'+id+'-leaf'} fill="#09506a" transform="rotate(34) scale(.7)"/>
-          </g>
-        </g>
-        <use href={'#'+id+'-fan'} transform="translate(80 196) scale(.82)" stroke={side ? '#fa966e' : '#f76f82'}/>
-        <use href={'#'+id+'-fan'} transform="translate(110 209) scale(.53)" stroke="#ae5d92"/>
-      </g>)}
     </svg>
   );
 }

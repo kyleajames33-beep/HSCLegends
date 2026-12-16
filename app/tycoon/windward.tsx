@@ -156,7 +156,8 @@ export default function Windward({ exit }: { exit:()=>void }) {
         <h1 ref={title} tabIndex={-1}>Windward</h1>
         <p>Four forecasts per island. Power a lab for four shifts. Take a paid contract or store wind energy for a better deal later.</p>
         <p>Each shift has constant power. Multiply kW by hours to get kWh. The battery is lossless up to its capacity.</p>
-        {islands.map((island,i) => <button key={island.name} className={s.island} onClick={() => setSite(i)}>
+        {islands.map((island,i) => <button key={island.name} className={s.island}
+          style={{background:`linear-gradient(90deg,#092038ed,#09203899,#092038ee),url(/art/tides/${['dawn','day','night'][i]}.webp) center/cover`}} onClick={() => setSite(i)}>
           {island.name}<small>{island.capacity} kWh cap · ${island.target} goal →</small>
         </button>)}
         <p>Untimed practice · No Sparks or best balance changes</p>

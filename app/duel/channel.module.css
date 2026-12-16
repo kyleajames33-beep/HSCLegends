@@ -49,3 +49,9 @@
 @keyframes scan { 50% {transform:rotate(-42deg)} }
 @keyframes drift { 50% {transform:translateX(16px)} }
 @keyframes glide { 50% {transform:translate(17px,-6px)} }
+@media (prefers-reduced-motion:no-preference) {
+  .wait { animation:hold 1.4s linear 3 }
+  .foam { stroke-dasharray:8 5; animation:jet .24s linear 16 }
+}
+@keyframes hold { to { transform:rotate(180deg) } }
+@keyframes jet { to { stroke-dashoffset:-13 } }

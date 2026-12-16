@@ -38,15 +38,26 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .rotor { animation:spin linear }
-  .cloud { animation:slide 4.8s ease-in-out }
   .ripples { animation:ripple 2.2s ease-in-out 2 }
   .dish { transition:transform .52s cubic-bezier(.27,.88,.45,1.25) }
-  .cell { transition:fill .55s }
+  .cell,.charging { transition:fill .55s }
   .flow { animation:send 1.8s ease-out }
   .signal { animation:pulse .92s ease-out 3 both }
 }
 @keyframes spin { to { transform:rotate(360deg) } }
 @keyframes send { from { stroke-dashoffset:243 } to { stroke-dashoffset:0 } }
 @keyframes ripple { 50% { transform:translateX(11px); opacity:.52 } }
-@keyframes slide { 50% { transform:translateX(35px) } }
 @keyframes pulse { from { opacity:0; transform:translateY(6px) } 30% { opacity:1 } to { opacity:0; transform:translateY(-12px) } }
+.gust { opacity:0 }
+@media (prefers-reduced-motion:no-preference) {
+  .charging { animation:charge .55s ease-out }
+  .rain { animation:shower .72s linear 6 }
+  .gust { animation:wind 1.65s ease-in-out 2; stroke-dasharray:92 }
+}
+@keyframes charge { 50% { fill:#fffad2; transform:translateY(-2px) } }
+@keyframes shower { to { transform:translate(-24px,48px) } }
+@keyframes wind {
+  from { stroke-dashoffset:92 }
+  45% { opacity:.7 }
+  to { transform:translateX(130px); stroke-dashoffset:-92 }
+}
