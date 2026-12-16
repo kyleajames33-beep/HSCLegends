@@ -14,6 +14,21 @@
 @keyframes glow { from { opacity:.45; } to { opacity:1; } }
 @keyframes pop { 40% { transform:scale(1.45); } }
 @media (prefers-reduced-motion:no-preference) {
-  .search { transform-origin:300px 110px; animation:sweep 6s ease-in-out infinite alternate; }
+  .lock { animation: engage 1.25s cubic-bezier(.22,.75,.24,1) both }
+  .lock:nth-child(3) { animation-direction:reverse; animation-delay:.08s }
+  .lock:nth-child(4) { animation-delay:.2s }
+  .crystal { animation: ignite 1.8s ease-in-out 2 }
+  .motes { animation: rise 4.8s ease-out both }
+  .haul { animation: deposit .62s ease-out both }
 }
-@keyframes sweep { from { transform:rotate(-12deg); } to { transform:rotate(46deg); } }
+@keyframes engage {
+  0% { transform:rotate(-90deg) }
+  77% { transform:rotate(5deg) }
+  92% { transform:rotate(-2deg) }
+}
+@keyframes ignite {
+  0%,100% { opacity:.45; transform:scale(.68) }
+  60% { opacity:1; transform:scale(1.18) }
+}
+@keyframes rise { from { transform:translate(-8px,24px); opacity:0 } 30% { opacity:1 } to { opacity:0 } }
+@keyframes deposit { from { opacity:1 } to { transform:translateY(-6px); opacity:0 } }

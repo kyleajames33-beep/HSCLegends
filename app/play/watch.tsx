@@ -37,7 +37,7 @@ export function Watch({ power, route, turn, total, score, select, feedback }: {
         const lit = power[j] === capacity;
         const { gain, surge } = current(turn, j);
         const loss = surge ? exposed : 0;
-        return <button key={name} disabled={!!feedback || lit} aria-pressed={route === j}
+        return <button key={name} data-lit={lit} disabled={!!feedback || lit} aria-pressed={route === j}
           onClick={() => select(j)}>
           <span>{name} {lit ? '✓' : power[j] + '/' + capacity}</span>
           <span className={loss > 0 && !lit ? s.risk : undefined}>{lit ? 'Lit' :

@@ -3,28 +3,39 @@ import s from './skyline.module.css';
 
 function Drone({ shield }: { shield: boolean }) {
   return <g>
-    {shield && <circle r="23" fill="#72e9ff" fillOpacity=".13" stroke="#aafcfa" strokeDasharray="8 3"/>}
+    {shield && <g className={s.field}>
+      <circle r="24" fill="#3af1ff" fillOpacity=".19" stroke="#c1ffff" strokeWidth="1.4"/>
+      <circle r="21.5" fill="none" stroke="#96fffa" strokeDasharray="8 3"/>
+    </g>}
     <path d="M-16-6L0 2 16-6M-7 3l-3 6M7 3l3 6" fill="none" stroke="#081e35" strokeWidth="3"/>
     {[-15,15].map(x => <g key={x} transform={`translate(${x} -7)`}>
+      <path d="M-2 3H2L5 19H-5Z" fill="url(#sr-jet)" className={s.jet}/>
+      <ellipse rx="10" ry="2.2" fill="#0b1930" stroke="#aaf9ff" strokeWidth=".6"/>
       <ellipse className={s.rotor} rx="9" ry="1.5" fill="#bcf8ff"/>
       <rect x="-3" y="0" width="6" height="4" rx="1" fill="#fc9d41"/>
     </g>)}
     <path d="M-12-3Q0-10 12-3L7 5H-7Z" fill="#fff5d4" stroke="#0e2e42" strokeWidth="1.4"/>
     <rect x="-6" y="-3" width="15" height="5" rx="2.5" fill="#102239"/>
     <circle cx="5" cy="-.5" r="1.8" fill="#4fffe0"/>
-    <path d="M-5 6H5V13H-5Z" fill="#ffbb55" stroke="#162334"/>
-    <path d="M0 6v7" stroke="#82512f"/>
+    <path d="M-10 1L-7 5H7L9 2" fill="#ff8549"/>
+    <g className={s.sling}>
+      <path d="M-4 4L-6 8H6L4 4" fill="none" stroke="#102235" strokeWidth="1.5"/>
+      <rect x="-6" y="7" width="12" height="8" rx="1.5" fill="#ffba52" stroke="#162334" strokeWidth="1.5"/>
+      <path d="M-4 9H4M0 8V14" stroke="#fff7c1" strokeWidth="1.6"/>
+    </g>
   </g>;
 }
 
 function Roof({ x, y, active, height }: { x: number; y: number; active: boolean; height: number }) {
   return <g transform={`translate(${x} ${y})`}>
-    <path d={`M-25 0h50v${height}h-50Z`} fill="#0d2037"/>
-    <path d={`M12 0h13v${height}h-13Z`} fill="#091528"/>
-    <path d="M-28 0h56v5h-56z" fill={active ? '#65ffe4' : '#7291ab'}/>
-    <path d="M-23 2h46" stroke="#172945" strokeWidth="2" strokeDasharray="4 5"/>
-    <path d="M-20 11h27m-27 9h27m-27 9h27m-27 9h27m-27 9h27m-27 9h27m-27 9h27m-27 9h27" stroke={active ? '#ffbc77' : '#47637f'} strokeDasharray="6 4" strokeWidth="4"/>
-    <path d="M18 9v66" stroke="#355273" strokeWidth="2"/>
+    <rect x="-23" width="46" height={height} fill="url(#sr-steel)"/>
+    <rect x="-19" y="8" width="30" height={height-8} fill="url(#sr-lights)"/>
+    <path d={`M15 6v${height}M19 6v${height}`} stroke="#11172a" strokeWidth="2"/>
+    <path d="M-28 0H28L22 6H-22Z" fill="#101525" stroke="#506079"/>
+    <path d="M-28 0H28" stroke={active ? '#8effea' : '#adbdce'} strokeWidth="2.5"/>
+    <path d="M-19 3H19" stroke="#ffb65d" strokeDasharray="3 4" strokeWidth="1.4"/>
+    <path d="M-25 -4v4M25 -4v4" stroke="#101525" strokeWidth="3"/>
+    <path d="M-25 -5v2M25 -5v2" stroke={active?'#aaffef':'#ff876c'} strokeWidth="2"/>
     {active && <path d="M-18 0l-10-32h56L18 0Z" fill="url(#sr-pad)"/>}
   </g>;
 }
@@ -38,60 +49,55 @@ export default function Airspace({ district, leg, lane, shield = false, landed }
   const endY = lane ? 34 : 89;
   return <svg viewBox="0 0 360 142" aria-hidden="true" className={s.scene}>
     <defs>
-      <linearGradient id="sr-sky" x2="0" y2="1">
-        <stop stopColor={snow ? '#111737' : '#292657'}/>
-        <stop offset=".52" stopColor={snow ? '#377696' : '#c16476'}/>
-        <stop offset=".82" stopColor={snow ? '#9ff1d5' : '#ffb66e'}/>
-        <stop offset="1" stopColor="#263455"/>
+      <linearGradient id="sr-jet" x2="0" y2="1">
+        <stop stopColor="white"/><stop offset=".25" stopColor="#64eeff"/><stop offset="1" stopColor="#06e7ff" stopOpacity="0"/>
       </linearGradient>
-      <linearGradient id="sr-pad" x2="0" y2="1"><stop stopColor="#69fff6" stopOpacity="0"/><stop offset="1" stopColor="#69fff6" stopOpacity=".45"/></linearGradient>
-      <pattern id="sr-lights" width="11" height="13" patternUnits="userSpaceOnUse">
-        <path d="M1 1h3m2 6h3" stroke="#ffd697" strokeWidth="2"/>
+      <linearGradient id="sr-pad" x2="0" y2="1"><stop stopColor="#69fff6" stopOpacity="0"/><stop offset="1" stopColor="#69fff6" stopOpacity=".52"/></linearGradient>
+      <linearGradient id="sr-steel">
+        <stop stopColor="#594652"/><stop offset=".07" stopColor="#1d293f"/><stop offset=".73" stopColor="#162338"/>
+        <stop offset=".74" stopColor="#36465e"/><stop offset=".82" stopColor="#0c1326"/><stop offset="1" stopColor="#273249"/>
+      </linearGradient>
+      <pattern id="sr-lights" width="15" height="16" patternUnits="userSpaceOnUse">
+        <path d="M0 3H14M0 11H14" stroke="#030e1b" strokeWidth="6"/>
+        <path d="M1 2H9M7 10H14" stroke={snow?'#86d3ff':'#ffbd7d'} strokeWidth="2.5"/>
+        <path d="M11 2H14M1 10H5" stroke="#5b6c93" strokeWidth="2.5"/>
       </pattern>
-      <linearGradient id="sr-aurora" x2="0" y2="1"><stop stopColor="#4effa4" stopOpacity="0"/><stop offset="1" stopColor="#5effd3" stopOpacity=".74"/></linearGradient>
+      <linearGradient id="sr-shade" x2="0" y2="1">
+        <stop stopColor="#080e29" stopOpacity="0"/><stop offset="1" stopColor="#07142b" stopOpacity=".75"/>
+      </linearGradient>
     </defs>
-    <rect width="360" height="142" fill="url(#sr-sky)"/>
-    {Array.from({length:40},(_,i) => <circle key={i} cx={i*83%360} cy={i*i*13%66} r={i%4 ? .5 : 1} fill="#ffeecf"/>)}
-    <g transform={`translate(${170-leg*10} 38)`}>
-      <circle r="31" fill="#ffdbad" opacity=".16"/>
-      <circle r="22" fill={snow ? '#d1faff' : '#ffe6ac'}/>
+    <rect width="360" height="142" fill={snow?'#1a3d5b':'#723b5a'}/>
+    <g className={landed===undefined ? undefined : s.pan}>
+      <image href={`/art/heist/${district}.webp`} x={-leg*7} width="426" height="142"/>
+      <rect width="426" y="50" height="92" fill="url(#sr-shade)"/>
     </g>
-    {snow ? <>
-      <path d="M0 0H360V24Q305 8 200 41T0 30Z" fill="url(#sr-aurora)"/>
-      <path d="M0 82L78 28 140 83 200 41 279 85 335 32 360 53V127H0Z" fill="#42597d"/>
-      <path d="M38 56L78 28 113 60 86 47 89 56 75 42 62 52 63 45ZM170 62L200 41 235 61 202 52 191 59 194 52ZM307 59L335 32 360 53 333 43 330 54 326 49Z" fill="#dbeeff"/>
-      <path d="M0 72L78 92 149 62 250 100 360 62V142H0Z" fill="#213d56"/>
-    </> : <>
-      <path d="M9 27l93-4 38 5zm89 19 84-4 63 5zm155-13 47-3 48 4z" fill="#ffcba0" opacity=".5"/>
-      <path d="M0 99L39 67 70 84 93 62 130 93 190 75 243 95 333 57 360 75V142H0Z" fill="#644766"/>
-      <path d="M0 115H360V142H0Z" fill="#344c6a"/>
-      <path d="M65 120h154m-168 6h89m-27 6h83" stroke="#ffb675" strokeDasharray="11 4 3 7"/>
-    </>}
-    <g transform={`translate(${-leg*18} 0)`}>
-      {Array.from({length:26},(_,i) => {
-        const y = (snow ? 86 : 58) + (i * 37 % (snow ? 24 : 49));
-        return <g key={i} transform={`translate(${i*20} ${y})`}>
-          <rect width="19" height={116-y} fill={i%2 ? '#253454' : '#1b2945'}/>
-          <rect x="2" y="3" width="14" height={111-y} fill="url(#sr-lights)" opacity={i%3 ? .36 : .75}/>
-          {i%4 === 1 && <path d="M4 0v-4h8v4M8-4v-12" stroke="#263654" strokeWidth="2"/>}
-        </g>;
-      })}
-    </g>
-    <path d="M0 134H360" stroke="#0b1b30" strokeWidth="5"/>
-    <path d="M0 131H360" stroke="#9caccb" strokeWidth="1"/>
-    <g className={s.train} key={leg}>
-      <path d="M0 131v-9h75l10 9Z" fill="#d1dfe3"/>
-      <path d="M4 126h73" stroke="#283f67" strokeWidth="4" strokeDasharray="6 2"/>
-      <path d="M0 130h79" stroke="#ff935f" strokeWidth="2"/>
+    {snow ? <g className={s.snow}>
+      {Array.from({length:54},(_,i)=><circle key={i} cx={i*73%400} cy={i*i*11%210-65} r={i%3?.7:1.2} fill="#e1faff" opacity=".75"/>)}
+    </g> : <g className={s.ferry}>
+      <path d="M-18 0H17L12 4H-14Z" fill="#101d36"/>
+      <path d="M-12 -1H11L8 -5H-9Z" fill="#ffc986"/>
+      <path d="M-8 -3H7" stroke="#20283c" strokeWidth="2" strokeDasharray="3 1"/>
+      <path d="M-53 4H-11M-36 6H3" stroke="#ffcf9a" opacity=".6"/>
+    </g>}
+    <g className={landed===undefined ? undefined : s.rail}>
+      <path d="M0 137H420" stroke="#0b1b30" strokeWidth="6"/>
+      <path d="M0 134H420" stroke="#9caccb"/>
+      <path d="M0 137H420" stroke="#fca766" strokeDasharray="1 24"/>
+      <g className={s.train}>
+        <path d="M0 133v-9h75l10 9Z" fill="#d1dfe3"/>
+        <path d="M4 128h73" stroke="#283f67" strokeWidth="4" strokeDasharray="6 2"/>
+        <path d="M0 132h79" stroke="#ff935f" strokeWidth="2"/>
+      </g>
     </g>
     <Roof x={40} y={101} active={false} height={41}/>
     <Roof x={226} y={106} active={lane===0} height={36}/>
     <Roof x={318} y={51} active={lane===1} height={91}/>
     <path d={`M40 84L${endX} ${endY}`} fill="none" stroke="#17283f" strokeWidth="3"/>
-    <path d={`M40 84L${endX} ${endY}`} fill="none" stroke="#8fffe6" strokeWidth="2" strokeDasharray="6 5"/>
+    <path key={lane} className={s.course} d={`M40 84L${endX} ${endY}`} fill="none" stroke="#8fffe6" strokeWidth="2" strokeDasharray="6 5"/>
     {rewards?.map((reward, j) => (
-      <g key={j} transform={j ? 'translate(318 33)' : 'translate(226 88)'} opacity={j === lane ? 1 : .8}>
+      <g key={j} transform={j ? 'translate(318 33)' : 'translate(226 88)'} opacity={j === lane ? 1 : .85}>
         <g className={j === lane && landed !== undefined ? landed ? s.collect : s.fade : undefined}>
+          <circle r="14" fill="#061a31" fillOpacity=".85" stroke={j===lane?'#85ffdd':'#b4bee5'}/>
           {reward === 'charge' ? <>
             <rect x="-8" y="-10" width="16" height="21" rx="3" fill="#0e343d" stroke="#99fceb" strokeWidth="2"/>
             <path d="M1-8L-5 1H0L-1 8 5-2H1Z" fill="#99fceb"/>
@@ -108,10 +114,15 @@ export default function Airspace({ district, leg, lane, shield = false, landed }
       </g>
     ))}
     <g style={{ transform: landed === undefined ? 'translate(40px,84px)' : `translate(${endX}px,${endY}px)` }} className={s.flight}>
-      <g className={landed === undefined ? undefined : landed ? s.lift : s.dip}>
+      <g className={landed === undefined ? s.hover : landed ? s.lift : s.dip}>
         <Drone shield={shield}/>
       </g>
-      {landed !== undefined && <circle r="17" stroke={landed ? '#ffeb91' : '#ff8d7e'} strokeWidth="2" fill="none" className={s.echo}/>}
+      {landed !== undefined && <g stroke={landed ? '#ffec99' : shield ? '#72faff' : '#ff917b'}>
+        <circle r="16" strokeWidth="2" fill="none" className={s.echo}/>
+        {Array.from({length:10},(_,i) => <g key={i} transform={`rotate(${i*36})`}>
+          <path className={s.spark} d={i%2?'M0 -14v-5':'M0 -12v-9'} strokeWidth="2" strokeLinecap="round"/>
+        </g>)}
+      </g>}
     </g>
   </svg>;
 }

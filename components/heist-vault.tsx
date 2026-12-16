@@ -109,7 +109,13 @@ export function VaultBoard({ tSec, teamColor, grabbed, raiderX, raiderY, grabPro
         <g key={i} transform={`translate(${p.x} ${p.y})`}>
           <circle r={B.padR} fill="#101828" stroke={grabbed.includes(i) ? '#5af4cf' : '#ffd05c'} strokeWidth=".65"/>
           {grabbed.includes(i) ?
-            <path className={styles.opened} d="M-2 0l1.5 1.5L2 -1.5" fill="none" stroke="#5af4cf" strokeWidth="1.2"/> :
+            <>
+              <path className={styles.opened} d="M-2 0l1.5 1.5L2 -1.5" fill="none" stroke="#5af4cf" strokeWidth="1.2"/>
+              <g className={styles.haul} opacity="0" fill="#ffe6a5">
+                <path d="M-3 0l.8 -2h4.4L3 0v1h-6Z"/>
+                <circle cx="4" cy="-2" r=".6"/><circle cx="-4" cy="-3" r=".45"/>
+              </g>
+            </> :
             <>
               <circle className={styles.pulse} r="5.5" fill="none" stroke="#ffcf60" strokeDasharray="1 1" strokeWidth=".45"/>
               <path d="M-3 1L-2 -1H2L3 1V2H-3Z" fill="#e58d31"/>

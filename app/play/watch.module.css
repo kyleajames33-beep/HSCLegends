@@ -32,6 +32,23 @@
   .tide { animation:drift 4.8s ease-in-out }
 }
 @keyframes sweep { from {transform:scaleX(.04) rotate(-12deg)} 60% {transform:scaleX(1) rotate(4deg)} to {transform:scaleX(.82)} }
-@keyframes ping { to {transform:scale(3.2);opacity:0} }
+@keyframes ping { from { opacity:1 } to {transform:scale(3.2);opacity:0} }
 @keyframes bob { 50% {transform:translateY(-2px) rotate(-4deg)} }
-@keyframes drift { 50% {transform:translateX(22px)} }
+@keyframes drift { 50% {transform:translateX(12px)} }
+
+.transmit { opacity:0 }
+.reflection { opacity:.7 }
+.routes button[data-lit=true] { color:#ffe49e; background:linear-gradient(#55412e,#362d35); border-color:#edba66 }
+.routes button[data-lit=true] span:last-child { color:#fff0c7 }
+.routes button[aria-pressed=true]:not([data-lit=true]) { background:linear-gradient(150deg,#1c6069,#10364e) }
+@media (prefers-reduced-motion:no-preference) {
+  .transmit { stroke-dasharray:.22 1; animation:send .52s ease-out }
+  .pulse { animation-delay:.35s; animation-fill-mode:forwards; opacity:0 }
+  .reflection { animation:glimmer 1.5s ease-in-out 3 }
+  .wake { animation:churn 1.1s ease-in-out 4 }
+  .routes button { transition:border-color .18s }
+  .routes button:enabled:active { transform:scale(.97) }
+}
+@keyframes send { from { opacity:0; stroke-dashoffset:.22 } 25% { opacity:1 } to { stroke-dashoffset:-1; opacity:.8 } }
+@keyframes glimmer { 50% { opacity:.4; transform:translate(3px,1px) } }
+@keyframes churn { 50% { opacity:.55; transform:scaleX(.75) } }

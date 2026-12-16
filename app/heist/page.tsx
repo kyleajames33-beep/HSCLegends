@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { SUBJECTS, type Subject } from '@/lib/questions';
 import SkylineRun from './skyline-run';
+import design from './skyline.module.css';
 import HeistSkyline from '@/components/heist-skyline';
 import AnswerTile from '@/components/answer-tile';
 import MathText from '@/components/math-text';
@@ -307,26 +308,21 @@ export default function HeistPage() {
     return (
       <Vault>
         <Link href="/games" className="text-sm text-teal-200">← All games</Link>
-        <header className="relative mt-4 flex h-32 flex-col justify-center overflow-hidden rounded-2xl border border-sky-200/20 pl-5">
+        <header className={design.poster}>
           <HeistSkyline />
-          <p className="relative text-xs font-bold tracking-widest text-teal-200">HSC LEGENDS</p>
-          <h1 className="relative text-5xl font-black">Heist</h1>
+          <div>
+            <p className="text-xs font-bold tracking-widest text-teal-200">HSC LEGENDS</p>
+            <h1 className="font-display font-black">Heist</h1>
+          </div>
         </header>
-        <p className="mt-2 text-sm text-slate-200">Answer questions to build energy. Defend your team’s gold or raid the other vault.</p>
-        <button onClick={() => setPractice(true)} disabled={busy} className="mt-5 flex items-center gap-4 rounded-2xl border border-teal-300/40 bg-teal-950/70 p-4 text-left">
-          <svg viewBox="0 0 64 64" aria-hidden className="size-16 shrink-0">
-            <rect x="1" y="1" width="62" height="62" rx="10" fill="#0b192b" stroke="#6097ac"/>
-            <circle cx="32" cy="32" r="24" stroke="#80d5d6" strokeWidth="5" fill="#214159"/>
-            <circle cx="32" cy="32" r="17" stroke="#9afbe7" strokeWidth="3" strokeDasharray="2 5" fill="#0d2335"/>
-            <path d="M32 14V50M16 23L48 41M16 41L48 23" stroke="#ffca69" strokeWidth="4" strokeLinecap="round"/>
-            <circle cx="32" cy="32" r="7" fill="#fae2a7" stroke="#c78e40" strokeWidth="3"/>
-          </svg>
-          <span><b className="block text-lg text-teal-100">Solo practice →</b><span className="text-sm text-slate-200">Three physics questions, then a 45-second raid. No sign-in.</span></span>
+        <p className="mt-3 text-sm text-slate-200">Answer questions to build energy. Defend your team’s gold or raid the other vault.</p>
+        <button onClick={() => setPractice(true)} disabled={busy} className={design.mission}>
+          <b>Solo practice →</b>
+          <span>Three Physics questions, then a 45-second raid. No sign-in.</span>
         </button>
-        <button disabled={busy} onClick={() => setSkyline(true)}
-          className="mt-3 rounded-2xl border border-amber-200/50 bg-slate-900/60 px-4 py-3 text-left">
-          <b className="block text-lg text-amber-200">Skyline Run →</b>
-          <span className="text-sm text-slate-200">Fly a cargo drone over seven roofs. Two untimed solo Physics missions.</span>
+        <button disabled={busy} onClick={() => setSkyline(true)} className={design.mission}>
+          <b>Skyline Run →</b>
+          <span>Seven rooftops. Two untimed solo Physics missions.</span>
         </button>
         <h2 className="mt-6 font-bold">Team game</h2>
         {resume && (
@@ -534,7 +530,10 @@ function Rehearsal({ exit }: { exit: () => void }) {
   return (
     <Vault>
       <button onClick={exit} className="self-start py-2 text-sm text-teal-200">← Back to Heist</button>
-      <p className="mt-4 text-xs font-bold tracking-widest text-amber-200">SOLO PRACTICE · PHYSICS</p>
+      <div className={design.briefing}>
+        <HeistSkyline charges={charges}/>
+        <p>Solo practice<br/><span>Physics</span></p>
+      </div>
       <h1 className="mt-2 text-2xl font-black">{result || (q ? 'Charge your scanner' : 'Plan your escape')}</h1>
       {q ? (
         <>
