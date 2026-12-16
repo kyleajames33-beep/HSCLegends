@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Maximize2, ScanSearch, X } from 'lucide-react';
+import { ChevronRight, Fish, Maximize2, ScanSearch, X } from 'lucide-react';
 import Glasshouse from './glasshouse';
 import EvidenceTrail from './trail';
 import styles from './glasshouse.module.css';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { SPECIMEN_SETS, specimenImageSrc } from '@/lib/specimens.mjs';
@@ -14,6 +15,10 @@ import { celebrate } from '@/lib/confetti';
 import AnswerTile from '@/components/answer-tile';
 import LessonVideoLink from '@/components/lesson-video-link';
 
+const Census = dynamic(() => import('./census'), {
+  loading: () => <p role="status">Loading Reef Census…</p>,
+});
+
 type SpecimenSet = (typeof SPECIMEN_SETS)[number];
 
 // Specimen Lab: picture questions on artwork from HSCScience lesson videos. A first correct
@@ -21,12 +26,13 @@ type SpecimenSet = (typeof SPECIMEN_SETS)[number];
 // because some build on the one before (sealed soda, then cap off).
 export default function SpecimenLab() {
   const { user, loading } = useUser();
-  const [trail, setTrail] = useState(false);
-  if (trail) return <EvidenceTrail exit={() => setTrail(false)}/>;
-  return <CardLab key={user?.id ?? 'guest'} signedIn={!!user} loading={loading} trail={() => setTrail(true)}/>;
+  const [mode,setMode] = useState<'trail'|'census'|'cards'>('cards');
+  if (mode==='census') return <Census exit={() => setMode('cards')}/>;
+  if (mode==='trail') return <EvidenceTrail exit={() => setMode('cards')}/>;
+  return <CardLab key={user?.id ?? 'guest'} signedIn={!!user} loading={loading} trail={() => setMode('trail')} census={() => setMode('census')}/>;
 }
 
-function CardLab({ signedIn, loading, trail }: { signedIn: boolean; loading: boolean; trail: () => void }) {
+function CardLab({ signedIn, loading, trail, census }: { signedIn: boolean; loading: boolean; trail: () => void; census: () => void }) {
   const sb = useMemo(() => createClient(), []);
   const [set, setSet] = useState<SpecimenSet | null>(null);
   const [i, setI] = useState(0);
@@ -137,6 +143,12 @@ function CardLab({ signedIn, loading, trail }: { signedIn: boolean; loading: boo
           <ScanSearch className="shrink-0 text-teal-200"/>
           <span className="flex-1"><b className="block text-lg">Evidence Trail</b>
             <span className="block text-sm text-teal-100">Pair exhibits and explain the link</span></span>
+          <ChevronRight className="shrink-0"/>
+        </button>
+        <button onClick={census} className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-[#123650] p-4 text-left text-white active:translate-y-0.5">
+          <Fish className="shrink-0 text-amber-200"/>
+          <span className="flex-1"><b className="block text-lg">Reef Census</b>
+            <span className="block text-sm text-teal-100">Plan dives and survey marine life</span></span>
           <ChevronRight className="shrink-0"/>
         </button>
         <h2 className="mt-5 text-xl font-bold">Card sets</h2>

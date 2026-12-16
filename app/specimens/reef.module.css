@@ -1,0 +1,80 @@
+.shell { flex:1; background:linear-gradient(#0e3548,#07192d); color:#f4fcff; min-height:100dvh }
+.panel { margin:auto; max-width:516px; padding:2px 12px 32px; font-size:15px; line-height:1.38; font-variant-numeric:tabular-nums }
+.panel header,.guide,.row,.panel .species,.choices { display:flex; align-items:center; gap:8px }
+.panel header { justify-content:space-between; color:#bde6e9; font-size:14px; flex-wrap:wrap }
+.panel h1 { font-size:22px; font-weight:800; line-height:1.2; margin:12px 0; outline:none }
+.panel h2 { font-size:17px; font-weight:800; margin-top:16px }
+.panel p { font-size:14px; color:#d7e7f1; margin:10px 0 }
+.panel strong,.panel header button { color:#83f7dc }
+.panel small { display:block; font-size:13px; color:#e0eff9 }
+.panel button,.panel input { min-height:46px; min-width:44px; border-radius:12px; border:1px solid #537791; background:#15374e; font-weight:700; padding:8px }
+.panel button { cursor:pointer; touch-action:manipulation }
+.panel button:disabled { cursor:default; color:#abbfce; background:#22384e; border-color:#344e65 }
+.panel button:enabled:active { transform:translateY(2px) }
+.panel :is(button,input):focus-visible { outline:3px solid #ffda88; outline-offset:2px; z-index:3 }
+.panel header button { background:none; padding-left:0; border:none }
+.panel .primary { width:100%; background:#81f6da; color:#092634; border-color:#cdfdf3; margin-top:10px; font-size:16px }
+.panel .species { width:100%; margin:8px 0; padding:4px 14px 4px 8px; font-size:16px }
+.species b { flex:1; text-align:left }
+.animal { width:52px; height:52px; flex:none }
+.guide { min-height:64px; margin-bottom:8px }
+.row { padding:7px 0; border-top:1px solid #83c6c733 }
+.row span { flex:1 }
+.row button { font-size:20px; padding:4px }
+.row>b { text-align:center; min-width:18px }
+.scene,.banner { position:relative; width:100%; overflow:hidden; border-radius:18px; border:1px solid #669cb4; isolation:isolate }
+.scene { aspect-ratio:480/306 }
+.banner { aspect-ratio:3/1 }
+.water { width:100%; height:100%; position:absolute; inset:0; z-index:-1 }
+.frame { position:absolute; inset:16% 14% 3%; display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(3,1fr); background:#051f35b8; border-radius:10px; border:2px solid #ffe6af }
+.frame button,.frame button:disabled { position:relative; min-width:0; min-height:0; background:#00254240; border:1px solid #edf8ff45; border-radius:5px; padding:0 }
+.frame button .animal { position:absolute; width:92%; height:92%; top:4%; left:4% }
+.frame button[aria-pressed=true] { background:#04675e; box-shadow:inset 0 0 0 2px #79ffdb }
+.frame button[data-status=Missed] { background:#775124; box-shadow:inset 0 0 0 2px #ffdc79 }
+.frame button[data-status=Extra] { background:#752545; box-shadow:inset 0 0 0 2px #ffafbc }
+.frame span { position:absolute; right:0; top:0; width:18px; height:18px; background:#95ffe0; color:#092033; font-size:14px; line-height:18px; border-radius:50% }
+.frame [data-status=Missed] span { background:#ffdc79 }
+.frame [data-status=Extra] span { background:#ffafbc }
+.panel table { width:100%; font-size:14px; text-align:right; margin:12px 0 }
+.panel :is(td,th) { padding:6px 2px; border-bottom:1px solid #ffffff38 }
+.panel th:first-child { text-align:left }
+.panel thead { color:#a2e6ee }
+.panel input { display:block; width:100%; font-size:17px; margin:6px 0; background:#091d30 }
+.panel label { font-weight:700 }
+.choices button { flex:1; padding:6px 2px }
+.choices button[aria-pressed=true] { background:#ffda88; color:#152536 }
+@media (max-width:359px) {
+  .panel header,.panel table { font-size:13px }
+  .row { gap:5px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .school { animation:swim 4.6s ease-in-out both }
+  .bubbles { animation:lift 3.6s ease-out both }
+  .rays { animation:sway 4.8s ease-in-out }
+  .frame { animation:lower .42s ease-out }
+  .frame span { animation:mark .28s ease-out }
+  .frame [data-status=Extra] .animal { animation:shake .4s }
+  .frame [data-status=Missed] .animal { animation:mark .5s }
+}
+@keyframes swim { from { transform:translate(-74px,3px) } 60% { transform:translate(51px,-6px) } to { transform:translate(109px,2px) } }
+@keyframes lift { from { transform:translateY(50px); opacity:0 } 35% { opacity:.95 } to { transform:translateY(-42px); opacity:.15 } }
+@keyframes sway { 50% { transform:skewX(-10deg); opacity:.48 } }
+@keyframes lower { from { transform:translateY(-15%); opacity:.2 } 80% { transform:translateY(2%) } }
+@keyframes mark { from { transform:scale(.45) } 65% { transform:scale(1.18) } }
+@keyframes shake { 30% { transform:rotate(14deg) } 60% { transform:rotate(-13deg) } }
+.banner .animal { position:absolute; width:28%; height:77%; left:36%; top:14% }
+.frame [aria-disabled=true] { cursor:default }
+.order,.panel .compare { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; font-size:14px }
+.order { color:#ccedf7; padding:0 8px; font-weight:bold }
+.panel .compare { margin-top:6px }
+.compare b { width:86px; text-align:left }
+.compare span { flex:1; height:9px; border-radius:6px; background:#081b2e }
+.compare i { display:block; height:100%; background:#76e4d4; border-radius:6px }
+.compare[aria-pressed=true] { background:#195767; border-color:#ffe0a1; box-shadow:inset 0 0 0 1px #ffe0a1 }
+.compare[aria-pressed=true] i { background:#ffe0a1 }
+@media (prefers-reduced-motion:no-preference) {
+  .compare i { transform-origin:left; animation:grow .5s ease-out }
+  .banner .animal { animation:arrive 1.2s ease-out }
+}
+@keyframes grow { from { transform:scaleX(0) } }
+@keyframes arrive { from { transform:translateY(-45%) rotate(-24deg); opacity:0 } }
