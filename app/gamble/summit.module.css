@@ -1,0 +1,80 @@
+.shell { min-height:100dvh; flex:1; background:linear-gradient(#252347,#10172f); color:#f4f6ff }
+.panel { overflow-wrap:anywhere; margin:auto; max-width:510px; padding:1px 12px 32px; font-size:15px; line-height:1.36; font-variant-numeric:tabular-nums }
+.line,.panel .pass,.choices,.entry,.stats,.route { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.line,.stats { flex-wrap:wrap; font-size:14px; color:#d8dffa }
+.panel h1 { margin:9px 0; font-size:22px; font-weight:800; outline:0; line-height:1.18 }
+.panel h2 { font-size:18px; font-weight:800; margin-top:16px }
+.panel p { margin:9px 0; font-size:14px; color:#e2e6ff }
+.panel button,.panel input { font-weight:700; border:1px solid #64749d; min-height:45px; background:#29365b; border-radius:12px; padding:8px }
+.panel button,.panel summary { cursor:pointer }
+.panel :is(button,input,summary):focus-visible { outline:3px solid #ffdf90; outline-offset:2px }
+.panel button:enabled:active { transform:translateY(2px) }
+.panel header button { background:none; border:0; color:#94f5d9; padding-left:0 }
+.panel .pass,.panel .boost { width:100%; margin:9px 0; padding:9px 12px }
+.panel .pass { min-height:51px }
+.panel .pass small,.stats b { color:#ffdf98 }
+.panel small { font-size:13px; display:block; font-weight:500 }
+.panel .primary { width:100%; color:#10263c; background:#80f6db; border-color:#c0ffed }
+.panel button[aria-pressed=true] { color:#192439; background:#ffda93; border-color:#fff7da }
+.panel button:disabled { cursor:default; background:#242944; color:#acb3cc; border-color:#424a6c }
+.panel strong { color:#86f9dc }
+.panel label { font-size:14px; font-weight:bold }
+.panel article { padding:5px 12px; border-radius:14px; border:1px solid #64618a; background:#171c3d; margin:12px 0 }
+.panel details { font-size:14px; border-bottom:1px solid #ffffff33; margin-top:6px }
+.panel summary { padding:12px 0; min-height:46px; color:#acfaea; font-weight:bold }
+.scene { display:block; width:100%; border-radius:17px; border:1px solid #847bad }
+.stats { margin:9px 0; font-size:13px }
+.route { gap:4px }
+.route div { flex:1; text-align:center; font-size:14px; background:#ffffff10; border-radius:9px; padding:5px 0 }
+.route [aria-current] { box-shadow:inset 0 0 0 2px #8df9e2; background:#134457 }
+.choices,.entry { align-items:stretch; margin:6px 0 }
+.choices button { padding:8px 2px; flex:1 }
+.entry input { background:#0b1531; width:0; flex:1; font-size:17px }
+.entry .primary { width:44% }
+.panel table { width:100%; font-size:14px; text-align:right }
+.panel :is(td,th) { padding:7px 2px; border-bottom:1px solid #ffffff30 }
+.panel th:first-child { text-align:left }
+.panel td small { color:#bfcce6 }
+.chart :is(td,th) { white-space:nowrap; padding:5px 2px }
+.chart tr > :nth-child(3) { color:#84f3e1 }
+.chart tr > :nth-child(4) { color:#ffdc93; padding-left:10px }
+.chart td:nth-child(2) { width:100%; padding:0 8px }
+.chart i { display:block; border-radius:3px; height:6px; background:#84f3e1 }
+.chart i+i { margin-top:2px; background:#ffdc93 }
+.transfer,.lost { opacity:0 }
+@media (max-width:359px) {
+  .stats,.route small,.panel small { font-size:12px }
+  .line,.panel table,.route div { font-size:13px }
+  .panel .choices button { font-size:14px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .clouds { animation:drift 4.8s ease-in-out }
+  .snow { animation:snow 4s ease-in-out both }
+  .aurora { animation:shimmer 4.4s ease-in-out }
+  .travel { animation:ride 2.6s both }
+  .swing { animation:sway 2.6s both }
+  .collect { animation:collect .38s 1.15s both }
+  .transfer { animation:transfer .35s 1.06s both }
+  .lost { animation:drop .67s 1.06s both }
+  .chart i { transition:width .35s ease-out; transform-origin:left; animation:fill .48s ease-out }
+}
+@keyframes ride {
+  0%,100% { transform:translate(0,0); animation-timing-function:ease-in }
+  20%,80% { transform:translate(54px,9px); animation-timing-function:ease-out }
+  40%,60% { transform:translate(116px,16px); animation-timing-function:ease-in }
+}
+@keyframes sway {
+  10% { transform:rotate(5deg) }
+  39% { transform:rotate(-7deg) }
+  48% { transform:rotate(3deg) }
+  60% { transform:rotate(0) }
+  68% { transform:rotate(-6deg) }
+  94% { transform:rotate(4deg) }
+}
+@keyframes collect { from { opacity:0; transform:translate(39px,-18px) scale(.6) } to { opacity:1 } }
+@keyframes transfer { from { opacity:1 } to { opacity:0; transform:scale(.2) } }
+@keyframes drop { from { opacity:1 } to { transform:translateY(120px) rotate(60deg); opacity:0 } }
+@keyframes drift { 50% { transform:translateX(44px) } }
+@keyframes snow { from { transform:translate(-20px,-36px) } to { transform:translate(8px,40px) } }
+@keyframes shimmer { 50% { transform:skewX(16deg); opacity:.4 } }
+@keyframes fill { from { transform:scaleX(0) } }

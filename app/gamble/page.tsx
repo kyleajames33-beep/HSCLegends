@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, SUBJECTS, type Subject } from '@/lib/questions';
@@ -21,7 +22,11 @@ import { Relay } from './relay';
 import Practice from './practice';
 import { startHeartbeat, saveArenaSession, loadArenaSession, clearArenaSession, type ArenaSession } from '@/lib/presence';
 
-type Phase = 'solo' | 'pick' | 'loading' | 'lobby' | 'play' | 'finished';
+const Summit = dynamic(() => import('./summit'), {
+  loading: () => <p role="status">Loading Summit Pact…</p>,
+});
+
+type Phase = 'summit' | 'solo' | 'pick' | 'loading' | 'lobby' | 'play' | 'finished';
 type RoundPhase = 'question' | 'decision' | 'reveal';
 
 const TOTAL_ROUNDS = 6;
@@ -447,6 +452,7 @@ export default function GamblePage() {
     ? Math.max(0, (st.per_q_seconds || 18) - Math.floor((now - new Date(st.round_started_at).getTime()) / 1000))
     : st?.per_q_seconds || 18;
 
+  if (phase === 'summit') return <Summit exit={() => setPhase('pick')}/>;
   if (phase === 'solo') return <Table><Practice exit={() => setPhase('pick')} /></Table>;
 
   if (phase === 'pick') {
@@ -460,6 +466,11 @@ export default function GamblePage() {
         <button className="mt-4 rounded-2xl border border-teal-200/45 bg-teal-200/10 p-3 text-left" disabled={busy} onClick={()=>setPhase('solo')}>
           <span className="font-display font-extrabold text-teal-200">Solo relay →</span>
           <span className="block text-sm text-white/85">Probability · 3 rivals · Untimed practice</span>
+        </button>
+
+        <button className="mt-3 rounded-2xl border border-amber-200/50 bg-amber-200/10 p-3 text-left" disabled={busy} onClick={()=>setPhase('summit')}>
+          <span className="font-display font-extrabold text-amber-200">Summit Pact →</span>
+          <span className="block text-sm text-white/90">Cable cars · Expected value · Solo practice</span>
         </button>
 
         {resume && (
