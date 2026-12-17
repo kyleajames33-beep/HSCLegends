@@ -1,9 +1,12 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronRight, Gamepad2 } from 'lucide-react';
 import TabBar from '@/components/tab-bar';
 import styles from './games.module.css';
 
-type Artwork = 'coast' | 'vault' | 'missions' | 'legends';
+type Artwork = 'coast' | 'vault' | 'missions' | 'legends' | 'archive' | 'cup' | 'signal';
 type Mode = [path: string, title: string, description: string, artwork: Artwork, tile?: number];
 const sections: [string, Mode[]][] = [
   ['Quick play', [
@@ -21,23 +24,30 @@ const sections: [string, Mode[]][] = [
   ['Build & collect', [
     ['tycoon', 'Lab Tycoon', 'Grow your lab', 'legends', 0],
     ['hq', 'Research HQ', 'Upgrade your base', 'legends', 1],
-    ['collection', 'Collection', 'Legend cards', 'legends', 2],
-    ['event', 'Championship', 'Event standings', 'legends', 3],
+    ['collection', 'Collection', 'Legend cards', 'archive'],
+    ['event', 'Championship', 'Event standings', 'cup'],
   ]],
   ['In class', [
-    ['join', 'Join class game', 'Enter a code', 'legends', 4],
+    ['join', 'Join class game', 'Enter a code', 'signal'],
     ['boss', 'Weekly boss', 'Fight as a class', 'legends', 5],
   ]],
 ];
 
 export default function Games() {
+  const [filter, setFilter] = useState("All");
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-8">
       <header className="mb-4 flex flex-wrap items-center justify-between">
         <h1 className="text-4xl font-black tracking-tight">Play</h1>
         <span className="flex items-center gap-2 text-xs font-bold tracking-widest text-plumdeep"><Gamepad2 /> HSC LEGENDS</span>
       </header>
-      <Link href="/campaign" className={styles.hero}>
+      <div role="group" aria-label="Show games" className={styles.filters}>
+        {['All', ...sections.map(([heading]) => heading)].map(heading => (
+          <button key={heading} type="button" aria-pressed={filter === heading}
+            onClick={() => setFilter(heading)}>{heading}</button>
+        ))}
+      </div>
+      {filter === 'All' && <Link href="/campaign" className={styles.hero}>
         <div className={styles.sky} aria-hidden />
         <div className={styles.sparks} aria-hidden>
           {Array.from({length:22},(_,i) => <i key={i} style={{
@@ -50,8 +60,8 @@ export default function Games() {
           <p className="mt-1 text-sm">Take on the bosses.</p>
           <span className="mt-5 inline-flex items-center gap-3 rounded-xl bg-amber-300 px-4 py-2 font-bold text-ink shadow-[0_3px_0_#b77424]">Play now <ArrowRight size={18}/></span>
         </div>
-      </Link>
-      {sections.map(([heading, modes]) => (
+      </Link>}
+      {sections.map(([heading, modes]) => (filter === 'All' || filter === heading) && (
         <section key={heading} className="my-6">
           <h2 className="mb-3 text-xl font-extrabold">{heading}</h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

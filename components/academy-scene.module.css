@@ -1,0 +1,29 @@
+.scene {
+  display: block;
+  margin: 12px auto;
+  width: 100%;
+  max-width: 630px;
+  border-radius: 18px;
+  background: #182742;
+  flex: none;
+}
+.dust, .glint, .ray { opacity: 0 }
+@media (prefers-reduced-motion:no-preference) {
+  .dust { animation: float 2.8s ease-out }
+  .glint { animation: flare 1.45s ease-in-out 2 }
+  .ray { animation: burst .85s ease-out }
+}
+@keyframes float {
+  20% { opacity: .9 }
+  60% { transform: translate(18px,-90px) }
+  to { opacity: 0; transform: translate(-8px,-180px) }
+}
+@keyframes flare {
+  from { transform: scale(.15) }
+  50% { opacity: .95; transform: scale(1.35) rotate(45deg) }
+  to { transform: scale(.2) rotate(90deg) }
+}
+@keyframes burst {
+  20% { opacity: .95 }
+  to { opacity: 0; transform: translateY(-176px) }
+}

@@ -1,0 +1,39 @@
+.pack {
+  width: min(240px, 84vw);
+  perspective: 850px;
+  position: relative;
+  isolation: isolate;
+}
+.pack::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  background: #111f54 url('/art/academy/card.webp') center / 100% 100% no-repeat;
+  border: 3px solid #ffc453;
+  backface-visibility: hidden;
+}
+.pack::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: currentColor;
+  filter: blur(35px);
+  opacity: .6;
+}
+.front {
+  backface-visibility: hidden;
+  transform: rotateY(-180deg);
+}
+.pack[data-open=true] .front { transform: rotateY(0) }
+.pack[data-open=true]::before { transform: rotateY(180deg) }
+@media (prefers-reduced-motion:no-preference) {
+  .pack::before,.front { transition: transform .62s cubic-bezier(.25,.65,.27,1) }
+  .pack[data-open=false]::before { animation: deal .45s ease-out }
+}
+@keyframes deal {
+  from { transform: translateY(36px) rotateZ(-8deg) scale(.7) }
+  80% { transform: translateY(-6px) rotateZ(2deg) }
+}

@@ -129,3 +129,14 @@ h1, h2, h3 { font-family: var(--font-display); }
   .lg-btn-berry { background: var(--color-berry); color: #fff; box-shadow: 0 4px 0 var(--color-berrydeep); }
   .lg-btn-berry:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--color-berrydeep); }
 }
+
+/* Classroom tower rings expand around the beacon as a code is entered. */
+.academy-transmit, .academy-ping { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .academy-transmit { animation: broadcast 1.4s ease-out 3; }
+  .academy-ping { animation: broadcast .8s ease-out; }
+}
+@keyframes broadcast {
+  0% { opacity: .95; transform: scale(.2); }
+  100% { opacity: 0; transform: scale(3); }
+}

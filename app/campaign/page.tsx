@@ -16,7 +16,8 @@ import CountUp from '@/components/count-up';
 import MathText from '@/components/math-text';
 import { celebrate } from '@/lib/confetti';
 import { getCampaign, campaignDefeat, recordCampaignClear, campaignLeaderboard, type CampaignBoss, type DefeatResult, type ClearRow } from '@/lib/campaign';
-import { campaignLoot, cardImageSrc, RARITY, type PullCard } from '@/lib/cards';
+import CardArt from '@/components/card-art';
+import { campaignLoot, RARITY, type PullCard } from '@/lib/cards';
 import { bossLore } from '@/lib/boss-lore';
 
 const Eclipse = dynamic(() => import('./eclipse'), {
@@ -440,15 +441,9 @@ export default function CampaignPage() {
 
             {loot && (() => {
               const r = RARITY[loot.rarity];
-              const src = cardImageSrc(loot);
               return (
                 <div className={`lg-pop mx-auto mt-4 flex max-w-[16rem] items-center gap-3 rounded-2xl border-2 bg-panel px-3 py-2.5 ${r.border}`}>
-                  {src ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={src} alt="" className="h-12 w-12 shrink-0 object-contain" />
-                  ) : (
-                    <span className="text-3xl">{loot.art_kind === 'emoji' ? loot.art_ref : '🃏'}</span>
-                  )}
+                  <CardArt card={loot} size={48} />
                   <div className="min-w-0 text-left">
                     <div className={`text-[10px] font-extrabold ${r.text}`}>{r.label.toUpperCase()} CARD</div>
                     <div className="font-display font-bold text-ink leading-tight truncate">{loot.name}</div>

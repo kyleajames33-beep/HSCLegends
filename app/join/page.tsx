@@ -283,6 +283,8 @@ export default function JoinPage() {
     return (
       <Shell>
         <H>Join a game</H>
+        <Signal digits={code.length} />
+        <p className="mt-3 text-sm text-inksoft">Enter the six-character code from your host.</p>
         {resume && (
           <button onClick={() => rejoin(resume)} disabled={busy || userLoading}
             className="mt-5 w-full rounded-2xl border border-gold bg-gold/15 px-4 py-3 text-left active:translate-y-0.5 disabled:opacity-40">
@@ -290,13 +292,17 @@ export default function JoinPage() {
             <span className="block text-sm text-inksoft">Reconnect as {resume.alias} and check the server’s current game state.</span>
           </button>
         )}
-        <form onSubmit={join} className="mt-6 space-y-4">
-          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
-            aria-label="Game code" placeholder="CODE" maxLength={6} autoCapitalize="characters"
-            className="w-full rounded-xl bg-panel border border-rule px-4 py-4 text-center text-3xl font-black tracking-[0.3em] outline-none focus:border-plum" />
-          <input value={alias} onChange={(e) => setAlias(e.target.value)}
-            aria-label="Your name" placeholder="Your name" maxLength={20}
-            className="w-full rounded-xl bg-panel border border-rule px-4 py-3 outline-none focus:border-plum" />
+        <form onSubmit={join} className="mt-4 space-y-4">
+          <label className="block text-sm font-bold">Game code
+            <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
+              aria-label="Game code" autoComplete="off" spellCheck={false} placeholder="ABC123" maxLength={6} autoCapitalize="characters"
+              className="mt-1 w-full rounded-xl bg-panel border border-rule px-4 py-4 text-center text-3xl font-black tracking-[0.3em] focus-visible:outline-2 focus-visible:outline-plum" />
+          </label>
+          <label className="block text-sm font-bold">Your name
+            <input value={alias} onChange={(e) => setAlias(e.target.value)}
+              aria-label="Your name" placeholder="Display name" maxLength={20}
+              className="mt-1 w-full rounded-xl bg-panel border border-rule px-4 py-3 text-base font-medium focus-visible:outline-2 focus-visible:outline-plum" />
+          </label>
           <button disabled={busy || userLoading || code.length < 6 || !alias.trim()}
             className="w-full rounded-xl bg-plum hover:bg-plumdeep text-white px-4 py-4 font-semibold disabled:opacity-40">
             Join
@@ -320,7 +326,7 @@ export default function JoinPage() {
     return (
       <Shell>
         <div className="flex-1 flex flex-col items-center justify-center text-center">
-          <div className="text-5xl mb-4">⏳</div>
+          <Signal digits={6} waiting />
           <H>You’re in, {alias}!</H>
           <p className="text-inksoft mt-2">Waiting for the host to start…</p>
           <button onClick={retryResults} disabled={userLoading} className="mt-4 underline disabled:opacity-40">Refresh game state</button>
@@ -338,10 +344,10 @@ export default function JoinPage() {
           <span className={`font-bold tabular-nums ${timer.remaining <= 5 ? 'text-brick' : 'text-ink'}`}>{timer.remaining}s</span>
         </div>
         <div className="mt-1 h-1.5 rounded-full bg-parchment-deep overflow-hidden">
-          <div className="h-full bg-gold transition-[width] duration-200" style={{ width: `${timer.frac * 100}%` }} />
+          <div className="h-full bg-gold motion-safe:transition-[width] duration-200" style={{ width: `${timer.frac * 100}%` }} />
         </div>
         {q.is_double && (
-          <div className="mt-2 rounded-lg bg-gold/25 border border-gold px-3 py-1.5 text-center text-golddeep text-sm font-bold animate-pulse">
+          <div className="mt-2 rounded-lg bg-gold/25 border border-gold px-3 py-1.5 text-center text-golddeep text-sm font-bold motion-safe:animate-[pulse_1.5s_ease-in-out_3]">
             ⚡ DOUBLE POINTS — get this one!
           </div>
         )}
@@ -422,7 +428,33 @@ export default function JoinPage() {
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 const Shell = ({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) => (
-  <main className={`flex flex-1 flex-col px-6 pt-12 pb-10 w-full mx-auto ${wide ? 'max-w-md md:max-w-4xl md:justify-center md:px-12' : 'max-w-md'}`}>{children}</main>
+  <main className={`flex flex-1 flex-col px-5 pt-6 pb-10 w-full mx-auto ${wide ? 'max-w-md md:max-w-4xl md:justify-center md:px-12' : 'max-w-md'}`}>{children}</main>
 );
-const H = ({ children }: { children: React.ReactNode }) => <h1 className="text-2xl font-bold">{children}</h1>;
+const H = ({ children }: { children: React.ReactNode }) => <h1 className="max-w-full text-2xl font-bold wrap-anywhere">{children}</h1>;
 const Err = ({ children }: { children: React.ReactNode }) => <p role="alert" className="mt-4 text-brick text-sm">{children}</p>;
+
+// Decorative code progress only. Connection state always comes from the server.
+function Signal({ digits, waiting = false }: { digits: number; waiting?: boolean }) {
+  return (
+    <svg viewBox="0 0 900 296" aria-hidden="true" className="my-3 w-full shrink-0 rounded-2xl bg-slate-900">
+      <image href="/art/academy/signal.webp" width="900" height="296" />
+      {digits > 0 && (
+        <g key={digits} transform="translate(450 23)" fill="none" stroke="#ffe7a4" strokeWidth="5">
+          {[0, 1, 2].map(i => (
+            <circle key={i} r={24 + digits * 5} className={waiting ? 'academy-transmit' : 'academy-ping'}
+              style={{ animationDelay: i * .19 + 's' }} />
+          ))}
+        </g>
+      )}
+      {!waiting && (
+        <g transform="translate(450 252)">
+          <rect x="-159" y="-30" width="318" height="60" rx="30" fill="#091631" stroke="#8399ac" strokeWidth="2" />
+          {Array.from({ length: 6 }, (_, i) => (
+            <path key={i} transform={'translate(' + (i * 48 - 120) + ' 0)'} d="M0 -15 15 0 0 15 -15 0Z"
+              fill={i < digits ? '#ffcf66' : 'none'} stroke={i < digits ? '#ffebae' : '#b0c3df'} strokeWidth="3" />
+          ))}
+        </g>
+      )}
+    </svg>
+  );
+}
