@@ -1,5 +1,5 @@
 # dependencies
-node_modules/
+node_modules
 .pnp
 .pnp.js
 
@@ -11,6 +11,9 @@ next-env.d.ts
 
 # generated question artifacts (regenerate via scripts/normalise-banks.mjs)
 out/
+
+# Supabase CLI state for this checkout
+/supabase/.temp/
 
 # env / secrets
 .env
