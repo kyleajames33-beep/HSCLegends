@@ -8,6 +8,8 @@ import { bossLore } from '@/lib/boss-lore';
 import type { CampaignBoss } from '@/lib/campaign';
 import type { BattleQuestion } from '@/lib/campaign-practice';
 import { intent, resolveTurn, skills, stories, type Skill, type Target, type Exchange, type Stats, type Bonus } from '@/lib/campaign-turn';
+import { useCues } from './use-cues';
+import Crossing from './crossing';
 import Defence from './defence';
 import s from './battle.module.css';
 
@@ -28,13 +30,22 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   win: (seconds: number) => void; rewards: React.ReactNode;
 }) {
   const { subject, max_hp: max } = boss;
+  const cues=useCues();
   const [name, intro, turn, ending] = stories[subject];
   const enemy = bossLore(subject).name.split(' ').at(-1)!;
   const [state,setState] = useState<Stats>({ subject, hp:100, enemy:max, energy:2, streak:0, round:1 });
   const [bonus,chooseBonus]=useState<Bonus>('pierce');
   const [skill,setSkill] = useState<Skill>('slash');
   const [target,setTarget] = useState<Target>('core');
-  const [phase,setPhase] = useState<'intro'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
+  const [crew,setCrew]=useState<Bonus[]>([]);
+  const [rescue,setRescue]=useState(0);
+  const [called,setCalled]=useState<Bonus|null>(null);
+  const [assist,call]=useState<Bonus|null>(null);
+  const [rift,setRift]=useState(false);
+  const [rank,setRank]=useState(0);
+  const unlocked=useRef(false);
+  const badge='campaign.trail.v1.'+subject;
+  const [phase,setPhase] = useState<'intro'|'trail'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
   const [exchange,setExchange] = useState<Exchange | null>(null);
   const [index,setIndex] = useState(0);
   const [charging,setCharging] = useState(false);
@@ -51,11 +62,22 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   const playing = phase === 'strike' || phase === 'reply';
   const canDodge=phase==='strike' && !replay && !!exchange?.received;
   const attack = intent(state,max);
-  const preview = resolveTurn(state,max,skill,target);
+  const ready=assist?{...state,bonus:assist}:state;
+  const preview = resolveTurn(ready,max,skill,target);
   const won = state.enemy === 0;
   const finished = won || state.hp === 0;
   const available = 2 - used;
   const allowed = state.energy < 5 && used < 2;
+
+  useEffect(()=>{
+    function load(){
+      try {
+        const value=localStorage.getItem(badge);
+        setRank(value==='2'?2:value==='1'?1:0);
+      } catch { /* Optional device-only unlock. */ }
+    }
+    load();
+  },[badge]);
 
   useEffect(() => {
     if (!playing || !exchange) return;
@@ -76,8 +98,14 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   useEffect(() => {
     if (phase !== 'report' || !won || resolved.current) return;
     resolved.current = true;
+    if(rescue===2){
+      try {
+        if(localStorage.getItem(badge)!=='2')localStorage.setItem(badge,rift?'2':'1');
+        unlocked.current=true;
+      } catch { /* Battle rewards are independent of local storage. */ }
+    }
     win(Math.max(1,Math.round((Date.now()-started.current)/1000)));
-  }, [phase,won,win]);
+  }, [phase,won,win,badge,rescue,rift]);
 
   useEffect(() => {
     if (phase !== 'reply') {
@@ -100,9 +128,15 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
       const goal = sight.current.parentElement!.getBoundingClientRect().width;
       critical = manual ? Math.abs(dial-mark)<=5 : goal>0 && Math.abs(width/goal-1)<.32;
     }
+    cues.play(skill);
+    setCalled(assist);
+    if(assist){
+      setCrew(crew.filter(member=>member!==assist));
+      call(null);
+    }
     chooseBonus('pierce');
     setReplay(false);
-    setExchange(critical ? resolveTurn(state,max,skill,target,true) : preview);
+    setExchange(critical ? resolveTurn(ready,max,skill,target,true) : preview);
     setPhase('strike');
   }
 
@@ -120,7 +154,19 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   const empty = state.energy === 0;
   const rechargeTitle = practice && !deck[0].id ? practicePairs[Math.floor(index%deck.length/2)] : chapter;
 
-  if (phase==='defend' && exchange) return <Defence exchange={exchange} subject={subject} max={max} fighter={fighter}
+  function beginTrail(hard:boolean){
+    started.current=Date.now();
+    setRift(hard);
+    setPhase('trail');
+  }
+
+  if(phase==='trail')return <Crossing cues={cues} subject={subject} fighter={fighter} rift={rift}
+    back={()=>setPhase('intro')} enter={members=>{
+      setCrew(members);
+      setRescue(members.length);
+      setPhase('play');
+    }}/>;
+  if (phase==='defend' && exchange) return <Defence cues={cues} exchange={exchange} subject={subject} max={max} fighter={fighter}
     done={result=>{ setExchange(result); setState(result.after); setPhase('report'); }}/>;
 
   return <main className={s.game} data-playing={playing} data-phase={phase}>
@@ -130,17 +176,21 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
         <div className={s.header}>
           <button onClick={exit} disabled={playing || saving}>← Map</button>
           <span>{practice ? 'Practice' : 'Stage '+boss.stage} · Turn {shown}</span>
-          <FullScreen/>
+          {cues.control}<FullScreen/>
         </div>
         <div className={s.meters}>
           <Health label="You" hp={current.hp} max={100}/>
           <Health label={enemy} hp={shownEnemy} max={max}/>
         </div>
       </div>
+      {phase==='strike'&&called&&<div className={s.support}>
+        <PlayerFighter char={called==='ward'?'female-adventurer':'robot'} pose="special"/>
+        <b>{called==='ward'?'Mara · Ward':'Kit · Pierce'}</b>
+      </div>}
       <div className={s.ground}>
         <div className={s.hero} data-hurt={heroPose === 'hurt'}>
           <PlayerFighter char={fighter} pose={heroPose}/>
-          {sceneSkill === 'guard' && <i className={s.shield}/>}
+          {(sceneSkill==='guard'||(phase==='strike'&&called==='ward'))&&<i className={s.shield}/>}
         </div>
         <div className={s.foe} data-hurt={hurt}>
           <BossArt subject={subject} frac={shownEnemy/max} defeated={!shownEnemy}
@@ -168,8 +218,12 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
         {phase === 'intro' && <>
           <div className={s.kicker}>{chapter}</div>
           <h1>{name}</h1><p>{intro}</p>
-          <p>Start with 2 energy. Strike the core for damage or disable the arm to soften the reply. Dodge the reply in the arena. Recharge with up to two questions per turn.</p>
-          <button className={s.go} onClick={() => {started.current=Date.now(); setPhase('play');}}>Enter battle →</button>
+          <p>Rescue allies for help in battle. Start with 2 energy. Recharge with up to two questions per turn.</p>
+          <button className={s.go} onClick={()=>beginTrail(false)}>Rescue the crew →</button>
+          <div className={s.actions}>
+            {rank>0&&<button onClick={()=>beginTrail(true)}>Rift trail {rank===2?'✓':'→'}</button>}
+            <button onClick={() => {started.current=Date.now(); setPhase('play');}}>Enter battle directly</button>
+          </div>
         </>}
         {phase === 'play' && <>
           <div className={s.line}><Energy value={state.energy}/>
@@ -178,8 +232,8 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
           <div className={s.skills}>
             {order.map(key => {
               const Icon=icons[key];
-              const option=resolveTurn(state,max,key,target);
-              return <button key={key} aria-pressed={skill===key} disabled={!option} onClick={() => setSkill(key)}>
+              const option=resolveTurn(ready,max,key,target);
+              return <button key={key} aria-pressed={skill===key} disabled={!option} onClick={() => {setSkill(key);if(key==='guard'&&assist==='pierce')call(null);}}>
                 <Icon size={21}/><b>{skills[key].name}</b><small>{skills[key].cost || 'Free'} {key!=='guard' && '⚡'}</small>
               </button>;
             })}
@@ -188,12 +242,17 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
             <button aria-pressed={target==='core'} onClick={() => setTarget('core')}>Core · Full power</button>
             <button aria-pressed={target==='arm'} onClick={() => setTarget('arm')}>Arm · Weaken reply</button>
           </div>}
-          <p className={s.tip}>{state.bonus==='ward'?'Ward · Blocks up to 8 extra damage this turn.':
+          {!!crew.length&&!state.bonus?<div className={s.allies}>
+            {crew.map(member=><button key={member} aria-pressed={assist===member}
+              disabled={member==='pierce'&&skill==='guard'} onClick={()=>call(assist===member?null:member)}>
+              {member==='pierce'?'Kit · Pierce +6':'Mara · Block 8'} {assist===member?'✓':'×1'}
+            </button>)}
+          </div>:<p className={s.tip}>{state.bonus==='ward'?'Ward · Blocks up to 8 extra damage this turn.':
             state.bonus==='pierce'?(skill==='guard'?'Brace forfeits your piercing strike.':'Pierce · +6 power through armour this turn.'):
             skill==='guard' ? 'Block up to 14 damage and save your energy.' :
             skill==='volley' ? 'Three bolts pierce armour.' : skill==='nova' ? preview?.interrupt ?
               attack.name+' interrupted. No counterattack.' : 'A streak of 2 lets Nova cancel charged attacks.' :
-              'A streak of 3 or 5 powers up your slash.'}</p>
+              'A streak of 3 or 5 powers up your slash.'}</p>}
           <div className={s.line} aria-live="polite"><b>Deal {power}</b><span>Streak {state.streak}</span><b>{preview?.after.enemy===0 ? 'Finisher' : incoming>=state.hp ? 'Dodge or fall' : 'Up to −'+incoming+' HP'}</b></div>
           <div className={s.actions}>
             <button onClick={() => setCharging(true)} disabled={!allowed}><Zap size={16}/> {state.energy===5 ? 'Full' : allowed ? 'Recharge' : 'Spent'}</button>
@@ -231,7 +290,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
           <div className={s.actions}>
             <button onClick={() => {setReplay(true); setPhase('strike');}}>Replay</button>
             <button className={s.go} onClick={() => {
-              if (finished) { setPhase('end'); return; }
+              if (finished) { if(unlocked.current)setRank(rift?2:Math.max(rank,1)); setPhase('end'); return; }
               if(exchange.perfect)setState({...state,bonus});
               setUsed(0);
               setSkill(state.energy ? 'slash' : 'guard');
@@ -244,6 +303,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
           <div className={s.kicker}>{chapter}</div>
           <h2>{won ? 'Mission complete' : 'Mission failed'}</h2>
           <p>{shown} turns · {correct}/{index} correct{practice && ' · Practice only'}</p>
+          {won&&rescue>0&&<p>{rescue===2?rift?'Kit and Mara seal the Rift. Both made it home.':rank?'Kit and Mara find another passage. The Rift trail is open on this device.':'Both made it home. Device storage is unavailable, so the Rift unlock could not be saved.':'One survivor made it home. Rescue both and win to open the Rift trail.'}</p>}
           {won && !practice ? rewards : <button className={s.go} onClick={retry}>Try again</button>}
           <button onClick={exit} disabled={saving}>Back to map</button>
         </>}

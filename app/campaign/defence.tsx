@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, Shield, X } from 'lucide-react';
+import type { Cues } from './use-cues';
 import type { Subject } from '@/lib/questions';
 import { barrage, evade, type Exchange } from '@/lib/campaign-turn';
 import CampaignLandscape from '@/components/campaign-landscape';
@@ -13,8 +14,8 @@ const colours:Record<Subject,string>={
   'maths-standard':'#ffc5ff','maths-advanced':'#6dfbe0','maths-ext1':'#d5aeff',
 };
 
-export default function Defence({exchange,subject,fighter,max,done}:{
-  exchange:Exchange;subject:Subject;fighter:FighterId;max:number;done:(turn:Exchange)=>void;
+export default function Defence({cues,exchange,subject,fighter,max,done}:{
+  cues:Cues;exchange:Exchange;subject:Subject;fighter:FighterId;max:number;done:(turn:Exchange)=>void;
 }) {
   const waves=barrage(exchange.before.round,subject);
   const [steps,record]=useState<number[]>([]);
@@ -30,6 +31,7 @@ export default function Defence({exchange,subject,fighter,max,done}:{
   const best=exchange.received-Math.floor(exchange.received*.75);
   function move(i:number){
     if(firing||!evade(exchange,subject,[...steps,i]))return;
+    cues.play(row[i]==='#'?'hit':'evade');
     record([...steps,i]); volley(true);
   }
   useEffect(()=>{
@@ -58,7 +60,7 @@ export default function Defence({exchange,subject,fighter,max,done}:{
       <CampaignLandscape subject={subject}/>
       <header><div><b>{exchange.attack.name} · {beat+1}/{waves.length}</b>
         <small>Boss {exchange.after.enemy}/{max} · You {exchange.before.hp}/100</small></div>
-        <button aria-pressed={slow} onClick={()=>setSlow(!slow)} disabled={firing}>Slow</button><FullScreen/></header>
+        <button aria-pressed={slow} onClick={()=>setSlow(!slow)} disabled={firing}>Slow</button>{cues.control}<FullScreen/></header>
       <div className={s.arena} data-firing={firing}
         onPointerDown={e=>{
           if(firing||!e.isPrimary||(e.target as Element).closest('button'))return;

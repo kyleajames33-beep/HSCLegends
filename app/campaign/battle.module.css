@@ -126,3 +126,21 @@
   .perk { animation:reward .45s ease-out }
 }
 @keyframes reward { from {opacity:.25;transform:translateY(10px)} }
+.allies { display:flex; gap:6px }
+.allies button { flex:1; color:#ffe398; font-size:13px; background:#30271e; border-color:#a78451 }
+.support { position:absolute; left:4%; top:clamp(90px,24cqh,42cqh); z-index:3; display:flex; align-items:center; color:#ffe59c; background:linear-gradient(100deg,#031126ed,#2f211ad9); border:1px solid #ffda79; border-radius:38px 15px 15px 38px; padding:2px 14px 2px 3px; font-size:14px }
+.support>span { width:clamp(42px,14cqh,90px); filter:drop-shadow(0 0 7px #ffcd53) }
+@media(max-height:500px) and (orientation:landscape) {
+  .support { left:50%; translate:-50% 0; top:90px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .support { animation:assist 1.18s both }
+}
+@keyframes assist { 0% {opacity:0; transform:translateX(-50%)} 25%,60% {opacity:1;transform:translateX(4%)} 100% {opacity:0;transform:translateX(-10%)} }
+.actions button:only-child { grid-column:1/-1 }
+.header span { flex:1; text-align:center }
+@media(max-width:360px) {
+ .header { font-size:13px }
+ .game[data-phase=play] .inner { gap:6px }
+ .game[data-phase=play] .skills button { gap:2px }
+}
