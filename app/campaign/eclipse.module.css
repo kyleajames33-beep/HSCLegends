@@ -4,14 +4,14 @@
 .panel header { color:#bcbfdf; margin-bottom:4px }
 .panel h1 { font-size:clamp(18px,4vw,21px); line-height:1.24; font-weight:800; margin:12px 0; outline:none }
 .panel h2 { font-size:19px; font-weight:800; margin-top:20px }
-.panel p { margin:10px 0; color:#d8dff3; font-size:14px }
-.panel button { cursor:pointer; background:#242d50; border-radius:13px; border:1px solid #586791; font-weight:700; min-height:46px; padding:8px 10px }
+.panel>p { margin:10px 0; color:#d8dff3; font-size:14px }
+.panel button:where(:not(dialog *)) { cursor:pointer; background:#242d50; border-radius:13px; border:1px solid #586791; font-weight:700; min-height:46px; padding:8px 10px }
 .panel header button { background:none; border:none; padding-left:0; color:#8df6eb }
-.panel button:focus-visible { outline:3px solid #fff099; outline-offset:2px }
-.panel button:enabled:active { transform:translateY(2px) }
-.panel button:disabled { cursor:default; background:#1c2139; color:#a0a8bc; border-color:#393f5b }
-.panel button[aria-pressed=true],.panel button:enabled:hover { background:#164f58; border-color:#85fff0 }
-.panel button[aria-pressed=true] { box-shadow:inset 0 0 0 2px #85fff0 }
+.panel button:where(:not(dialog *)):focus-visible { outline:3px solid #fff099; outline-offset:2px }
+.panel button:where(:not(dialog *)):enabled:active { transform:translateY(2px) }
+.panel button:where(:not(dialog *)):disabled { cursor:default; background:#1c2139; color:#a0a8bc; border-color:#393f5b }
+.panel button:where(:not(dialog *))[aria-pressed=true],.panel button:where(:not(dialog *)):enabled:hover { background:#164f58; border-color:#85fff0 }
+.panel button:where(:not(dialog *))[aria-pressed=true] { box-shadow:inset 0 0 0 2px #85fff0 }
 .panel .option { display:flex; align-items:center; text-align:left; gap:12px; width:100%; margin:8px 0; min-height:51px }
 .option b { display:grid; place-items:center; border-radius:8px; background:#111830; color:#ffdb98; width:32px; height:32px; flex:none }
 .panel small { display:block; font-size:13px; font-weight:500 }
@@ -87,3 +87,14 @@
 }
 @keyframes burn { to { transform:scaleX(.58); opacity:.5 } }
 @keyframes focusRing { from { transform:scale(.35); opacity:0 } 70% { transform:scale(1.08) } }
+
+.shell { background:linear-gradient(#08122b8c,#081125cf),url(/art/campaign/polar.webp) center/cover }
+.panel { max-width:min(95vw,850px); min-height:100dvh; display:flex; flex-direction:column; justify-content:center; padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+.panel .sky { flex:0 0 auto; margin:auto 0; max-height:48dvh }
+.panel>h1,.panel>p { text-shadow:0 1px 4px #081125 }
+.panel dialog p { margin:6px 0 }
+@media(max-height:670px) {
+  .panel h1,.panel>p { margin:5px 0; font-size:14px }
+  .panel .grid { margin-top:5px }
+  .panel .grid button { padding:4px }
+}

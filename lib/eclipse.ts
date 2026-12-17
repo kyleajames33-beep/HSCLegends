@@ -1,4 +1,4 @@
-// Local Campaign encounters. An answer is locked before any energy can be spent.
+// Local Campaign encounters. The classic resolver and free-turn battle share combat rules.
 export type Card = { stem: string; options: string[]; key: number; why: string };
 export type Arena = { name: string; topic: string; hp: number; wave: number[]; cards: Card[] };
 
@@ -91,6 +91,13 @@ export function resolve(arena: Arena, state: State, picked: number, move: Move) 
   if (outcome(arena,state) || !card?.options[picked]) return null;
   const correct = card.key === picked;
   const available = Math.min(5, state.energy + (correct ? 2 : 0));
+  const shot = fireMove(arena,{...state,energy:available},move);
+  return shot && {...shot,correct,picked};
+}
+
+export function fireMove(arena:Arena,state:State,move:Move) {
+  if (outcome(arena,state)) return null;
+  const available = state.energy;
   const wave = arena.wave[state.turn];
   if (costs[move] > available || (move === 'Mirror' && !wave)) return null;
   const damage = Math.min(state.core, { Pulse: 2, Mirror: wave, Nova: 6, Hold: 0 }[move]);
@@ -100,13 +107,14 @@ export function resolve(arena: Arena, state: State, picked: number, move: Move) 
     core, hull: state.hull - hit,
     energy: available - costs[move], turn: state.turn + 1,
   };
-  return { next, correct, available, move, picked, hit, damage };
+  return { next, available, move, hit, damage };
 }
 
+export type Shot = NonNullable<ReturnType<typeof fireMove>>;
 export type Turn = NonNullable<ReturnType<typeof resolve>>;
 
 // Keep the previous review immutable. Move missed and unplayed cards ahead of solved ones.
-export function retry(arena: Arena, log: Turn[]): Arena {
+export function retry(arena: Arena, log: Pick<Turn, 'correct'>[]): Arena {
   const missed = arena.cards.filter((_,i) => log[i]?.correct === false);
   const solved = arena.cards.filter((_,i) => log[i]?.correct);
   return { ...arena, cards: [...missed, ...arena.cards.slice(log.length), ...solved] };

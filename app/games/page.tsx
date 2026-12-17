@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { isMode, missions, route } from './missions';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronRight, Gamepad2 } from 'lucide-react';
 import TabBar from '@/components/tab-bar';
@@ -34,6 +35,16 @@ const sections: [string, Mode[]][] = [
 ];
 
 export default function Games() {
+  const [story,setStory]=useState(true);
+  const [done,setDone]=useState<string[]>([]);
+  useEffect(()=>{
+    function refresh() {
+      try { setDone(route.filter(m=>localStorage.getItem('coast:'+m)==='1')); } catch { /* storage optional */ }
+    }
+    refresh();
+    window.addEventListener('pageshow',refresh);
+    return ()=>window.removeEventListener('pageshow',refresh);
+  },[]);
   const [filter, setFilter] = useState("All");
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-8">
@@ -57,23 +68,31 @@ export default function Games() {
         <div className="relative">
           <span className="text-xs tracking-widest font-bold text-teal-200">SOLO ADVENTURE</span>
           <h2 className="text-3xl sm:text-5xl font-black tracking-tight">Campaign</h2>
-          <p className="mt-1 text-sm">Take on the bosses.</p>
+          <p className="mt-1 text-sm">Pick your module. Target a weakness. Fight back.</p>
           <span className="mt-5 inline-flex items-center gap-3 rounded-xl bg-amber-300 px-4 py-2 font-bold text-ink shadow-[0_3px_0_#b77424]">Play now <ArrowRight size={18}/></span>
         </div>
       </Link>}
+      {filter!=='In class' && <>
+        <div role="group" aria-label="Play style" className={styles.style}>
+          <button aria-pressed={story} onClick={()=>setStory(true)}>Story mode</button>
+          <button aria-pressed={!story} onClick={()=>setStory(false)}>Classic &amp; live</button>
+        </div>
+        {story && <p className="mt-3 text-sm"><b>Blackout · {done.length}/9</b> · Restore the signal along the coast. Start with Sky Run or pick any chapter. Answer questions to recharge.</p>}
+      </>}
       {sections.map(([heading, modes]) => (filter === 'All' || filter === heading) && (
         <section key={heading} className="my-6">
           <h2 className="mb-3 text-xl font-extrabold">{heading}</h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {modes.map(([path, title, description, artwork, tile]) => (
-              <Link key={path} href={'/' + path} className={styles.mode}>
+              <Link key={path} href={story && isMode(path) ? '/games/'+path : '/'+path} className={styles.mode}>
                 <div aria-hidden className={styles.frame}>
                   <div className={styles[artwork]} data-tile={tile}/>
                   <ChevronRight size={20}/>
                 </div>
                 <div className={styles.caption}>
-                  <h3 className="font-extrabold leading-tight text-ink">{title}</h3>
-                  <p className="mt-1 text-xs text-inksoft">{description}</p>
+                  {story && isMode(path) && <span className="text-xs font-bold text-plumdeep">CH. {route.indexOf(path)+1} {done.includes(path) && ' · Cleared ✓'}</span>}
+                  <h3 className="font-extrabold leading-tight text-ink">{story && isMode(path) ? missions[path].title : title}</h3>
+                  <p className="mt-1 text-xs text-inksoft">{story && isMode(path) ? missions[path].hook : description}</p>
                 </div>
               </Link>
             ))}

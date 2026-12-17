@@ -1,0 +1,250 @@
+import { useEffect, useRef, useState } from 'react';
+import { Crosshair, Flame, Shield, Swords, Zap } from 'lucide-react';
+import CampaignLandscape from '@/components/campaign-landscape';
+import PlayerFighter, { type FighterId } from '@/components/player-fighter';
+import BossArt from '@/components/boss-art';
+import { Energy, FullScreen, Recharge } from '@/components/game-screen';
+import { bossLore } from '@/lib/boss-lore';
+import type { CampaignBoss } from '@/lib/campaign';
+import type { BattleQuestion } from '@/lib/campaign-practice';
+import { intent, resolveTurn, skills, stories, type Skill, type Target, type Exchange, type Stats } from '@/lib/campaign-turn';
+import s from './battle.module.css';
+
+const icons = { slash: Swords, volley: Crosshair, nova: Flame, guard: Shield };
+const order: Skill[] = ['slash','volley','nova','guard'];
+const practicePairs = ['Genes & alleles', 'Segregation', 'Dominance', 'Test crosses'];
+
+function Health({ label, hp, max }: { label: string; hp: number; max: number }) {
+  return <div className={s.health}>
+    <div><span>{label}</span><b>{hp}/{max}</b></div>
+    <meter min={0} max={max} value={hp} aria-label={label + ' health'}/>
+  </div>;
+}
+
+export default function Battle({ saving, boss, deck, chapter, fighter, practice, exit, retry, record, win, rewards }: {
+  saving:boolean; boss: CampaignBoss; deck: BattleQuestion[]; chapter: string; fighter: FighterId; practice: boolean;
+  exit: () => void; retry: () => void; record: (question: BattleQuestion, correct: boolean) => void;
+  win: (seconds: number) => void; rewards: React.ReactNode;
+}) {
+  const { subject, max_hp: max } = boss;
+  const [name, intro, turn, ending] = stories[subject];
+  const enemy = bossLore(subject).name.split(' ').at(-1)!;
+  const [state,setState] = useState<Stats>({ hp:100, enemy:max, energy:2, streak:0, round:1 });
+  const [skill,setSkill] = useState<Skill>('slash');
+  const [target,setTarget] = useState<Target>('core');
+  const [phase,setPhase] = useState<'intro'|'play'|'aim'|'strike'|'reply'|'report'|'end'>('intro');
+  const [exchange,setExchange] = useState<Exchange | null>(null);
+  const [index,setIndex] = useState(0);
+  const [charging,setCharging] = useState(false);
+  const [correct,setCorrect] = useState(0);
+  const [used,setUsed] = useState(0);
+  const [replay,setReplay] = useState(false);
+  const started = useRef(0);
+  const resolved = useRef(false);
+  const sight = useRef<HTMLSpanElement>(null);
+  const [manual,setManual]=useState(false);
+  const [dial,setDial]=useState(0);
+  const mark = 25+(state.round*17)%51;
+  const panel = useRef<HTMLDivElement>(null);
+  const playing = phase === 'strike' || phase === 'reply';
+  const attack = intent(state,max);
+  const preview = resolveTurn(state,max,skill,target);
+  const won = state.enemy === 0;
+  const finished = won || state.hp === 0;
+  const available = 2 - used;
+  const allowed = state.energy < 5 && used < 2;
+
+  useEffect(() => {
+    if (!playing || !exchange) return;
+    const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setTimeout(() => {
+      if (phase === 'strike' && exchange.after.enemy > 0 && !exchange.interrupt && !instant) {
+        setPhase('reply');
+      } else {
+        setState(exchange.after);
+        setPhase('report');
+      }
+    }, instant ? 0 : phase === 'strike' ? 1250 : 1160);
+    return () => clearTimeout(timer);
+  }, [phase, playing, exchange]);
+
+  useEffect(() => {
+    if (phase !== 'report' || !won || resolved.current) return;
+    resolved.current = true;
+    win(Math.max(1,Math.round((Date.now()-started.current)/1000)));
+  }, [phase,won,win]);
+
+  useEffect(() => {
+    if (phase !== 'reply') {
+      panel.current?.focus({ preventScroll:true });
+      panel.current?.scrollTo(0,0);
+    }
+  }, [phase]);
+
+  function aim() {
+    setDial(0);
+    setManual(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    setPhase('aim');
+  }
+
+  function fire() {
+    if (!preview || (phase !== 'play' && phase !== 'aim')) return;
+    let critical = false;
+    if (phase==='aim' && sight.current) {
+      const width = sight.current.getBoundingClientRect().width;
+      const goal = sight.current.parentElement!.getBoundingClientRect().width;
+      critical = manual ? Math.abs(dial-mark)<=5 : goal>0 && Math.abs(width/goal-1)<.32;
+    }
+    setReplay(false);
+    setExchange(critical ? resolveTurn(state,max,skill,target,true) : preview);
+    setPhase('strike');
+  }
+
+  const current = playing && exchange ? exchange.before : state;
+  const heroPose = phase === 'reply' && exchange?.received ? 'hurt' : phase === 'strike' && exchange?.skill !== 'guard'
+    ? exchange?.skill === 'slash' ? 'attack' : 'special' : 'idle';
+  const sceneSkill = playing ? exchange?.skill : undefined;
+  const hurt = phase === 'strike' && !!exchange?.dealt;
+  const shownEnemy = phase === 'reply' && exchange ? exchange.after.enemy : current.enemy;
+  const storyBeat = exchange && exchange.before.enemy > max/2 && exchange.after.enemy <= max/2;
+  const shown = (phase === 'report' || phase === 'end') && exchange ? exchange.before.round : current.round;
+  const reduced = state.enemy <= max/2;
+  const power = preview?.dealt ?? 0;
+  const incoming = preview?.received ?? 0;
+  const empty = state.energy === 0;
+  const rechargeTitle = practice && !deck[0].id ? practicePairs[Math.floor(index%deck.length/2)] : chapter;
+
+  return <main className={s.game} data-playing={playing} data-phase={phase}>
+    <div className={s.world} data-move={sceneSkill} data-aim={exchange?.target} data-rage={reduced}>
+      <CampaignLandscape subject={subject}/>
+      <div className={s.hud}>
+        <div className={s.header}>
+          <button onClick={exit} disabled={playing || saving}>← Map</button>
+          <span>{practice ? 'Practice' : 'Stage '+boss.stage} · Turn {shown}</span>
+          <FullScreen/>
+        </div>
+        <div className={s.meters}>
+          <Health label="You" hp={current.hp} max={100}/>
+          <Health label={enemy} hp={shownEnemy} max={max}/>
+        </div>
+      </div>
+      <div className={s.ground}>
+        <div className={s.hero} data-hurt={heroPose === 'hurt'}>
+          <PlayerFighter char={fighter} pose={heroPose}/>
+          {sceneSkill === 'guard' && <i className={s.shield}/>}
+        </div>
+        <div className={s.foe} data-hurt={hurt}>
+          <BossArt subject={subject} frac={shownEnemy/max} defeated={!shownEnemy}
+            pose={hurt ? 'hurt' : phase === 'reply' ? 'attack' : undefined}/>
+          {phase==='play' && skill!=='guard' && <button className={s.lock} aria-label="Aim for a critical hit" onClick={aim}>
+            <i className={s.aim} data-arm={target==='arm'}/><b>Aim +25%</b>
+          </button>}
+          {phase==='aim' && <i className={s.aim} data-arm={target==='arm'}>
+            <span ref={sight} className={s.sight} style={manual ? {animation:'none', scale:1+(dial-mark)/100} : undefined}/>
+          </i>}
+        </div>
+        {phase === 'strike' && sceneSkill === 'slash' && <i className={s.cut}/>}
+        {phase === 'strike' && sceneSkill === 'volley' && <div className={s.volley}><i/><i/><i/></div>}
+        {phase === 'strike' && sceneSkill === 'nova' && <i className={s.nova}/>}
+        {phase === 'reply' && <i className={s.return} data-attack={exchange?.attack.name}/>}
+        {playing && exchange && <div key={phase} className={s.impact}>
+          {Array.from({length:12},(_,i) => <i key={i} style={{rotate:i*30+'deg'}}/>)}
+          <b>{phase==='strike' && exchange.critical && 'Critical '}{phase==='strike' ? exchange.skill==='guard' ? 'Guard' : '−'+exchange.dealt :
+            exchange.received ? '−'+exchange.received : 'Blocked'}</b>
+        </div>}
+      </div>
+    </div>
+    <div className={s.panel} ref={panel} tabIndex={-1}>
+      <div className={s.inner}>
+        {phase === 'intro' && <>
+          <div className={s.kicker}>{chapter}</div>
+          <h1>{name}</h1><p>{intro}</p>
+          <p>Start with 2 energy. Strike the core for damage or disable the arm to soften the reply. Recharge with two questions between attacks.</p>
+          <button className={s.go} onClick={() => {started.current=Date.now(); setPhase('play');}}>Enter battle →</button>
+        </>}
+        {phase === 'play' && <>
+          <div className={s.line}><Energy value={state.energy}/>
+            <span className={s.danger}>{attack.name} · {attack.damage} incoming{attack.armour ? ' · 12 armour' : ''}</span>
+          </div>
+          <div className={s.skills}>
+            {order.map(key => {
+              const Icon=icons[key];
+              const option=resolveTurn(state,max,key,target);
+              return <button key={key} aria-pressed={skill===key} disabled={!option} onClick={() => setSkill(key)}>
+                <Icon size={21}/><b>{skills[key].name}</b><small>{skills[key].cost || 'Free'} {key!=='guard' && '⚡'}</small>
+              </button>;
+            })}
+          </div>
+          {skill !== 'guard' && <div className={s.targets}>
+            <button aria-pressed={target==='core'} onClick={() => setTarget('core')}>Core · Full power</button>
+            <button aria-pressed={target==='arm'} onClick={() => setTarget('arm')}>Arm · Weaken reply</button>
+          </div>}
+          <p className={s.tip}>{skill==='guard' ? 'Block up to 14 damage and save your energy.' :
+            skill==='volley' ? 'Three bolts pierce armour.' : skill==='nova' ? preview?.interrupt ?
+              'Overload interrupted. No counterattack.' : 'A streak of 2 lets Nova cancel Overload.' :
+              'A streak of 3 or 5 powers up your slash.'}</p>
+          <div className={s.line} aria-live="polite"><b>Deal {power}</b><span>Streak {state.streak}</span><b>{preview?.after.enemy===0 ? 'Finisher' : incoming>=state.hp ? 'Lethal reply' : 'Take '+incoming}</b></div>
+          <div className={s.actions}>
+            <button onClick={() => setCharging(true)} disabled={!allowed}><Zap size={16}/> {state.energy===5 ? 'Full' : allowed ? 'Recharge' : 'Spent'}</button>
+            <button className={s.go} onClick={fire}>Use {skills[skill].name} →</button>
+          </div>
+          <small>{chapter} · {allowed ? 'Up to '+available+' questions this turn' : empty ? 'Brace to start the next turn' : 'Choose a move'}</small>
+        </>}
+        {phase==='aim' && <>
+          <h2>{skills[skill].name} · Precision</h2>
+          {manual ? <label>Set focus to {mark} · Current {dial}
+            <input aria-label="Focus" type="range" min={0} max={100} value={dial} onChange={e=>setDial(+e.target.value)}/>
+          </label> : <p>Strike when the white ring meets the target for 25% extra damage. A miss still does normal damage.</p>}
+          <div className={s.actions}>
+            <button onClick={()=>manual ? setPhase('play') : setManual(true)}>{manual?'Cancel':'Untimed aim'}</button>
+            <button className={s.go} onClick={fire}>Strike</button>
+          </div>
+        </>}
+        {playing && exchange && <div className={s.line} role="status">
+          <h2>{replay && 'Replay · '}{phase==='strike' ? skills[exchange.skill].name : exchange.attack.name}</h2>
+          <button onClick={() => {setState(exchange.after); setPhase('report');}}>Skip animation</button>
+        </div>}
+        {phase==='report' && exchange && <>
+          <div className={s.kicker}>Turn {shown} · {exchange.critical && 'Critical '}{skills[exchange.skill].name}</div>
+          <h2>{won ? 'Victory' : finished ? 'You fell' : exchange.interrupt ? 'Overload cancelled' : storyBeat ? 'The tide turns' : 'Exchange complete'}</h2>
+          <p role="status">{exchange.dealt} damage dealt · {exchange.received} taken · {state.energy} energy left</p>
+          <p>{won ? ending : finished ? 'The rescue route is still open. Try targeting the arm before a heavy attack.' :
+            storyBeat ? turn+' Enemy attacks gain 6 damage.' : 'Next attack · '+attack.name+' for '+attack.damage+' damage.'}</p>
+          <div className={s.actions}>
+            <button onClick={() => {setReplay(true); setPhase('strike');}}>Replay</button>
+            <button className={s.go} onClick={() => {
+              if (finished) { setPhase('end'); return; }
+              setUsed(0);
+              setSkill(state.energy ? 'slash' : 'guard');
+              setTarget('core');
+              setPhase('play');
+            }}>{finished ? 'Results' : 'Next turn →'}</button>
+          </div>
+        </>}
+        {phase==='end' && <>
+          <div className={s.kicker}>{chapter}</div>
+          <h2>{won ? 'Mission complete' : 'Mission failed'}</h2>
+          <p>{shown} turns · {correct}/{index} correct{practice && ' · Practice only'}</p>
+          {won && !practice ? rewards : <button className={s.go} onClick={retry}>Try again</button>}
+          <button onClick={exit} disabled={saving}>Back to map</button>
+        </>}
+      </div>
+    </div>
+    {charging && <Recharge key={index} cards={deck} index={index} title={rechargeTitle} gain={1}
+      onAnswer={right => {
+        if (right) setCorrect(c => c+1);
+
+        setState(prev => ({...prev, streak:right ? prev.streak+1 : 0, energy:Math.min(5,prev.energy+Number(right))}));
+        if (index<deck.length) record(deck[index],right);
+      }}
+      last={used===1 || state.energy===5} second={used===1}
+      onClose={(answered,more) => {
+        if (answered) {
+          setIndex(i=>i+1);
+          setUsed(u=>u+1);
+          if (state.energy && skill==='guard') setSkill('slash');
+        }
+        setCharging(more);
+      }}/>}
+  </main>;
+}

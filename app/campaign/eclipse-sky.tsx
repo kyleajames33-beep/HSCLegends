@@ -1,4 +1,4 @@
-import type { Move, Turn } from '@/lib/eclipse';
+import type { Move, Shot } from '@/lib/eclipse';
 import s from './eclipse.module.css';
 
 export const skies = ['dawn', 'glass', 'polar'];
@@ -18,7 +18,7 @@ function Aim({ move }: { move: Move }) {
   </g>;
 }
 
-export default function Sky({ site, last, preview }: { site:number; last?:Turn; preview?:Move|null }) {
+export default function Sky({ site, last, preview }: { site:number; last?:Shot; preview?:Move|null }) {
   const mirror = last?.move === 'Mirror';
   const nova = last?.move === 'Nova';
   const down = last?.next.core === 0;

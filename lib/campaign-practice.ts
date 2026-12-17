@@ -9,44 +9,44 @@ export const practiceBoss: CampaignBoss = {
 // A self-contained guest encounter. No database identifiers or rewards.
 export const practiceDeck: BattleQuestion[] = [
   {
-    stem: 'Which molecule directly supplies energy for muscle contraction?',
-    options: ['DNA', 'ATP', 'Oxygen', 'Glycogen'], correct_index: 1,
-    explanation: 'ATP hydrolysis powers the cycling of myosin heads.',
+    stem: 'The vault holds pea plants. Which term means a version of a gene?',
+    options: ['Chromosome', 'Allele', 'Gamete', 'Phenotype'], correct_index: 1,
+    explanation: 'Alleles are alternative forms of a gene at the same locus.',
   },
   {
-    stem: 'Where does glycolysis occur in a human cell?',
-    options: ['Nucleus', 'Mitochondrial matrix', 'Cytosol', 'Cell membrane'], correct_index: 2,
-    explanation: 'Glycolysis splits glucose into two pyruvate molecules in the cytosol.',
+    stem: 'A plant carries one P allele and one p allele. How is its genotype described?',
+    options: ['Homozygous', 'Haploid', 'Heterozygous', 'Recessive'], correct_index: 2,
+    explanation: 'Pp is heterozygous because the two alleles differ.',
   },
   {
-    stem: 'What do the folds of the inner mitochondrial membrane increase?',
-    options: ['Surface area', 'Cell volume', 'Blood flow', 'DNA length'], correct_index: 0,
-    explanation: 'The folds provide more membrane space for the electron transport chain and ATP synthase.',
+    stem: 'Which process separates the two alleles as the plant produces haploid spores?',
+    options: ['Meiosis', 'Fertilisation', 'Transcription', 'Translation'], correct_index: 0,
+    explanation: 'Homologous chromosomes separate during meiosis I. The resulting spores carry one allele each.',
   },
   {
-    stem: 'What is the final electron acceptor in aerobic respiration?',
-    options: ['Glucose', 'Carbon dioxide', 'Water', 'Oxygen'], correct_index: 3,
-    explanation: 'Oxygen accepts electrons and combines with hydrogen ions to form water.',
+    stem: 'A Pp plant makes pollen. What fraction of its male gametes should carry p?',
+    options: ['All', 'One quarter', 'None', 'One half'], correct_index: 3,
+    explanation: 'With normal segregation, P and p are equally likely in a gamete.',
   },
   {
-    stem: 'Which process moves oxygen into a respiring cell down its concentration gradient?',
-    options: ['Osmosis', 'Simple diffusion', 'Active transport', 'Endocytosis'], correct_index: 1,
-    explanation: 'Small, nonpolar oxygen molecules diffuse through the lipid bilayer.',
+    stem: 'P gives purple flowers and is completely dominant over p. Which genotype produces white flowers?',
+    options: ['PP', 'pp', 'Pp', 'Both PP and Pp'], correct_index: 1,
+    explanation: 'A single P is enough for purple flowers. White flowers require two recessive alleles.',
   },
   {
-    stem: 'Which structure assembles amino acids into polypeptides?',
-    options: ['Lysosome', 'Vacuole', 'Ribosome', 'Centriole'], correct_index: 2,
-    explanation: 'Ribosomes translate the sequence of codons in mRNA.',
+    stem: 'Two Pp plants are crossed. What is the chance of a white-flowered offspring?',
+    options: ['1 in 2', '3 in 4', '1 in 4', '1 in 8'], correct_index: 2,
+    explanation: 'Each parent passes on p with probability ½. The chance of pp is ½ × ½ = ¼.',
   },
   {
-    stem: 'Which human cell normally contains the most mitochondria?',
-    options: ['Cardiac muscle cell', 'Mature red blood cell', 'Mature lens fibre cell', 'Dead skin cell'], correct_index: 0,
-    explanation: 'Heart muscle contracts repeatedly and needs a continuous supply of ATP.',
+    stem: 'A purple plant is crossed with a white pp plant. One offspring is white. What must the purple parent be?',
+    options: ['Pp', 'PP', 'pp', 'Impossible to tell'], correct_index: 0,
+    explanation: 'The purple parent must carry P to be purple and p to produce a white offspring.',
   },
   {
-    stem: 'What does an enzyme lower to speed up a reaction?',
-    options: ['Product mass', 'Temperature', 'Reactant mass', 'Activation energy'], correct_index: 3,
-    explanation: 'An enzyme provides an alternative pathway with a lower activation energy.',
+    stem: 'In a Pp × pp cross, the first three offspring are purple. What is the chance the next is white?',
+    options: ['0%', '25%', '75%', '50%'], correct_index: 3,
+    explanation: 'Each fertilisation is independent. The Pp parent still has a ½ chance of passing on p.',
   },
 ];
 

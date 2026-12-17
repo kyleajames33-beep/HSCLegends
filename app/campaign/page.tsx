@@ -5,15 +5,16 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
-import { getQuizQuestions, SUBJECTS, type Subject } from '@/lib/questions';
-import { practiceBoss, practiceDeck, specialMove, strikeDamage, type BattleQuestion } from '@/lib/campaign-practice';
+import { subjectModules, type SyllabusModule } from '@/lib/syllabus';
+import { SUBJECTS, type Subject } from '@/lib/questions';
+import Battle from './battle';
+import { orderedDeck, type ModuleRow } from '@/lib/campaign-turn';
+import { practiceBoss, practiceDeck, type BattleQuestion } from '@/lib/campaign-practice';
 import CampaignLandscape from '@/components/campaign-landscape';
 import arena from './arena.module.css';
 import BossArt from '@/components/boss-art';
 import PlayerFighter, { FIGHTERS, FIGHTER_LABEL, type FighterId } from '@/components/player-fighter';
-import AnswerTile from '@/components/answer-tile';
 import CountUp from '@/components/count-up';
-import MathText from '@/components/math-text';
 import { celebrate } from '@/lib/confetti';
 import { getCampaign, campaignDefeat, recordCampaignClear, campaignLeaderboard, type CampaignBoss, type DefeatResult, type ClearRow } from '@/lib/campaign';
 import CardArt from '@/components/card-art';
@@ -33,73 +34,44 @@ function EclipseEntry({ open }: { open:()=>void }) {
 
 const label = (s: Subject) => SUBJECTS.find((x) => x.id === s)?.label ?? s;
 
-// Battle v3 (Teaching-APP-style AP system). The fight is client-side and resets
-// each game; only the UNLOCK persists (campaign_defeat). Answering only earns
-// Energy — you choose when to spend it on Hit / Special / Block.
-const PLAYER_MAX_HP = 100;
-const MAX_AP = 5;
-const PLAYER_HIT = 14;       // HP you lose on a wrong answer / timeout
-const QUESTION_TIME = 15;    // seconds per question
-const BLOCK_HEAL = 16;       // 🛡️ block heals a little too
-const HIT_COST = 1, SPECIAL_COST = 3, BLOCK_COST = 1;
-const CHARGE_EVERY = 3;      // boss charges a big hit every Nth question
-const CHARGE_DMG = 30;       // telegraphed hit damage if you don't Block
-
-type Answered = { correct: boolean; picked: number; blocked?: boolean; timeout?: boolean; chargeLanded?: boolean };
-
 export default function CampaignPage() {
+  const auth = useUser();
+  return <Campaign key={auth.user?.id ?? 'guest'} {...auth}/>;
+}
+
+function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   const sb = useMemo(() => createClient(), []);
-  const { user, loading } = useUser();
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+
 
   const [siege, setSiege] = useState(false);
   const [bosses, setBosses] = useState<CampaignBoss[]>([]);
-  const [active, setActive] = useState<Subject | null>(null);
-
-  // Battle state — boss HP is client-side and full each game.
-  const [bhp, setBhp] = useState(100);
-  const [bmax, setBmax] = useState(100);
-  const [stage, setStage] = useState(1);
-  const [queue, setQueue] = useState<BattleQuestion[]>([]);
-  const [practice, setPractice] = useState(false);
+  const [chapter,setChapter] = useState<SyllabusModule | null>(null);
+  const [active,setActive] = useState<CampaignBoss | null>(null);
+  const [deck,setDeck] = useState<BattleQuestion[]>([]);
+  const [practice,setPractice] = useState(false);
   const run = useRef(0);
-  const [chargeIn, setChargeIn] = useState(CHARGE_EVERY);
-  const [qi, setQi] = useState(0);
-  const [answered, setAnswered] = useState<Answered | null>(null);
+  useEffect(() => () => { run.current++; }, []);
   const [victory, setVictory] = useState<DefeatResult | null>(null);
   const [loot, setLoot] = useState<PullCard | null>(null);
-  const [elapsed, setElapsed] = useState(0);      // battle duration (seconds)
   const [myClear, setMyClear] = useState(0);      // your clear time on a win
   const [clears, setClears] = useState<ClearRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  // Your side + resource economy.
-  const [playerHp, setPlayerHp] = useState(PLAYER_MAX_HP);
-  const [combo, setCombo] = useState(0);
-  const [ap, setAp] = useState(0);
-  const [shielded, setShielded] = useState(false);
-  const [runFailed, setRunFailed] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(QUESTION_TIME);
-  const [intro, setIntro] = useState(false);
-  const [bossCharging, setBossCharging] = useState(false);
-
-  // Combat FX + the player's own character.
-  const [bossAnim, setBossAnim] = useState<'hurt' | 'lunge' | null>(null);
-  const [playerAnim, setPlayerAnim] = useState<'hurt' | 'lunge' | null>(null);
-
-  const [floatHit, setFloatHit] = useState<{ who: 'boss' | 'player'; text: string; power: boolean; key: number } | null>(null);
   const [fighter, setFighter] = useState<FighterId>('male-adventurer');
-  const fxId = useRef(0);
-  const defeatedRef = useRef(false);
-
   useEffect(() => {
     if (!user) return;
-    getCampaign(sb).then(setBosses).catch((e) => setErr(msg(e)));
+    let live = true;
+    getCampaign(sb).then(rows => { if (live) setBosses(rows); }).catch(e => { if (live) setErr(msg(e)); });
+    return () => { live = false; };
   }, [sb, user]);
 
   // Remember the player's chosen fighter character.
   useEffect(() => {
-    const f = localStorage.getItem('campaign_fighter');
+    let f;
+    try { f = localStorage.getItem('campaign_fighter'); } catch { return; }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (f && (FIGHTERS as readonly string[]).includes(f)) setFighter(f as FighterId);
   }, []);
@@ -108,183 +80,44 @@ export default function CampaignPage() {
     try { localStorage.setItem('campaign_fighter', f); } catch { /* ignore */ }
   }
 
-  const q: BattleQuestion | undefined = queue[qi];
-  const battling = !!active && bhp > 0 && !victory && !runFailed;
-  const move = specialMove(bossCharging, combo);
-
-  // Per-question countdown.
-  useEffect(() => {
-    if (!battling || !q || answered || timeLeft <= 0) return;
-    const t = window.setTimeout(() => setTimeLeft((s) => s - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [battling, q, answered, timeLeft]);
-
-  // Out of time → counts as a miss.
-  useEffect(() => {
-    if (battling && q && !answered && timeLeft <= 0) answer(-1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, battling, q, answered]);
-
-  // Whole-battle clock — used for speed-clear leaderboard times.
-  useEffect(() => {
-    if (!battling) return;
-    const t = window.setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => window.clearInterval(t);
-  }, [battling]);
-
-  // Fire a burst of combat FX. target = who got hit.
-  function triggerFx(target: 'boss' | 'player', text: string, power = false) {
-    if (target === 'boss') { setBossAnim('hurt'); setPlayerAnim('lunge'); }
-    else { setBossAnim('lunge'); setPlayerAnim('hurt'); }
-
-    // Haptics on mobile.
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate(power ? [40, 30, 70] : target === 'player' ? 60 : 30);
-    }
-    fxId.current += 1;
-    setFloatHit({ who: target, text, power, key: fxId.current });
-    const effect = fxId.current;
-    window.setTimeout(() => {
-      if (effect !== fxId.current) return;
-      setBossAnim(null); setPlayerAnim(null); setFloatHit(null);
-    }, 900);
-  }
-
-  async function enter(boss: CampaignBoss, demo = false) {
+  async function enter(boss: CampaignBoss, demo = false, module?: SyllabusModule) {
     const session = ++run.current;
-    fxId.current++;
-    setPractice(demo);
-    setQueue([]);
-    setBossAnim(null); setPlayerAnim(null); setFloatHit(null);
-    setErr('');
-    setActive(boss.subject);
-    setBhp(boss.max_hp); setBmax(boss.max_hp); setStage(boss.stage);
-    setAnswered(null); setVictory(null); setLoot(null); setQi(0);
-    setElapsed(0); setMyClear(0); setClears([]);
-    setPlayerHp(PLAYER_MAX_HP); setCombo(0); setAp(0); setShielded(false); setRunFailed(false);
-    setTimeLeft(QUESTION_TIME);
-    defeatedRef.current = false;
-    setBossCharging(false);
-    setChargeIn(CHARGE_EVERY);
-    setIntro(true);
-    window.setTimeout(() => { if (session === run.current) setIntro(false); }, 1600);
+    setAttempt(v=>v+1);
+    setActive(boss); setPractice(demo); setChapter(module ?? null);
+    setVictory(null); setLoot(null); setClears([]); setErr('');
+    setDeck(demo && !module ? practiceDeck : []);
+    if (!module) return;
     setBusy(true);
     try {
-      const qs = demo ? practiceDeck : await getQuizQuestions(sb, { subject: boss.subject, count: 10 });
-      if (session === run.current) setQueue(qs);
-    } catch (e) {
-      if (session === run.current) setErr(msg(e));
-    } finally {
-      if (session === run.current) setBusy(false);
-    }
+      const { data, error } = await sb.rpc('get_module_questions', {
+        p_subject:boss.subject, p_module:module.code, p_limit:48,
+      });
+      if (session !== run.current) return;
+      if (error) throw new Error(error.message);
+      const cards = orderedDeck((data ?? []) as ModuleRow[], module.year);
+      if (cards.length < 2) throw new Error('This module needs more questions. Choose another module.');
+      setDeck(cards);
+    } catch (e) { if (session === run.current) setErr(msg(e)); }
+    finally { if (session === run.current) setBusy(false); }
   }
 
-  // Answer a question — this ONLY earns Energy (or hurts you if wrong/timeout).
-  function answer(choice: number) {
-    if (!active || !q || answered || !battling || busy || defeatedRef.current) return;
-    const timeout = choice < 0;
-    const correct = !timeout && choice === q.correct_index;
-    const chargeLanded = bossCharging; // didn't Block the telegraphed hit in time
-    if (bossCharging) setBossCharging(false);
-
-    let dmg = 0;
-    let blockedBase = false;
-    if (correct) {
-      setCombo((c) => c + 1);
-      const fast = timeLeft >= QUESTION_TIME * 0.55;
-      setAp((a) => Math.min(MAX_AP, a + (fast ? 2 : 1)));
-    } else {
-      setCombo(0);
-      if (shielded) {
-        setShielded(false);
-        blockedBase = true;
-      } else {
-        // Enrage: under 40% boss HP it hits 50% harder.
-        const enraged = bmax > 0 && bhp > 0 && bhp / bmax < 0.4;
-        dmg += enraged ? Math.round(PLAYER_HIT * 1.5) : PLAYER_HIT;
-      }
-    }
-    if (chargeLanded) dmg += CHARGE_DMG;
-
-    setAnswered({ correct, picked: choice, blocked: blockedBase && !chargeLanded, timeout, chargeLanded });
-
-    if (!practice && user && q.id && !timeout) {
-      sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: correct }).then(undefined, () => {});
-      sb.rpc('increment_quest', { p_metric: 'answer' }).then(undefined, () => {});
-      if (correct) sb.rpc('increment_quest', { p_metric: 'correct' }).then(undefined, () => {});
-    }
-
-    if (dmg > 0) {
-      const np = Math.max(0, playerHp - dmg);
-      setPlayerHp(np);
-      triggerFx('player', `−${dmg}`, chargeLanded);
-      if (np <= 0) { setRunFailed(true); return; }
-    }
-
-    const session = run.current;
-    window.setTimeout(() => {
-      if (session === run.current && !defeatedRef.current) advance(session);
-    }, correct ? 1300 : 2800);
+  function record(q: BattleQuestion, correct: boolean) {
+    if (practice || !active || !user || !q.id) return;
+    sb.rpc('record_attempt', { p_question_id:q.id, p_subject:active.subject, p_topic:q.topic, p_correct:correct }).then(undefined, () => {});
+    sb.rpc('increment_quest', { p_metric:'answer' }).then(undefined, () => {});
+    if (correct) sb.rpc('increment_quest', { p_metric:'correct' }).then(undefined, () => {});
   }
 
-  function advance(session: number) {
-    setAnswered(null);
-    setTimeLeft(QUESTION_TIME);
-    if (chargeIn === 1) setBossCharging(true);
-    setChargeIn(chargeIn <= 1 ? CHARGE_EVERY : chargeIn - 1);
-    if (qi + 1 < queue.length) { setQi(qi + 1); return; }
-    if (practice) { setQi(0); return; }
-    setBusy(true);
-    setQueue([]);
-    getQuizQuestions(sb, { subject: active!, count: 10 })
-      .then((qs) => {
-        if (session !== run.current) return;
-        setQueue(qs); setQi(0);
-      })
-      .catch((e) => { if (session === run.current) setErr(msg(e)); })
-      .finally(() => { if (session === run.current) setBusy(false); });
-  }
-
-  // ── Actions: spend Energy to act on the boss ──
-  function applyToBoss(dmg: number, power = false) {
-    const nb = Math.max(0, bhp - dmg);
-    setBhp(nb);
-    if (!nb) setBossCharging(false);
-    triggerFx('boss', `−${dmg}`, power);
-    if (nb <= 0) onBossDefeated();
-  }
-  function hitBoss() {
-    if (ap < HIT_COST || !battling) return;
-    setAp((a) => a - HIT_COST);
-    applyToBoss(strikeDamage(combo), combo >= 5);
-  }
-  function specialBoss() {
-    if (ap < SPECIAL_COST || !battling) return;
-    setAp((a) => a - SPECIAL_COST);
-    if (move.interrupt) setBossCharging(false);
-    applyToBoss(move.damage, true);
-  }
-  function blockMove() {
-    if (ap < BLOCK_COST || !battling) return;
-    setAp((a) => a - BLOCK_COST);
-    setShielded(true);
-    setPlayerHp((p) => Math.min(PLAYER_MAX_HP, p + BLOCK_HEAL));
-    if (bossCharging) setBossCharging(false); // negate the telegraphed hit
-  }
-
-  async function onBossDefeated() {
-    if (defeatedRef.current || !active) return;
-    defeatedRef.current = true;
-    const subj = active;
-    const clearMs = Math.max(1, elapsed) * 1000;
-    const clearedStage = stage;
+  async function onBossDefeated(elapsed: number) {
+    if (!active) return;
+    const subj = active.subject;
+    const clearMs = elapsed * 1000;
+    const clearedStage = active.stage;
     setMyClear(elapsed);
     celebrate(true);
-    if (practice) {
-      setVictory({ stage, max_hp: bmax, reward: 0 });
-      return;
-    }
+    if (practice || !user) return;
     const session = run.current;
+    setSaving(true);
     try {
       const d = await campaignDefeat(sb, subj);
       if (session !== run.current) return;
@@ -299,21 +132,12 @@ export default function CampaignPage() {
     } catch (e) {
       if (session !== run.current) return;
       setErr('Could not confirm the unlock. ' + msg(e));
-    }
+    } finally { if (session === run.current) setSaving(false); }
   }
 
-  function continueBattle() {
-    const b = bosses.find((x) => x.subject === active);
-    if (b) enter(b);
-  }
-  function retryRun() {
-    if (practice) { enter(practiceBoss, true); return; }
-    const b = bosses.find((x) => x.subject === active);
-    if (b) enter(b);
-  }
   function toMap() {
     run.current++; setBusy(false); setPractice(false);
-    setActive(null); setVictory(null); setAnswered(null); setQueue([]); setErr('');
+    setActive(null); setVictory(null); setDeck([]); setErr('');
   }
 
   if (siege) return <Eclipse exit={() => setSiege(false)} />;
@@ -334,10 +158,16 @@ export default function CampaignPage() {
           <div className="p-5">
             <p className="text-xs font-bold tracking-widest text-teal-200">BIOLOGY · PRACTICE</p>
             <h2 className="mt-1 text-2xl font-black">{bossLore('biology').name}</h2>
-            <p className="mt-2 text-sm text-slate-200">Answer to build energy. Spend it to hit the boss, or save it to block a charge. Get the boss to zero HP to win.</p>
+            <p className="mt-2 text-sm text-slate-200">Heredity · Break into the last seed vault. Pick your attacks, then recharge with pairs of questions at your own pace.</p>
             <button onClick={() => enter(practiceBoss, true)} className="lg-btn mt-5 w-full bg-amber-300 p-3 text-ink shadow-[0_3px_0_#b77921]">Start practice battle</button>
           </div>
         </div>
+        <details className="mt-3 rounded-2xl bg-white p-3">
+          <summary className="cursor-pointer font-bold">Practise a different Biology module</summary>
+          <p className="my-2 text-sm">One module per battle. No coins or saves.</p>
+          {subjectModules('biology').map(m=><button className="block w-full min-h-12 border-t border-rule text-left" key={m.code}
+            onClick={()=>enter(practiceBoss,true,m)}>M{m.code.split('-')[1]} · {m.name}</button>)}
+        </details>
         <EclipseEntry open={() => setSiege(true)}/>
         <Link href="/login?next=/campaign" className="lg-btn lg-btn-primary mt-6 px-5 py-3 text-center">Sign in for the full campaign</Link>
         <p className="mt-3 text-center text-sm text-inksoft">Practice gives no rewards. Sign in to unlock all six subjects and save your progress.</p>
@@ -345,97 +175,31 @@ export default function CampaignPage() {
     );
   }
 
-  // ---------- BATTLE ----------
-  if (active) {
-    const frac = bmax > 0 ? bhp / bmax : 0;
-    const bossPose = bossAnim === 'lunge' ? 'attack' : bossAnim === 'hurt' ? 'hurt' : bossCharging ? 'attack' : undefined;
-    const playerPose = playerAnim === 'lunge' ? (floatHit?.power ? 'special' : 'attack')
-      : playerAnim === 'hurt' ? 'hurt' : 'idle';
-    const enraged = bhp > 0 && bmax > 0 && bhp / bmax < 0.4;
-    const lore = bossLore(active);
-    const tFrac = timeLeft / QUESTION_TIME;
-    const tColor = tFrac > 0.5 ? '#35604d' : tFrac > 0.25 ? '#865006' : '#a02842';
-    const compactAnswers = q?.options?.every(o => o.length <= 24 && !o.includes('\\') &&
-      o.split(/\s+/).every(word => word.length <= 13));
-    return (
-      <Shell wide>
-        <div className="flex items-center justify-between text-sm text-inksoft">
-          <button onClick={toMap} disabled={bhp <= 0 && !victory && !err} className="font-bold text-plumdeep underline disabled:opacity-50">← Map</button>
-          <span>{label(active)} · {practice ? 'Practice' : 'Stage ' + stage}</span>
-        </div>
-
-        <section className="mt-2 overflow-hidden rounded-3xl bg-[#101d36] text-white shadow-[0_4px_0_#081126]">
-          <div className="grid grid-cols-2 gap-4 px-4 pt-3 pb-2">
-            <Health name={shielded ? 'Shielded' : 'You'} value={playerHp} max={PLAYER_MAX_HP} />
-            <Health name={enraged ? 'Enraged' : 'Boss'} value={bhp} max={bmax} enemy />
-          </div>
-          <div className={arena.stage}>
-            <CampaignLandscape subject={active} />
-            <div className={`${arena.contender} ${arena.hero} ${shielded ? arena.shield : ''} ${playerAnim === 'lunge' ? arena.dash : playerAnim === 'hurt' ? arena.recoil : ''}`}>
-              <PlayerFighter char={fighter} pose={playerPose}/>
-            </div>
-            <div className={`${arena.contender} ${arena.boss} ${bossCharging ? arena.charge : ''} ${bossAnim === 'lunge' ? arena.dash : bossAnim === 'hurt' ? arena.recoil : ''}`}>
-              <BossArt subject={active} frac={frac} defeated={bhp <= 0} pose={bhp <= 0 ? 'defeat' : bossPose}/>
-            </div>
-            {floatHit && (
-              <div key={floatHit.key} aria-hidden>
-                <span className={`${arena.bolt} ${floatHit.who === 'player' ? arena.return : ''}`} />
-                <span className={arena.burst} data-power={floatHit.power} data-target={floatHit.who}>
-                  {Array.from({ length: floatHit.power ? 12 : 6 }, (_, i) =>
-                    <i key={i} style={{ rotate: (i * (floatHit.power ? 30 : 60)) + 'deg' }} />)}
-                </span>
-                <span className={arena.damage} style={{left: floatHit.who === 'boss' ? '60%' : '13%'}}>{floatHit.text}</span>
-              </div>
-            )}
-            {intro && <div className="absolute inset-x-0 bottom-0 bg-black/75 text-center text-xs font-bold">{lore.name}<span className="hidden sm:inline"> · {lore.title}</span></div>}
-          </div>
-          {battling && <div className="px-3 pt-2 pb-4">
-            <div className="flex items-center justify-between gap-2 text-xs font-bold">
-              <span className="flex items-center gap-1 text-amber-200">
-                Energy {ap}/{MAX_AP}
-                {Array.from({length: MAX_AP}, (_, i) => <span key={i} className={`h-3 w-2 -skew-x-12 rounded-xs ${i < ap ? 'bg-amber-300' : 'bg-slate-600'}`} />)}
-              </span>
-              <span className="text-teal-200">{combo} streak · {bossCharging ? 'Charging' : `Charge in ${chargeIn}`}</span>
-            </div>
-            <div role="status" className={`mt-2 rounded-lg px-2 py-1.5 text-center text-xs font-semibold ${bossCharging ? 'bg-rose-900 text-rose-50' : 'bg-white/10'}`}>
-              {bossCharging ? (move.interrupt && ap >= SPECIAL_COST ? 'Incoming 30 HP! Block or use Special to interrupt.' : 'Incoming 30 HP! Block before answering.')
-                : shielded ? 'Shield active · Your next miss is protected.'
-                : ap === MAX_AP ? 'Energy full · Spend some before answering.'
-                : ap === 0 ? 'Answer to earn energy · Fast answers give 2.'
-                : combo >= 2 ? 'Special interrupts a charge at a 2+ streak.' : 'Block restores 16 HP and shields your next miss.'}
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              <ActionBtn onClick={hitBoss} disabled={ap < HIT_COST || !battling} cost={HIT_COST} bg="#ad3e53" deep="#702238">Hit · {strikeDamage(combo)}</ActionBtn>
-              <ActionBtn onClick={specialBoss} disabled={ap < SPECIAL_COST || !battling} cost={SPECIAL_COST} bg="#6343ae" deep="#412578">Special · {move.damage}</ActionBtn>
-              <ActionBtn onClick={blockMove} disabled={ap < BLOCK_COST || !battling || (shielded && !bossCharging && playerHp === PLAYER_MAX_HP)} cost={BLOCK_COST} bg="#00776a" deep="#03433d">Block</ActionBtn>
-            </div>
-          </div>}
-        </section>
-
-        {/* Outcome banners / question */}
-        {victory && practice ? (
-          <div className="lg-card mt-5 p-5 text-center">
-            <h2 className="text-2xl font-black">Practice cleared!</h2>
-            <p className="mt-1 text-sm text-inksoft">{myClear}s · {playerHp} HP remaining</p>
-            {user ? <button onClick={toMap} className="lg-btn lg-btn-primary mt-4 block w-full p-3">Return to campaign</button>
-              : <Link href="/login?next=/campaign" className="lg-btn lg-btn-primary mt-4 block p-3">Unlock the campaign</Link>}
-            <button onClick={retryRun} className="mt-4 font-bold text-plumdeep">Play again</button>
-          </div>
-        ) : runFailed ? (
-          <div className="lg-card mt-6 px-5 py-6 text-center">
-            <div className="lg-pop text-5xl">💀</div>
-            <p className="mt-2 font-display font-extrabold text-ink text-lg">You were knocked out!</p>
-            <p className="mt-1 text-inksoft">The {label(active)} boss got you. HP resets — jump back in.</p>
-            <button onClick={retryRun} disabled={busy} className="lg-btn lg-btn-primary mt-5 w-full px-6 py-4">
-              {busy ? 'Loading…' : 'Retry battle'}
-            </button>
-            <button onClick={toMap} className="mt-3 text-sm text-berrydeep underline">Back to map</button>
-          </div>
-        ) : victory ? (
-          <div className="lg-card mt-6 px-5 py-6 text-center">
-            <div className="lg-pop text-5xl">🏆</div>
+  if (active && !deck.length) {
+    return <Shell>
+      <button onClick={toMap} className="min-h-11 self-start font-bold">← Map</button>
+      <H>{label(active.subject)} · Stage {active.stage}</H>
+      <p className="my-3">Choose one module for this battle. Questions are grouped by lesson and topic.</p>
+      {err && <Err>{err}</Err>}
+      {busy && <p role="status">Preparing questions…</p>}
+      {[12,11,null].map(year => {
+        const modules = subjectModules(active.subject).filter(m => m.year === year);
+        return modules.length ? <section key={year ?? 'maths'}>
+          <h2 className="mt-4 font-bold text-plumdeep">{year ? 'Year '+year : 'Modules'}</h2>
+          {modules.map(m => <button key={m.code} disabled={busy} onClick={() => enter(active,practice,m)}
+            className="lg-card my-2 block w-full p-4 text-left font-bold disabled:opacity-50">
+            {year && <span className="mr-2 text-plum">M{m.code.split('-')[1]}</span>}{m.name} →
+          </button>)}
+        </section> : null;
+      })}
+    </Shell>;
+  }
+  if (active) return <Battle key={attempt} saving={saving} boss={active} deck={deck} chapter={chapter?.name ?? 'Biology · Heredity'}
+    practice={practice} fighter={fighter} record={record} win={onBossDefeated} exit={toMap}
+    retry={() => enter(active,practice,chapter ?? undefined)}
+    rewards={victory ? <div className="rounded-2xl bg-white p-4 text-ink">
             <p className="mt-2 font-display font-extrabold text-ink text-lg">
-              {label(active)} boss defeated! +<CountUp to={victory.reward} /> ✨
+              {label(active.subject)} boss defeated! +<CountUp to={victory.reward} /> ✨
             </p>
             <p className="mt-1 text-inksoft">Stage {victory.stage} unlocked (tougher!)</p>
 
@@ -458,7 +222,7 @@ export default function CampaignPage() {
                 <p className="text-center text-sm font-display font-extrabold text-ink">⏱ Cleared in {myClear}s</p>
                 {clears.length > 0 && (
                   <>
-                    <p className="mt-2 text-center text-xs font-display font-bold tracking-wide text-muted">FASTEST {label(active).toUpperCase()} CLEARS</p>
+                    <p className="mt-2 text-center text-xs font-display font-bold tracking-wide text-muted">FASTEST {label(active.subject).toUpperCase()} CLEARS</p>
                     <ol className="mt-1 space-y-1">
                       {clears.map((r) => (
                         <li key={r.rank} className={`flex items-center gap-2 rounded-lg px-2 py-1 text-sm ${r.is_me ? 'border border-gold/50 bg-gold/25' : 'bg-parchment-deep/60'}`}>
@@ -473,62 +237,16 @@ export default function CampaignPage() {
               </div>
             )}
 
-            <button onClick={continueBattle} disabled={busy} className="lg-btn lg-btn-primary mt-5 w-full px-6 py-4">
-              {busy ? 'Loading…' : 'Fight the next stage'}
-            </button>
-            <button onClick={toMap} className="mt-3 text-sm text-berrydeep underline">Back to map</button>
-          </div>
-        ) : bhp <= 0 ? (
-          <p className="mt-4 text-center" role="status">{err ? 'Return to the map to check your progress.' : 'Saving your victory…'}</p>
-        ) : q ? (
-          <>
-            {/* Countdown */}
-            <div className="mt-3 flex items-center gap-2">
-              <div className="h-2 flex-1 rounded-full bg-parchment-deep overflow-hidden">
-                <div className="h-full motion-safe:transition-all duration-1000 ease-linear" style={{ width: `${Math.max(0, tFrac) * 100}%`, background: tColor }} />
-              </div>
-              <span className="text-xs font-mono tabular-nums" style={{ color: tColor }}>{Math.max(0, timeLeft)}s</span>
-            </div>
 
-            <h2 className="mt-3 text-lg md:text-2xl md:text-center font-display font-bold text-ink leading-snug">
-              <MathText text={q.stem ?? ''} />
-            </h2>
-            <div className={`${arena.answers} mt-3 grid gap-3 md:grid-cols-2 ${compactAnswers ? arena.compact : ''}`}>
-              {(q.options ?? []).map((o, i) => (
-                <AnswerTile key={i} index={i} disabled={!!answered} onClick={() => answer(i)}
-                  reveal={answered ? (i === q.correct_index ? 'correct' : i === answered.picked ? 'wrong' : 'dim') : null}>
-                  <MathText text={o} />
-                </AnswerTile>
-              ))}
-            </div>
-            {answered && (
-              <p role="status" className={`mt-4 font-display font-extrabold ${answered.correct && !answered.chargeLanded ? 'text-emerald-800' : 'text-rose-800'}`}>
-                {answered.chargeLanded
-                  ? `💥 The charge LANDED! −${CHARGE_DMG} HP — Block it next time!`
-                  : answered.correct
-                    ? '⚡ +Energy! Spend it on the boss.'
-                    : answered.blocked
-                      ? '🛡️ Blocked — no damage!'
-                      : answered.timeout
-                        ? '⏰ Too slow — the boss strikes!'
-                        : '✗ The boss strikes back!'}
-                {!answered.correct && <span className="block text-sm font-normal text-ink"><MathText text={q.explanation}/></span>}
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="mt-8 text-center text-muted">{busy ? 'Loading questions…' : 'No questions available for this subject yet.'}</p>
-        )}
-        {err && <Err>{err}</Err>}
-      </Shell>
-    );
-  }
+      <button className="mt-4 w-full !bg-plum !text-white" onClick={() => enter({...active,stage:victory.stage,max_hp:victory.max_hp,hp:victory.max_hp})}>Choose next module →</button>
+    </div> : <p role="status">{err || 'Saving your victory…'}</p>}
+  />;
 
   // ---------- MAP ----------
   return (
     <Shell map>
       <H>Campaign</H>
-      <p className="text-inksoft text-sm mt-1">Take on each subject’s boss solo. Answer questions to charge Energy, then unleash Hit / Special / Block. Beat a boss to unlock a tougher stage.</p>
+      <p className="text-inksoft text-sm mt-1">Choose a subject and module. Read the enemy’s move, target the core or arm, and recharge between turns.</p>
 
       {/* Choose your fighter */}
       <div className="mt-4">
@@ -565,7 +283,7 @@ export default function CampaignPage() {
             <div className="px-4 pt-2 pb-4">
               <p className="text-xs font-bold uppercase tracking-wider text-teal-200">{label(b.subject)}</p>
               <h3 className="mt-1 font-bold">{bossLore(b.subject).name}</h3>
-              <p className="mt-1 text-xs text-slate-200">{b.defeated_count} cleared · Enter arena →</p>
+              <p className="mt-1 text-xs text-slate-200">{b.defeated_count} cleared · Choose module →</p>
             </div>
           </button>
         ))}
@@ -577,39 +295,11 @@ export default function CampaignPage() {
   );
 }
 
-function Health({ name, value, max, enemy = false }: { name: string; value: number; max: number; enemy?: boolean }) {
-  return (
-    <div>
-      <div className="flex flex-wrap justify-between gap-1 text-xs font-bold tabular-nums">
-        <span>{name}</span><span>{value}/{max}</span>
-      </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/15">
-        <div className={`h-full motion-safe:transition-all ${enemy ? 'bg-rose-400' : 'bg-teal-300'}`} style={{width: (value / max * 100) + '%'}} />
-      </div>
-    </div>
-  );
-}
-
-function ActionBtn({ children, onClick, disabled, cost, bg, deep }: {
-  children: React.ReactNode; onClick: () => void; disabled?: boolean; cost: number; bg: string; deep: string;
-}) {
-  return (
-    <button onClick={onClick} disabled={disabled}
-      className="lg-btn relative min-h-11 px-1 py-2 text-xs sm:text-sm text-white disabled:opacity-60 active:translate-y-0.5"
-      style={{ background: bg, boxShadow: `0 4px 0 ${deep}` }}>
-      {children}
-      <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-extrabold text-ink">
-        {cost}⚡
-      </span>
-    </button>
-  );
-}
-
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
-const Shell = ({ children, wide = false, map = false }: { children: React.ReactNode; wide?: boolean; map?: boolean }) => (
+const Shell = ({ children, map = false }: { children: React.ReactNode; map?: boolean }) => (
   <main
     className={`flex flex-1 flex-col px-3 pt-4 pb-10 w-full mx-auto ${
-      wide ? 'max-w-2xl' : map ? 'max-w-md md:max-w-5xl' : 'max-w-md'
+      map ? 'max-w-md md:max-w-5xl' : 'max-w-md'
     }`}
   >
     {children}

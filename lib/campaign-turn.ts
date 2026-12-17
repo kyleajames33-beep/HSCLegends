@@ -1,0 +1,92 @@
+import { specialMove, strikeDamage, type BattleQuestion } from './campaign-practice';
+import type { Subject } from './questions';
+
+export type ModuleRow = BattleQuestion & {
+  id: string;
+  year: number;
+  difficulty: number;
+  lesson_id: string | null;
+};
+
+// The module RPC samples rows at random. Restore lesson order (2 before 10),
+// then group micro-topics and work from recall to application within each.
+export function orderedDeck(rows: ModuleRow[], year: number | null) {
+  const seen = new Set<string>();
+  const order = new Intl.Collator('en', { numeric: true });
+  return rows.filter(q => {
+    if ((year && q.year !== year) || !q.id || !q.stem?.trim() ||
+        !Array.isArray(q.options) || q.options.length < 2 ||
+        q.options.some(o=>typeof o!=='string'||!o.trim()) || !Number.isInteger(q.correct_index) || !q.options[q.correct_index] ||
+        seen.has(q.id)) return false;
+    seen.add(q.id);
+    return true;
+  }).sort((a, b) => order.compare(a.lesson_id || a.topic || '', b.lesson_id || b.topic || '') ||
+    order.compare(a.topic || '', b.topic || '') || a.difficulty - b.difficulty);
+}
+
+export const stories: Record<Subject, [string, string, string, string]> = {
+  biology: ['The last seed vault', 'The Monarch has sealed the glasshouse. Inside, the last living seed bank is running out of air.',
+    'Roots split the glass. Light spills through the cracks, but the Monarch draws power from the exposed roots.',
+    'The vault opens. The vents draw in fresh air and the first green shoot uncurls.'],
+  chemistry: ['The furnace district', 'The Catalyst has jammed the pressure valves. Break its hold before the last cooling tower buckles.',
+    'Steam hides the pipes. The Catalyst rips the safety locks off the furnace.',
+    'The valves open in sequence. The city can breathe again.'],
+  physics: ['The bent horizon', 'A gravity well is pulling the observatory out of orbit. Sever the tether to the Singularity.',
+    'The outer ring shears away. The last tether is holding the entire station.',
+    'The station steadies. Stars stop sliding across the windows.'],
+  'maths-standard': ['The silent crossing', 'The Voidwalker has cut power to the bridge. A rescue train is stranded above the gorge.',
+    'A cable snaps. You can see the passengers through the smoke.',
+    'The bridge lights return. The train rolls into the station.'],
+  'maths-advanced': ['The frozen tide', 'The Differentiator has stopped the tide mid-wave. Free the harbour before the sea wall breaks.',
+    'The wave begins to curl. The harbour bells ring a final warning.',
+    'The wave falls away from the town. Boats lift gently off the sand.'],
+  'maths-ext1': ['The endless stair', 'The Inductor has trapped the expedition on a staircase that keeps folding back on itself.',
+    'A landing appears above you. The steps are vanishing behind you.',
+    'The stair locks into place. Your crew steps out into daylight.'],
+};
+
+export const skills = {
+  slash: { name: 'Dash slash', cost: 1 },
+  volley: { name: 'Arc volley', cost: 2 },
+  nova: { name: 'Supernova', cost: 3 },
+  guard: { name: 'Brace', cost: 0 },
+};
+export type Skill = keyof typeof skills;
+export type Target = 'core' | 'arm';
+export type Stats = { hp: number; enemy: number; energy: number; streak: number; round: number };
+
+export function intent(state: Stats, max: number) {
+  const index = (state.round - 1) % 3;
+  const extra = state.enemy <= max / 2 ? 6 : 0;
+  return [
+    { name: 'Claw', damage: 16 + extra, armour: 0, charge: false },
+    { name: 'Iron shell', damage: 12 + extra, armour: 12, charge: false },
+    { name: 'Overload', damage: 34 + extra, armour: 0, charge: true },
+  ][index];
+}
+
+export function resolveTurn(before: Stats, max: number, skill: Skill, target: Target, precision = false) {
+  const cost = skills[skill].cost;
+  if (before.energy < cost || before.hp <= 0 || before.enemy <= 0) return null;
+  const attack = intent(before, max);
+  const nova = specialMove(attack.charge, before.streak);
+  const interrupt = skill === 'nova' && nova.interrupt;
+  const power = { slash: strikeDamage(before.streak), volley: 33, nova: nova.damage, guard: 0 }[skill];
+  const aimed = skill !== 'guard' && target === 'arm';
+  // Server stages add 100 HP indefinitely. Scale damage with stage, keeping
+  // later fights longer without demanding hundreds of questions per battle.
+  const scale = Math.max(1, max / (100 + Math.min(60, Math.floor(max / 100 - 1) * 10)));
+  const armour = skill === 'volley' || aimed ? 0 : attack.armour;
+  const critical = precision && skill !== 'guard';
+  const dealt = Math.min(before.enemy, Math.round(Math.max(0, power * (aimed ? .6 : 1) - armour) * scale * (critical ? 1.25 : 1)));
+  const enemy = before.enemy - dealt;
+  const received = !enemy || interrupt ? 0 : skill === 'guard' ? Math.max(0, attack.damage - 14)
+    : aimed ? Math.ceil(attack.damage / 4) : attack.damage;
+  const after: Stats = {
+    hp: Math.max(0, before.hp - received), enemy, energy: before.energy - cost,
+    streak: before.streak, round: before.round + 1,
+  };
+  return { before, after, skill, target, critical, dealt, received, interrupt, attack };
+}
+
+export type Exchange = NonNullable<ReturnType<typeof resolveTurn>>;

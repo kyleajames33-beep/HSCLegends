@@ -1,0 +1,25 @@
+.energy { display:inline-flex; align-items:center; gap:3px; color:#ffdd79; font-weight:900; font-variant-numeric:tabular-nums }
+.sheet {
+  background:#11233a; color:white; width:min(94vw,540px); max-height:88dvh;
+  margin:auto auto max(12px,env(safe-area-inset-bottom)); padding:clamp(14px,4vw,26px);
+  border:1px solid #536984; border-radius:24px; overscroll-behavior:contain;
+  box-shadow:0 12px 48px #0008; overflow-wrap:anywhere;
+}
+.sheet::backdrop { background:#040c1b8c; backdrop-filter:blur(2px) }
+.top,.top b { display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap }
+.top { color:#ffdc76; font-size:14px }
+.top button { min-height:44px; font-size:13px; color:white; text-decoration:underline }
+.topic,.note { color:#a9c5df; font-size:13px; margin-top:10px }
+.sheet h2 { font-size:clamp(17px,4.6vw,21px); line-height:1.32; font-weight:750; margin:8px 0 18px }
+.answers { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) }
+.answers[data-short=true] { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.answers button { padding:10px; font-size:16px; min-height:50px; gap:6px }
+.answers button span:first-child { width:26px; height:26px; border-radius:9px }
+.explain { border-radius:16px; padding:14px; background:#071527; line-height:1.45 }
+.explain strong { color:#ffde7b }
+.explain p { margin-top:7px }
+.next { margin-top:14px; border-radius:14px; background:#7cf3dc; color:#092032; font-weight:bold; min-height:48px; width:100% }
+@media(max-width:390px) { .answers[data-short=true] button { flex-direction:column; text-align:center } }
+@media(min-width:800px) { .sheet { margin:auto 4vw auto auto } }
+@media(prefers-reduced-motion:no-preference) { .sheet[open] { animation:slide .23s ease-out } }
+@keyframes slide { from { translate:0 20px; opacity:.3 } }
