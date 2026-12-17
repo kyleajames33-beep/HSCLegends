@@ -1,7 +1,7 @@
 import type { BattleQuestion } from './campaign-practice';
 
 const starter=['Genes & alleles','Segregation','Dominance','Test crosses'];
-export type Stop={label:string; start:number; count:number};
+export type Stop={label:string; start:number; count:number; stamp?:string};
 
 // Keep every sampled question and its original key. An untagged topic is
 // not proof of a lesson number, and a sample is not the entire syllabus.
@@ -20,7 +20,8 @@ export function lessonStops(deck:BattleQuestion[]):Stop[]{
     const number=id?.match(/(?:^|-)l0*(\d+)$/i)?.[1];
     const label=!q.id?starter[pair]??'Practice':number?
       'Lesson '+number+(topic?' · '+topic:''):topic||'Module practice';
-    stops.push({label,start:i,count:1});
+    const stamp=!q.id?'starter-'+pair:id&&/^[a-z0-9_-]{1,96}$/i.test(id)?'lesson-'+id:undefined;
+    stops.push({label,start:i,count:1,stamp});
     previous=key;
   }
   return stops;

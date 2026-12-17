@@ -56,7 +56,9 @@ export type Skill = keyof typeof skills;
 export type Target = 'core' | 'arm';
 export type Bonus = 'pierce' | 'ward';
 export type Tactic = 'breach' | 'drain';
+export type Talent = 'flare' | 'tide' | 'eclipse';
 export type Stats = {
+  rival?:Tactic; twin?:boolean; talent?:Talent;
   hp: number; enemy: number; energy: number; streak: number; round: number;
   subject?:Subject; tactic?:Tactic; bonus?:Bonus; gear?:GearState;
 };
@@ -111,6 +113,16 @@ export function intent(state:Stats,max:number) {
   return {name,damage:damage+6,armour:state.tactic==='breach'?0:armour,charge};
 }
 
+// A returning boss alternates its learned counter with a recovery turn.
+export function counterForm(state:Stats){
+  if(!state.rival)return;
+  if(state.round%2===0){
+    if(!state.twin)return;
+    return state.rival==='breach'?'mirror':'thorns';
+  }
+  return state.rival==='breach'?'thorns':'mirror';
+}
+
 export function resolveTurn(before: Stats, max: number, skill: Skill, target: Target, precision = false) {
   const cost = skills[skill].cost;
   if (before.energy < cost || before.hp <= 0 || before.enemy <= 0) return null;
@@ -124,15 +136,20 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
   // later fights longer without demanding hundreds of questions per battle.
   const scale = Math.max(1, max / (100 + Math.min(60, Math.floor(max / 100 - 1) * 10)));
   const pierce = before.bonus==='pierce' && skill!=='guard';
-  const armour = skill === 'volley' || aimed || pierce || combo?.triggered ? 0 : attack.armour;
+  const core=skill!=='guard'&&!aimed;
+  const adaptation=core?counterForm(before):undefined;
+  const talent=before.talent;
+  const surge=skill==='guard'?0:talent==='flare'?10:talent==='eclipse'?8:0;
+  const shield=talent==='tide'?16:talent==='eclipse'?10:0;
+  const armour = talent==='flare' || skill === 'volley' || aimed || pierce || combo?.triggered ? 0 : attack.armour;
   const critical = precision && skill !== 'guard';
-  const dealt = Math.min(before.enemy, Math.round(Math.max(0, power * (aimed ? .6 : 1) - armour + (pierce?6:0) + (combo?.power??0)) * scale * (critical ? 1.25 : 1)));
+  const dealt = Math.min(before.enemy, Math.round(Math.max(0, power * (aimed ? .6 : 1) + surge - armour - (adaptation==='mirror'?12:0) + (pierce?6:0) + (combo?.power??0)) * scale * (critical ? 1.25 : 1)));
   const enemy = before.enemy - dealt;
   const counter = !enemy || interrupt ? 0 : skill === 'guard' ? Math.max(0, attack.damage - 14)
     : aimed ? Math.ceil(attack.damage / 4) : attack.damage;
-  const received=!enemy||interrupt?0:Math.max(0,counter+(combo?.exposure??0)-(before.bonus==='ward'?8:0));
+  const received=!enemy||interrupt?0:Math.max(0,counter+(adaptation==='thorns'?12:0)-shield+(combo?.exposure??0)-(before.bonus==='ward'?8:0));
   const after: Stats = {
-    subject:before.subject,tactic:before.tactic,gear:combo?.next,
+    subject:before.subject,tactic:before.tactic,rival:before.rival,twin:before.twin,gear:combo?.next,
     hp: Math.max(0, before.hp - received), enemy, energy: before.energy - cost,
     streak: before.streak, round: before.round + 1,
   };

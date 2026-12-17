@@ -44,10 +44,30 @@ The first time a hit leaves the boss alive at half health or below, choose a tac
 - Win after six attempts and check that one miss plus two unseen items appear for review. Finish review and reopen the map. The first-pass score must still be 5/6. In synthetic signed-in play, use unordered lesson IDs 10, 2, 5, 3, 9, 7 and start at 7. Check the first four are 7, 9, 10, 2 and review gives 3, 5. Confirm exactly four attempts, one defeat, one loot roll and one clear.
 - Local synthetic runs covered 320×568, 390×780, 844×390 and 1120×840, with normal and reduced motion. The narrow report was tightened after inspection. Use /tmp/journey.py when retained, or the steps above. The offline tests cover every subject and both mirrored cycles. The known uncached classroom receipt regression from 394de4f remains open.
 
+## Campaign fighter progression and Nemesis · 17 December 2026
+
+Open Fighter beside Armoury before the trail or battle. The first two unlocks work in either order. A qualifying win requires two different questions correct on their first attempt. Activate your equipped skill once on a turn you choose. You can change your mind before committing the action. A cancelled aim, recharge or replay cannot consume an extra charge.
+
+| Victory | Skill | Next rematch |
+| --- | --- | --- |
+| Break armour in phase two and win | Solar flare adds 10 power and ignores armour | Thorns add 12 to the reply after a core hit on odd turns |
+| Drain power in phase two and win | Tide shield blocks up to 16 | Mirror reduces core power by 12 on odd turns |
+| Win the twin-form Nemesis after both skills | Total eclipse adds 8 power and blocks up to 10 | Both counters remain available |
+
+Nemesis is optional. Turn it on in Fighter, then Equip. The last qualifying tactic determines which counter opens the fight. With both skills earned the boss alternates counters every turn. The arm bypasses either one. The crown changes colour and the command panel identifies the threat in text. Normal fights remain available.
+
+Chapter map now shows module battle wins, visited lesson stops and a shortcut to the first unvisited stop in this sample. A visit means at least one answer there or advancing through a camp review item. Untagged module questions receive no permanent stamp. Victory marks a battle win independently of academic completion. The map, fighter skills and boss memory are device-local, separated by fighter, subject and practice/stage. Shared browsers share these milestones. They carry no question text, answers, account identifiers or grades. Browser storage removal resets them. Existing gear and trail keys are untouched.
+
+### Repeatable checks
+
+- Guest Biology with Storm bow. Slash, take the hit, recharge twice, Arc volley, take the hit, choose Break armour. Recharge twice and finish with Supernova. Verify rank 2 after reload, a Heredity win and a shortcut to Dominance. Enable Nemesis. Core should risk 28 and arm 4 on the opening turn. Toggle Solar flare, cancel aim, recharge and back out. Verify 24 damage, spend it, replay and check it stays spent.
+- Win with Drain power to reach rank 3. Enable Nemesis with Tide shield. Verify a Mirror opening, then Thorns and another Mirror. Win the alternating fight to reach rank 4. Check Total eclipse against the opening threat and compare arm and core. Run /tmp/hero.py when retained. Also check fresh storage and the separate signed-in sample with /tmp/journey.py.
+- Verified the full three-win path through rank 4 at 320×568, 390×780, 844×390 and 1120×840. A signed-in synthetic 48-lesson sample at 320×568 and 844×390 started at 48, wrapped to 1 and offered lesson 2 after reload. Check /tmp/longmap.py if available.
+- Blackout baseline before this pass ran all nine day and nine night scripts successfully on 390×780. Heist used the same path both times. No changes to Blackout in this pass.
+
 ## Next priorities
 
-1. Blackout day and night are next. Replay each mission with a new save, then after a win. Check for identical solutions, loss recovery, meaningful night changes, sound controls, character movement and responses to player moves.
-2. Expand Flight and Eclipse replay options after checking existing objectives and control modes. An untimed Flight finale and a Dawn Reach victory and restart passed the local smoke test.
-3. In Campaign, the map covers the current sample only. Explore returning to a lesson across battles without storing grades on shared devices or treating missing lessons as completed. Test the map with long real-world-sized synthetic sets and assistive technology.
-4. Test competitive and classroom play with synthetic clients, including reconnects, before and after changing shared mechanics. Keep scoring and teacher control consistent across devices.
-5. Finish with a fresh-start and returning-player review across the catalogue. Record unresolved defects and separate technical evidence from any claims about whether students enjoy replaying the games.
+1. Continue Campaign first per Kyle’s latest steering. Add distinct chapter encounters with environmental hazards and narrative branches beyond the current subject stories, extend multi-module playtests and expand fighter builds beyond the three unlocks. Test screen-reader interaction and physical phones.
+2. For Blackout, start with alternate Heist layouts and different night routes. Replay day and night with fresh starts, repeat wins, losses, recovery and sound checks. For Flight and Eclipse, expand replay options after reviewing existing objectives and control modes.
+3. Test competitive and classroom play with synthetic clients, including reconnects. The 394de4f uncached classroom receipt regression remains open.
+4. Finish with a fresh-start and returning-player review across the catalogue. Record unresolved defects and separate technical evidence from any claims about enjoyment.

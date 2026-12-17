@@ -198,7 +198,7 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   const unit=chapter??(practice?modules.find(m=>m.code==='module-5'):undefined);
   const next=unit?modules[modules.indexOf(unit)+1]:undefined;
   const nextBoss=active&&victory?{...active,stage:victory.stage,max_hp:victory.max_hp,hp:victory.max_hp}:null;
-  if (active) return <Battle key={attempt} saving={saving} boss={active} deck={deck} chapter={chapter?.name ?? 'Biology · Heredity'}
+  if (active) return <Battle key={attempt} moduleCode={unit?.code} saving={saving} boss={active} deck={deck} chapter={chapter?.name ?? 'Biology · Heredity'}
     practice={practice} fighter={fighter} record={record} win={onBossDefeated} exit={toMap}
     retry={() => enter(active,practice,chapter ?? undefined)}
     nextChapter={next&&(practice||nextBoss)&&<button disabled={saving}

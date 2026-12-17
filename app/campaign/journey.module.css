@@ -50,3 +50,21 @@
  .route ol { gap:6px; margin-top:7px }
  .route li>button,.route li>div { padding-block:6px }
 }
+.chapters { background:#071a30eb; border-radius:15px; padding-inline:12px }
+.chapters summary { cursor:pointer; min-height:44px; padding:11px 0; font-weight:800; font-size:14px; color:#ffe19d }
+.chapters p { font-size:13px; color:#c3def3 }
+.chapters ol { padding-block:7px }
+.chapters li { display:flex; align-items:center; gap:8px; font-size:14px; padding:6px; border-radius:9px }
+.chapters li[aria-current] { background:#154355 }
+.chapters li b,.chapters li span { color:#94ffde; flex:none }
+.chapters li span { margin-left:auto }
+@media(min-aspect-ratio:6/5) and (min-width:740px) {
+ .layout:has(.chapters) { grid-template-rows:auto auto 1fr auto }
+ .layout:has(.chapters) section { grid-row:1/5 }
+ .chapters { grid-column:1; align-self:start }
+}
+
+@media(min-aspect-ratio:6/5) and (min-width:740px) {
+ .chapters[open] { max-height:36dvh; overflow:auto }
+}
+.route .resume { margin-top:8px; text-align:left; background:#18444b; color:#a2ffe8; width:100%; border:1px solid #94f0e2; border-radius:13px; padding:6px; font-size:14px }

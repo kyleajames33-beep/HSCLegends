@@ -64,3 +64,43 @@ test('phase tactics preserve telegraphs, work on both mirror cycles and always o
     }
   }
 });
+
+test('fighter ranks need first-pass victories, both tactics and a rematch, with no duplicate rewards',()=>{
+  const {fresh,promote,legacyKey}=loadSourceModule('lib/campaign-legacy.ts');
+  assert.notEqual(legacyKey(true,'biology','robot'),legacyKey(false,'biology','robot'));
+  assert.notEqual(legacyKey(true,'biology','robot'),legacyKey(true,'biology','zombie'));
+  assert.notEqual(legacyKey(true,'biology','robot'),legacyKey(true,'chemistry','robot'));
+  assert.equal(promote(fresh,false,3,'breach'),fresh);
+  assert.equal(promote(fresh,true,1,'drain'),fresh);
+  const sun=promote(fresh,true,2,'breach');
+  assert.equal(sun.skills.join(),'flare');
+  const both=promote(sun,true,3,'drain');
+  assert.equal(both.skills.join(),'flare,tide');
+  assert.equal(promote(sun,true,3,'drain',true).skills.length,2);
+  const all=promote(both,true,3,'drain',true);
+  assert.equal(all.skills.join(),'flare,tide,eclipse');
+  assert.equal(all.rival,'drain');
+  assert.equal(promote(all,true,2,'drain',true).skills.length,3);
+});
+
+test('Nemesis counters apply only to odd-turn core attacks, talents last one exchange and preserve energy costs',()=>{
+  for(const subject of Object.keys(stories)){
+    const base={subject,round:1,hp:100,enemy:100,energy:3,streak:0};
+    const slash=(changes,target='core')=>resolveTurn({...base,...changes},100,'slash',target);
+    const thorn=slash({rival:'breach',talent:'flare'});
+    assert.equal(thorn.dealt,24);
+    assert.equal(thorn.received,slash({}).received+12);
+    assert.equal(thorn.after.rival,'breach');
+    assert.equal(thorn.after.talent,undefined);
+    assert.equal(thorn.after.energy,slash({}).after.energy);
+    assert.equal(slash({rival:'breach',round:2}).received,slash({round:2}).received);
+    assert.equal(slash({rival:'drain',twin:true,round:2}).received,slash({round:2}).received+12);
+    assert.equal(slash({rival:'breach',twin:true,round:2}).dealt,Math.max(0,slash({round:2}).dealt-12));
+    assert.equal(slash({rival:'breach'},'arm').received,slash({},'arm').received);
+    assert.equal(slash({rival:'drain'},'arm').dealt,slash({},'arm').dealt);
+    assert.equal(slash({rival:'drain'}).dealt,Math.max(0,slash({}).dealt-12));
+    assert.equal(slash({talent:'tide'}).received,Math.max(0,slash({}).received-16));
+    assert.equal(slash({talent:'eclipse'}).received,Math.max(0,slash({}).received-10));
+    assert.equal(slash({talent:'flare',rival:'breach',enemy:1}).received,0);
+  }
+});

@@ -221,3 +221,30 @@
 @media (max-height:720px) and (max-aspect-ratio:6/5) {
  .game[data-phase=report] .panel { max-height:65dvh }
 }
+.loadout { display:grid; grid-template-columns:1.3fr 1fr; gap:6px }
+.loadout button.gear { padding:6px; gap:5px }
+.loadout button small { display:block; color:#bee3ff; font-weight:600; margin-top:3px }
+.loadout button.gear svg { width:30px; height:30px }
+.inner .talent { color:#ffdd96; border-color:#c79d55; background:linear-gradient(110deg,#453151,#251f41); padding:6px }
+.talent:disabled { opacity:.62 }
+.crown { position:absolute; top:0; left:22%; width:56%; height:17%; display:flex; justify-content:space-around; color:#b6bdd2; pointer-events:none; opacity:.55 }
+.crown[data-counter] { opacity:1; color:#ff926d; filter:drop-shadow(0 0 6px #fd511d) }
+.crown[data-counter=mirror] { color:#82edff; filter:drop-shadow(0 0 6px #23acff) }
+.crown i { background:currentColor; width:13%; clip-path:polygon(50% 0,100% 67%,50% 100%,0 67%) }
+.crown i:nth-child(odd) { translate:0 -22% }
+.hero[data-skill]::after { content:''; position:absolute; inset:3%; border:5px double #ffce64; border-radius:50%; box-shadow:0 0 22px #ffc432,inset 0 0 30px #ffc432 }
+.hero[data-skill=tide]::after { filter:hue-rotate(150deg) }
+.hero[data-skill=eclipse]::after { filter:hue-rotate(245deg) }
+@media(prefers-reduced-motion:no-preference){
+ .crown[data-counter] i { animation:shards .7s ease-out }
+ .hero[data-skill]::after { animation:sunseal 1.1s ease-out both }
+}
+@keyframes shards { from {transform:translateY(-100%) scale(.3); opacity:0} 75% {transform:translateY(10%)} }
+@keyframes sunseal { from {transform:scale(.3)} 45% {opacity:1} to {transform:scale(1.45); opacity:0} }
+
+@media(max-height:680px) and (max-aspect-ratio:6/5) {
+ .game[data-phase=intro] .panel,.game[data-phase=play] .panel { max-height:64dvh }
+ .game[data-phase=play] .inner { gap:5px; padding-block:8px max(10px,env(safe-area-inset-bottom)) }
+ .game[data-phase=play] .skills button { gap:2px; padding-block:4px }
+ .game[data-phase=play] .tip { font-size:13px; line-height:1.25 }
+}
