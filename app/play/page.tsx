@@ -31,6 +31,11 @@ const MAX_ENERGY = 6;
 type Phase = 'pick' | 'loading' | 'play' | 'done' | 'error';
 type Sel = { subject: Subject; year: 11 | 12 };
 const PENDING_KEY = 'legends_pending_quick';
+const RETRY_KEY = 'legends_failed_guest_save';
+
+function clearGuestRetry() {
+  try { sessionStorage.removeItem(RETRY_KEY); } catch { /* Storage may be disabled. */ }
+}
 
 // Keep one random distractor so the position of the survivor gives no clue.
 function removeOptions(q: Question) {
@@ -105,6 +110,8 @@ export default function QuickGame() {
   }, []);
 
   async function start(subject: Subject, year: 11 | 12) {
+    guestRound.current = false;
+    clearGuestRetry();
     setPhase('loading');
     try {
       const qs = await getQuizQuestions(sb, { subject, year, count: 10 });
@@ -138,6 +145,7 @@ export default function QuickGame() {
   // A player may start another round while the previous score is still saving.
   // Only the displayed round owns the result UI, even for the same account.
   const roundOwner = useRef<{ id: string } | null>(null);
+  const guestRound = useRef(false);
   useEffect(() => {
     session.current = accountId ? { id: accountId } : null;
     return () => { session.current = null; };
@@ -148,6 +156,7 @@ export default function QuickGame() {
     const owner = session.current;
     const round = roundOwner.current;
     if (!owner || owner.id !== accountId || owner.id !== round?.id) return;
+    clearGuestRetry();
     setSaveErr('');
     try {
       // Whether this round earns Sparks/quest credit. Daily replays that don't re-count
@@ -173,6 +182,14 @@ export default function QuickGame() {
       }
     } catch (e) {
       if (session.current === owner && roundOwner.current === round) {
+        if (guestRound.current) {
+          // A score RPC can fail after reaching the server. Never auto-replay it.
+          try {
+            sessionStorage.setItem(RETRY_KEY, JSON.stringify({
+              owner: owner.id, at: Date.now(), subject, year, correct, total: tot, daily: daily !== null,
+            }));
+          } catch { /* The on-page retry still works without tab storage. */ }
+        }
         setSaveErr(e instanceof Error ? e.message : 'Could not save.');
       }
     }
@@ -185,6 +202,7 @@ export default function QuickGame() {
       return;
     }
     if (roundOwner.current && roundOwner.current.id !== accountId) {
+      clearGuestRetry();
       // A finished round cannot be claimed by the next player on this device.
       queueMicrotask(() => {
         setPhase('pick'); setDaily(null); setSel(null);
@@ -194,6 +212,7 @@ export default function QuickGame() {
     }
     if (!accountId || !sel || result) return;
     roundOwner.current = { id: accountId };
+    if (saveErr) return;
     const pending = window.setTimeout(() => save(sel.subject, sel.year, score, total), 0);
     return () => window.clearTimeout(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,16 +226,28 @@ export default function QuickGame() {
     queueMicrotask(() => {
       if (session.current !== owner) return;
       try {
-        const raw = localStorage.getItem(PENDING_KEY);
+        const pending = localStorage.getItem(PENDING_KEY);
+        if (!pending && window.location.search) return;
+        const raw = pending || sessionStorage.getItem(RETRY_KEY);
         if (!raw) return;
-        localStorage.removeItem(PENDING_KEY);
-        const p = JSON.parse(raw) as Sel & { correct: number; total: number; daily?: boolean };
+        if (pending) {
+          localStorage.removeItem(PENDING_KEY);
+          clearGuestRetry();
+        }
+        const p = JSON.parse(raw) as Sel & { correct: number; total: number; daily?: boolean; owner?: string; at?: number };
+        if (!pending && (p?.owner !== owner.id || !p.at || !Number.isFinite(p.at)
+          || p.at > Date.now() || Date.now() - p.at > 15 * 60_000)) {
+          clearGuestRetry();
+          return;
+        }
         // Older quick rounds have no mode flag. Ignore invalid or incomplete saves.
         if (!p || !SUBJECTS.some(s => s.id === p.subject) || (p.year !== 11 && p.year !== 12)
           || !Number.isInteger(p.total) || p.total < 1 || p.total > 10
           || !Number.isInteger(p.correct) || p.correct < 0 || p.correct > p.total
           || (p.daily !== undefined && typeof p.daily !== 'boolean')) return;
-        // Only restore the round. Entering 'done' triggers the single auto-save above.
+        // Only a fresh redirect should trigger the single auto-save above.
+        guestRound.current = true;
+        setSaveErr(pending ? '' : 'Your earlier save was not confirmed. Check your progress before retrying.');
         const selection = { subject: p.subject, year: p.year };
         setScore(p.correct); setTotal(p.total); setSel(selection);
         setDaily(p.daily ? selection : null);
@@ -432,7 +463,7 @@ export default function QuickGame() {
 
         <Retry missed={missed}/>
         <div className="mt-6 space-y-3">
-          <button onClick={() => { setDaily(null); setPhase('pick'); }} className="lg-btn lg-btn-primary block w-full px-4 py-4">
+          <button onClick={() => { clearGuestRetry(); setDaily(null); setPhase('pick'); }} className="lg-btn lg-btn-primary block w-full px-4 py-4">
             Play again
           </button>
           <Link href="/" className="lg-card block w-full px-4 py-3.5 text-center font-display font-bold text-ink">
