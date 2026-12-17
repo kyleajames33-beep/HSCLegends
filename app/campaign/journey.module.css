@@ -1,0 +1,52 @@
+.room { position:fixed; inset:0; width:100%; max-width:none; height:100dvh; max-height:none; margin:0; border:0; background:#061326; color:#f5faff; overflow:auto; overscroll-behavior:contain; isolation:isolate }
+.sky,.sky:after { position:fixed; inset:0; pointer-events:none }
+.sky { z-index:-1 }
+.sky:after { content:''; background:linear-gradient(180deg,#031128bb,#04112625 42%,#06132998) }
+.layout { width:min(100%,600px); margin:auto; padding:0 14px; min-height:100%; display:flex; flex-direction:column; gap:12px; overflow-wrap:anywhere }
+.room header { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#ffe6a1; padding-top:max(4px,env(safe-area-inset-top)) }
+.room button { min-height:44px; min-width:44px; cursor:pointer; font-weight:800; display:flex; align-items:center; justify-content:center }
+.room button:focus-visible { outline:3px solid #fff2a9; outline-offset:2px }
+.title { text-shadow:0 1px 6px #031127; padding:8px 8px 10px; background:linear-gradient(110deg,#041427b3,transparent); border-radius:18px }
+.title h1 { font-size:clamp(25px,7vw,38px); font-weight:950; line-height:1.18; margin:4px 0 6px; outline:none }
+.room p { font-size:15px; line-height:1.4 }
+.room small { display:block; color:#b6d4e8; font-size:13px; font-weight:650; line-height:1.4 }
+.title small,.card small { color:#99ffeb; font-weight:800 }
+.route,.card { padding:16px; background:#061630eb; border:1px solid #acd8fd52; border-radius:22px }
+.route ol { display:grid; gap:10px; margin:14px 0 0 }
+.route li { position:relative }
+.route li:not(:last-child):before { content:''; position:absolute; left:26px; height:calc(100% + 10px); top:50%; border-left:2px dashed #71b1d3 }
+.route li>button,.route li>div { position:relative; display:flex; align-items:center; width:100%; text-align:left; justify-content:flex-start; gap:13px; padding:9px 10px; border:1px solid transparent; border-radius:14px; line-height:1.2 }
+.route li>button { background:#162d49; border-color:#385876 }
+.route li>button[aria-pressed=true] { background:#10494f; border-color:#8bffe8 }
+.route li span { background:#0c2745; border:1px solid #accfea; color:#accfea; display:grid; place-items:center; height:34px; width:34px; border-radius:50%; flex:none }
+.route li[data-done=true] span,.route li>button[aria-pressed=true] span { color:#052727; background:#8affe0; border-color:#b3ffed }
+.route li small { margin-top:4px }
+.card { display:grid; gap:13px; grid-template-columns:minmax(0,1fr) }
+.card h2 { font-weight:800; font-size:19px; line-height:1.35 }
+.card button { justify-content:start; font-size:16px; min-height:56px }
+.card [role=status] { background:#18344d; border-radius:12px; padding:15px; display:grid; gap:10px }
+.card b { color:#ffdf8b }
+.layout footer { margin-top:auto; padding:8px 0 max(14px,env(safe-area-inset-bottom)); position:sticky; bottom:0; background:linear-gradient(transparent,#071124) }
+.go { width:100%; background:linear-gradient(110deg,#ffdf8b,#ffb452); border-radius:15px; color:#211206; padding:13px; box-shadow:0 3px #ab6323; line-height:1.25 }
+@media(min-aspect-ratio:6/5) and (min-width:740px){
+ .layout { width:min(100%,1100px); display:grid; grid-template-columns:38% 1fr; grid-template-rows:auto 1fr auto; align-content:center }
+ .layout header,.layout .title,.layout footer { grid-column:1 }
+ .layout section { grid-column:2; grid-row:1/4; align-self:center; margin-block:14px }
+ .layout .title { align-self:start }
+}
+@media(prefers-reduced-motion:no-preference) {
+ .route li>button[aria-pressed=true] span { animation:pin .36s ease-out }
+}
+@keyframes pin { from {transform:scale(.72) rotate(-20deg)} 70% {transform:scale(1.1)} }
+
+.room { scroll-padding-block:10px max(80px,calc(65px + env(safe-area-inset-bottom))) }
+.card [role=status]:focus { outline:2px solid #75ebdf }
+@media(max-height:650px) and (max-width:600px) {
+ .layout { gap:6px; padding-inline:10px }
+ .title { padding-block:4px }
+ .title h1 { margin:1px 0 3px }
+ .title p { font-size:14px }
+ .route { padding:10px }
+ .route ol { gap:6px; margin-top:7px }
+ .route li>button,.route li>div { padding-block:6px }
+}

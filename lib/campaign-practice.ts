@@ -1,7 +1,7 @@
 import type { Question } from './questions';
 import type { CampaignBoss } from './campaign';
 
-export type BattleQuestion = Pick<Question, 'stem' | 'options' | 'correct_index' | 'explanation'> & Partial<Pick<Question, 'id' | 'subject' | 'topic'>>;
+export type BattleQuestion = Pick<Question, 'stem' | 'options' | 'correct_index' | 'explanation'> & Partial<Pick<Question, 'id' | 'subject' | 'topic'>> & { lesson_id?: string | null };
 export const practiceBoss: CampaignBoss = {
   subject: 'biology', stage: 1, hp: 100, max_hp: 100, defeated_count: 0,
 };

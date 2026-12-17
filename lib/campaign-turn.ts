@@ -55,9 +55,10 @@ export const skills = {
 export type Skill = keyof typeof skills;
 export type Target = 'core' | 'arm';
 export type Bonus = 'pierce' | 'ward';
+export type Tactic = 'breach' | 'drain';
 export type Stats = {
   hp: number; enemy: number; energy: number; streak: number; round: number;
-  subject?:Subject; bonus?:Bonus; gear?:GearState;
+  subject?:Subject; tactic?:Tactic; bonus?:Bonus; gear?:GearState;
 };
 
 // The telegraph and the lane layout always come from the same attack.
@@ -104,7 +105,10 @@ function pattern(round:number,subject:Subject) {
 
 export function intent(state:Stats,max:number) {
   const {name,damage,armour,charge}=pattern(state.round,state.subject??'biology');
-  return {name,damage:damage+(state.enemy<=max/2?6:0),armour,charge};
+  if(state.enemy>max/2)return {name,damage,armour,charge};
+  // The choice is locked when the next turn begins, never on replay.
+  if(state.tactic==='drain')return {name,damage,armour:Math.max(10,armour),charge};
+  return {name,damage:damage+6,armour:state.tactic==='breach'?0:armour,charge};
 }
 
 export function resolveTurn(before: Stats, max: number, skill: Skill, target: Target, precision = false) {
@@ -128,7 +132,7 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
     : aimed ? Math.ceil(attack.damage / 4) : attack.damage;
   const received=!enemy||interrupt?0:Math.max(0,counter+(combo?.exposure??0)-(before.bonus==='ward'?8:0));
   const after: Stats = {
-    subject:before.subject,gear:combo?.next,
+    subject:before.subject,tactic:before.tactic,gear:combo?.next,
     hp: Math.max(0, before.hp - received), enemy, energy: before.energy - cost,
     streak: before.streak, round: before.round + 1,
   };
@@ -139,14 +143,22 @@ export type Exchange = NonNullable<ReturnType<typeof resolveTurn>>;
 
 // Each beat has a safe route from the starting tile, but following the first
 // opening blindly can strand you. Reveal the next pattern before committing.
-export function barrage(turn:number,subject:Subject) {
+export function barrage(turn:number,subject:Subject,tactic?:Tactic) {
   const rows=pattern(turn,subject).lanes;
-  const mirror=Math.floor((turn-1)/3)%2;
-  return rows.map(row=>mirror?row.split('').reverse().join(''):row);
+  const mirror=Boolean(Math.floor((turn-1)/3)%2)!==(tactic==='breach');
+  const patternRows=rows.map(row=>mirror?row.split('').reverse().join(''):row);
+  if(tactic==='breach')return patternRows.slice(0,2);
+  if(tactic==='drain'){
+    // Force a sidestep from any final safe square without creating a dead end.
+    const last=patternRows.at(-1)!;
+    const echo=Array.from(last,(cell,i)=>cell==='#'&&(last[i-1]==='.'||last[i+1]==='.')?'.':'#').join('');
+    patternRows.push(echo);
+  }
+  return patternRows;
 }
 
 export function evade(exchange:Exchange,subject:Subject,steps:number[]) {
-  const waves=barrage(exchange.before.round,subject);
+  const waves=barrage(exchange.before.round,subject,exchange.before.tactic);
   let previous=2,clear=0;
   for (let i=0;i<steps.length;i++) {
     const tile=steps[i];

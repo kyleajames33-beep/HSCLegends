@@ -17,7 +17,7 @@ const colours:Record<Subject,string>={
 export default function Defence({cues,exchange,subject,fighter,max,done}:{
   cues:Cues;exchange:Exchange;subject:Subject;fighter:FighterId;max:number;done:(turn:Exchange)=>void;
 }) {
-  const waves=barrage(exchange.before.round,subject);
+  const waves=barrage(exchange.before.round,subject,exchange.before.tactic);
   const [steps,record]=useState<number[]>([]);
   const [firing,volley]=useState(false);
   const [slow,setSlow]=useState(false);
@@ -55,7 +55,7 @@ export default function Defence({cues,exchange,subject,fighter,max,done}:{
     return ()=>window.removeEventListener('keydown',key);
   });
 
-  return <main className={s.defence} data-slow={slow} data-subject={subject} data-attack={exchange.attack.name}>
+  return <main className={s.defence} data-tactic={exchange.before.tactic} data-slow={slow} data-subject={subject} data-attack={exchange.attack.name}>
     <section className={s.scene}>
       <CampaignLandscape subject={subject}/>
       <header><div><b>{exchange.attack.name} · {beat+1}/{waves.length}</b>
@@ -91,7 +91,7 @@ export default function Defence({cues,exchange,subject,fighter,max,done}:{
       </div>
     </section>
     <section className={s.commands}>
-      <h1>Dodge the volley</h1>
+      <h1>Dodge the volley{exchange.before.tactic==='drain'&&beat===waves.length-1?' · Echo':''}</h1>
       <p>Swipe one lane or stay on a shield to cut damage. {exchange.skill!=='guard'?'Dodge every hit for a boost.':'Brace blocks damage before you dodge.'}</p>
       <div className={s.forecast}>{next?<><b>Next</b>{next.split('').map((c,i)=><span key={i} data-danger={c==='#'} aria-label={'Lane '+(i+1)+(c==='#'?' danger':' safe')}>{c==='#'?'×':'✓'}</span>)}</>:<b>Final wave</b>}</div>
       <div className={s.actions}>

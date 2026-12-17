@@ -30,10 +30,24 @@ Land a technique, get at least two first-pass answers right and win that battle 
 
 The results screen suggests the next module in syllabus order where available. The guest Heredity starter leads to Genetic Change. Module banks need connectivity. Practice still skips attempt and reward writes. In a synthetic signed-in run, verify correct stage advancement, one reward, one loot roll and one clear per win even on replay.
 
+## Campaign chapter map and second phase · 17 December 2026
+
+Open Chapter map before entering a fight. Select a starting lesson and confirm. Recharges follow the ordered sample from there and wrap to earlier lessons. Missing lesson IDs use topic labels. The Heredity starter has four pairs. Winning ends combat independently of how much of the sample was attempted.
+
+On Results, open Chapter map again. Each stop shows first-pass attempts and correct answers. Camp review offers missed and unseen items with explanations after a win or loss. The review is optional, ungraded and local to this battle. It does not call attempt, energy or reward handlers. Leaving the battle ends this review.
+
+The first time a hit leaves the boss alive at half health or below, choose a tactic before advancing. Break armour removes all armour but adds six incoming damage and uses two mirrored waves. Drain power removes the extra damage, gives the boss at least ten armour and adds a final echo that forces a sidestep after a clean dodge. Replay preserves the selection. A perfect dodge can still grant a separate boost.
+
+### Repeatable checks
+
+- In guest practice, start at Dominance. Equip Storm bow, strike with Dash slash, take the hit and recharge. Miss one item and answer one correctly. Arc volley triggers Thunderhead. Skip the dodge and compare the two Overload forecasts at 41 boss HP. Check 40 incoming over two waves versus 34 over five, before defence. Replay, advance and Brace. For Drain power, dodge left, right, left, left, right. Expect five damage.
+- Win after six attempts and check that one miss plus two unseen items appear for review. Finish review and reopen the map. The first-pass score must still be 5/6. In synthetic signed-in play, use unordered lesson IDs 10, 2, 5, 3, 9, 7 and start at 7. Check the first four are 7, 9, 10, 2 and review gives 3, 5. Confirm exactly four attempts, one defeat, one loot roll and one clear.
+- Local synthetic runs covered 320×568, 390×780, 844×390 and 1120×840, with normal and reduced motion. The narrow report was tightened after inspection. Use /tmp/journey.py when retained, or the steps above. The offline tests cover every subject and both mirrored cycles. The known uncached classroom receipt regression from 394de4f remains open.
+
 ## Next priorities
 
-1. Build on the next-module link with a visible chapter journey. Show where a student is within a module, track lesson progression separately from combat wins and keep practice distinct from recorded marks.
-2. Check boss phase changes and character animation in motion. Make the next threat and the consequences of each action readable without rushing.
-3. Review Blackout day and night, Flight and Eclipse for level variety, distinct controls, repeat objectives and optional sound. Play through wins, losses and restarts on phone layouts.
+1. Blackout day and night are next. Replay each mission with a new save, then after a win. Check for identical solutions, loss recovery, meaningful night changes, sound controls, character movement and responses to player moves.
+2. Expand Flight and Eclipse replay options after checking existing objectives and control modes. An untimed Flight finale and a Dawn Reach victory and restart passed the local smoke test.
+3. In Campaign, the map covers the current sample only. Explore returning to a lesson across battles without storing grades on shared devices or treating missing lessons as completed. Test the map with long real-world-sized synthetic sets and assistive technology.
 4. Test competitive and classroom play with synthetic clients, including reconnects, before and after changing shared mechanics. Keep scoring and teacher control consistent across devices.
 5. Finish with a fresh-start and returning-player review across the catalogue. Record unresolved defects and separate technical evidence from any claims about whether students enjoy replaying the games.

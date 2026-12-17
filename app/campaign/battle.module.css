@@ -190,3 +190,34 @@
 }
 @keyframes draw { 0% {opacity:0} 26% {left:15%;rotate:45deg} 38%,60% {left:22%;rotate:45deg;opacity:1} 100% {rotate:45deg;opacity:0} }
 @keyframes fracture { from {scale:.1;opacity:0} 25% {opacity:1} to {scale:1.6;opacity:0} }
+
+.inner button.route { display:flex; align-items:center; gap:7px; color:#a2ffed; background:#092337; border:1px solid #437987; padding:7px 10px; text-align:left }
+.route span { flex-shrink:0 }
+.route small { margin-left:auto; color:#d5e6f5; text-align:right; overflow-wrap:anywhere }
+.form { display:grid; gap:7px; font-size:14px; color:#ffe5a5 }
+.form button small { display:block; margin-top:4px; line-height:1.2 }
+.form small[role=status] { color:#b3fff0; font-weight:650 }
+.world[data-form=breach] { --glow:#ff995c }
+.world[data-form=drain] { --glow:#86ecff }
+.world[data-form]::after { box-shadow:inset 0 -6px 48px color-mix(in srgb,var(--glow) 36%,transparent) }
+.aura { position:absolute; inset:7% 12%; pointer-events:none; color:var(--glow); border-radius:50%; box-shadow:0 0 24px currentColor,inset 0 0 40px currentColor; opacity:.85; z-index:-1 }
+.aura i { position:absolute; left:49%; top:0; width:4%; height:100%; transform-origin:center; background:linear-gradient(currentColor 0 8%,transparent 33%); clip-path:polygon(0 15%,50% 0,100% 15%,50% 40%) }
+.world[data-form=breach] .aura i { scale:1.7 1.34 }
+.world[data-form=drain] .aura { border:3px double currentColor; outline:2px dashed currentColor; outline-offset:4px }
+@media(prefers-reduced-motion:no-preference) {
+ .aura {animation:form .65s ease-out both}
+ .aura i {animation:awaken 1.25s ease-in-out alternate 4}
+}
+@keyframes form { from { transform:scale(.25) rotate(-35deg); opacity:0 } 65% { transform:scale(1.13) } }
+@keyframes awaken { to {transform:scaleY(1.25); opacity:.4} }
+
+@media (max-height:720px) {
+ .game[data-phase=report] .inner { gap:6px; padding-block:9px max(10px,env(safe-area-inset-bottom)) }
+ .game[data-phase=report] .inner>p { font-size:14px; line-height:1.32 }
+ .game[data-phase=report] .combo { font-size:14px }
+ .form { gap:5px }
+ .form button { padding:6px 3px }
+}
+@media (max-height:720px) and (max-aspect-ratio:6/5) {
+ .game[data-phase=report] .panel { max-height:65dvh }
+}

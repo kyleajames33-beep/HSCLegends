@@ -60,3 +60,6 @@
   .defence:is([data-subject=physics],[data-subject=maths-ext1]) .arena[data-firing=true] .lanes i { animation:drop var(--speed) both, spiral var(--speed) both }
 }
 @keyframes spiral { to {transform:rotate(270deg) scale(.65)} }
+.defence[data-tactic=breach] .boss { filter:drop-shadow(0 0 12px #ff8042) }
+.defence[data-tactic=drain] .boss { filter:drop-shadow(0 0 12px #56d9ff) }
+.defence[data-tactic=drain] .boss:before { content:''; position:absolute; inset:9%; border:3px double #88f4ff; border-radius:50%; box-shadow:inset 0 0 28px #88f4ff88 }
