@@ -17,7 +17,7 @@ const notes={
   hit:[[135,38,.34,0],[104,46,.22,.065]],
 };
 
-export function useCues(){
+export function useCues(label='Campaign sounds'){
   const audio=useRef<AudioContext|null>(null);
   const [enabled,setEnabled]=useState(false);
   const [failed,setFailed]=useState(false);
@@ -57,7 +57,7 @@ export function useCues(){
   }
 
   const control=<button type="button" onClick={toggle} disabled={failed}
-    aria-label={failed?'Sound unavailable':'Campaign sounds'} aria-pressed={enabled}>
+    aria-label={failed?'Sound unavailable':label} aria-pressed={enabled}>
     {enabled?<Volume2 size={19} color="#83ffdb"/>:<VolumeX size={19}/>}
   </button>;
   return {control,play};

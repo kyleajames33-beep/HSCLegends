@@ -23,6 +23,7 @@ const sections: [string, Mode[]][] = [
     ['gamble', 'Trust or Bust', 'Split or steal', 'missions', 5],
   ]],
   ['Build & collect', [
+    ['games/seedbank', 'Seedbank', 'Lab Tycoon · Heredity', 'legends', 0],
     ['tycoon', 'Lab Tycoon', 'Grow your lab', 'legends', 0],
     ['hq', 'Research HQ', 'Upgrade your base', 'legends', 1],
     ['collection', 'Collection', 'Legend cards', 'archive'],
