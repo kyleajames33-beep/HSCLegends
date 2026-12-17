@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadSourceModule } from '../support/source-harness.mjs';
 
 const {orderedDeck,resolveTurn,barrage,evade,stories}=loadSourceModule('lib/campaign-turn.ts',{
+  './campaign-gear':loadSourceModule('lib/campaign-gear.ts'),
   './campaign-practice':loadSourceModule('lib/campaign-practice.ts'),
 });
 const {adjacent,cluster,lift,labStart,produce,pilot,sail,laser,jewels,walls,drone,shiftTiles,ridge,currents,chaser,trade}=loadSourceModule('lib/blackout.ts');

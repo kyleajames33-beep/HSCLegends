@@ -1,0 +1,44 @@
+.room { height:100dvh; display:grid; grid-template-rows:auto minmax(145px,1fr) auto; overflow:auto; color:#f3f7ff; background:linear-gradient(#0414268c,#050d20c4),url(/art/campaign/glass.webp) center/cover }
+.room header,.menu { width:min(100%,590px); margin:auto; padding:6px 14px; background:#071629ee }
+.room header { display:flex; justify-content:space-between; align-items:center; padding-top:max(5px,env(safe-area-inset-top)); border-radius:0 0 18px 18px }
+.room button { display:flex; align-items:center; justify-content:center; gap:4px; cursor:pointer; min-width:44px; min-height:44px; font-weight:800; font-size:14px; border-radius:13px; line-height:1.15 }
+.room button:focus-visible { outline:3px solid #fff; outline-offset:2px }
+.stand { container-type:size; display:grid; place-items:center; isolation:isolate; overflow:hidden; color:#ffbd55 }
+.stand[data-weapon=bow] { color:#65edff }
+.stand[data-weapon=hammer] { color:#eba1ff }
+.ring { width:min(72cqw,80cqh,490px); border-radius:50%; aspect-ratio:1; position:relative; background:radial-gradient(#fff5,transparent 68%),#05162999; border:2px solid currentColor; box-shadow:0 0 40px color-mix(in srgb,currentColor 42%,transparent),inset 0 0 14px currentColor }
+.ring:before,.ring:after { position:absolute; content:''; inset:-7%; border-radius:50%; border:1px dashed currentColor; opacity:.8; z-index:-1 }
+.ring:after { inset:7%; border:4px double currentColor; opacity:.45 }
+.relic { display:block; width:100%; height:100%; filter:drop-shadow(0 3px 4px #0009); pointer-events:none }
+.menu { display:grid; gap:8px; padding:16px 16px max(14px,env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; border-top:1px solid #a7d7ff6b; background:linear-gradient(#122d48,#041025) }
+.menu nav,.paths { display:grid; grid-template-columns:repeat(3,1fr); gap:6px }
+.menu button { background:#14263e; border:1px solid #4a617f; padding:5px }
+.menu nav button { flex-direction:column; font-size:13px }
+.menu nav svg { width:40px; height:40px }
+.menu button[aria-pressed=true] { color:#92ffeb; background:#124345; border-color:currentColor }
+.menu button:disabled { opacity:.67; cursor:default }
+.menu h1 { font-size:24px; font-weight:900; line-height:1.2 }
+.menu p,.menu strong { font-size:15px; line-height:1.35 }
+.menu strong { color:#ffdd93 }
+.menu small { font-size:13px; line-height:1.32; color:#c7def8 }
+.menu small:last-child { text-align:center; font-size:12px }
+.menu button.equip { background:linear-gradient(110deg,#ffe791,#ffa854); color:#351c08; font-size:16px; min-height:48px }
+@media(max-height:690px) {
+ .menu { gap:5px; padding:8px 10px }
+ .menu h1 { font-size:20px }
+ .menu nav svg { width:28px; height:28px }
+ .menu p,.menu strong { font-size:14px }
+ .menu nav button,.menu small { font-size:12px }
+}
+@media(min-aspect-ratio:6/5) {
+ .room { grid-template-columns:1fr min(51%,530px); grid-template-rows:auto 1fr }
+ .room header { grid-column:1; grid-row:1 }
+ .stand { grid-column:1; grid-row:2; min-height:190px }
+ .menu { grid-column:2; grid-row:1/3; border-radius:20px }
+}
+@media(prefers-reduced-motion:no-preference) {
+ .ring:before { animation:rotate 4s linear both }
+ .ring .relic { animation:forge .48s ease-out }
+}
+@keyframes rotate { to {rotate:65deg} }
+@keyframes forge { from { opacity:0; transform:translateY(10%) rotate(-28deg) scale(.68) } 65% { transform:rotate(4deg) scale(1.08) } }

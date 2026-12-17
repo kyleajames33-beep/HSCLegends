@@ -164,13 +164,13 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
         </div>
         <details className="mt-3 rounded-2xl bg-white p-3">
           <summary className="cursor-pointer font-bold">Practise a different Biology module</summary>
-          <p className="my-2 text-sm">One module per battle. No coins or saves.</p>
+          <p className="my-2 text-sm">One module per battle. Practice gear stays on this device.</p>
           {subjectModules('biology').map(m=><button className="block w-full min-h-12 border-t border-rule text-left" key={m.code}
             onClick={()=>enter(practiceBoss,true,m)}>M{m.code.split('-')[1]} · {m.name}</button>)}
         </details>
         <EclipseEntry open={() => setSiege(true)}/>
         <Link href="/login?next=/campaign" className="lg-btn lg-btn-primary mt-6 px-5 py-3 text-center">Sign in for the full campaign</Link>
-        <p className="mt-3 text-center text-sm text-inksoft">Practice gives no rewards. Sign in to unlock all six subjects and save your progress.</p>
+        <p className="mt-3 text-center text-sm text-inksoft">Practice gives no coins. Sign in for all six subjects and saved stage progress.</p>
       </Shell>
     );
   }
@@ -194,9 +194,15 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
       })}
     </Shell>;
   }
+  const modules=active?subjectModules(active.subject):[];
+  const unit=chapter??(practice?modules.find(m=>m.code==='module-5'):undefined);
+  const next=unit?modules[modules.indexOf(unit)+1]:undefined;
+  const nextBoss=active&&victory?{...active,stage:victory.stage,max_hp:victory.max_hp,hp:victory.max_hp}:null;
   if (active) return <Battle key={attempt} saving={saving} boss={active} deck={deck} chapter={chapter?.name ?? 'Biology · Heredity'}
     practice={practice} fighter={fighter} record={record} win={onBossDefeated} exit={toMap}
     retry={() => enter(active,practice,chapter ?? undefined)}
+    nextChapter={next&&(practice||nextBoss)&&<button disabled={saving}
+      onClick={()=>enter(nextBoss??active,practice,next)}>Continue to {next.name} →</button>}
     rewards={victory ? <div className="rounded-2xl bg-white p-4 text-ink">
             <p className="mt-2 font-display font-extrabold text-ink text-lg">
               {label(active.subject)} boss defeated! +<CountUp to={victory.reward} /> ✨

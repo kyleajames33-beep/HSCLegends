@@ -1,3 +1,4 @@
+import { technique, type GearState } from './campaign-gear';
 import { specialMove, strikeDamage, type BattleQuestion } from './campaign-practice';
 import type { Subject } from './questions';
 
@@ -56,7 +57,7 @@ export type Target = 'core' | 'arm';
 export type Bonus = 'pierce' | 'ward';
 export type Stats = {
   hp: number; enemy: number; energy: number; streak: number; round: number;
-  subject?:Subject; bonus?:Bonus;
+  subject?:Subject; bonus?:Bonus; gear?:GearState;
 };
 
 // The telegraph and the lane layout always come from the same attack.
@@ -110,6 +111,7 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
   const cost = skills[skill].cost;
   if (before.energy < cost || before.hp <= 0 || before.enemy <= 0) return null;
   const attack = intent(before, max);
+  const combo=before.gear?technique(before.gear,skill,target):null;
   const nova = specialMove(attack.charge, before.streak);
   const interrupt = skill === 'nova' && nova.interrupt;
   const power = { slash: strikeDamage(before.streak), volley: 33, nova: nova.damage, guard: 0 }[skill];
@@ -118,19 +120,19 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
   // later fights longer without demanding hundreds of questions per battle.
   const scale = Math.max(1, max / (100 + Math.min(60, Math.floor(max / 100 - 1) * 10)));
   const pierce = before.bonus==='pierce' && skill!=='guard';
-  const armour = skill === 'volley' || aimed || pierce ? 0 : attack.armour;
+  const armour = skill === 'volley' || aimed || pierce || combo?.triggered ? 0 : attack.armour;
   const critical = precision && skill !== 'guard';
-  const dealt = Math.min(before.enemy, Math.round(Math.max(0, power * (aimed ? .6 : 1) - armour + (pierce?6:0)) * scale * (critical ? 1.25 : 1)));
+  const dealt = Math.min(before.enemy, Math.round(Math.max(0, power * (aimed ? .6 : 1) - armour + (pierce?6:0) + (combo?.power??0)) * scale * (critical ? 1.25 : 1)));
   const enemy = before.enemy - dealt;
   const counter = !enemy || interrupt ? 0 : skill === 'guard' ? Math.max(0, attack.damage - 14)
     : aimed ? Math.ceil(attack.damage / 4) : attack.damage;
-  const received=Math.max(0,counter-(before.bonus==='ward'?8:0));
+  const received=!enemy||interrupt?0:Math.max(0,counter+(combo?.exposure??0)-(before.bonus==='ward'?8:0));
   const after: Stats = {
-    subject:before.subject,
+    subject:before.subject,gear:combo?.next,
     hp: Math.max(0, before.hp - received), enemy, energy: before.energy - cost,
     streak: before.streak, round: before.round + 1,
   };
-  return { before, after, skill, target, critical, dealt, received, interrupt, attack, perfect:false };
+  return { before, after, skill, target, critical, dealt, received, interrupt, attack, combo, perfect:false };
 }
 
 export type Exchange = NonNullable<ReturnType<typeof resolveTurn>>;
