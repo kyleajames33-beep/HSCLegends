@@ -44,7 +44,11 @@ self.addEventListener('notificationclick', (e) => {
   const url = (e.notification.data && e.notification.data.url) || '/';
   e.waitUntil(
     self.clients.matchAll({ type: 'window' }).then((list) => {
-      for (const c of list) if ('focus' in c) return c.focus();
+      for (const c of list) {
+        if ('focus' in c && 'navigate' in c) {
+          return c.navigate(url).then((navigated) => (navigated || c).focus());
+        }
+      }
       return self.clients.openWindow(url);
     })
   );
