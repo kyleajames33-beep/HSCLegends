@@ -41,23 +41,48 @@ export function lift(board:number[],group:number[],seed:number) {
 
 export const wind = ['Beam','Tail','Squall','Beam','Tail','Tail','Squall','Beam','Tail'] as const;
 export const pilot = [5,7,2,5,6,6,2,4,5];
-export function sail(turn:number, boost:number) {
-  const gust=wind[turn];
+export const storm = ['Squall','Beam','Tail','Squall','Beam','Tail','Beam','Tail','Squall'] as const;
+export const chaser = [4,5,7,4,4,7,4,6,4];
+export function sail(turn:number, boost:number, night=false) {
+  const gust=(night?storm:wind)[turn];
+  const slip=night && gust==='Squall' ? 3 : 0;
   return [
-    {name:'Trim',gain:gust==='Squall'?1:4,boost:Math.min(2,boost+1)},
-    {name:'Fly',gain:gust==='Tail'?10:gust==='Beam'?6:0,boost:boost-1},
+    {name:'Trim',gain:(gust==='Squall'?1:4)-slip,boost:Math.min(2,boost+1)},
+    {name:'Fly',gain:(gust==='Tail'?10:gust==='Beam'?6:0)-slip,boost:boost-1},
     {name:'Reef',gain:gust==='Squall'?5:2,boost},
   ];
 }
 
 export const labStart = {farm:2, pumps:1, stock:4, tanks:0, day:0};
 export const builds = ['Harvest','Grow farm','Add pump'] as const;
-export function produce(lab:typeof labStart,action:number) {
+export function produce(lab:typeof labStart,action:number,night=false) {
   const price=[0,2,4][action];
-  if (lab.stock<price || lab.day>=9 || lab.tanks>=32) return null;
+  if (lab.stock<price || lab.day>=9 || lab.tanks>=(night?40:32)) return null;
   const farm=lab.farm+Number(action===1);
   const pumps=lab.pumps+Number(action===2);
-  const harvested=lab.stock-price+farm+(action===0?4:0);
+  const drought=night && (lab.day===4||lab.day===5);
+  const harvested=lab.stock-price+farm-(drought?2:0)+(action===0?4:0);
   const made=Math.min(harvested,3*pumps);
   return {farm,pumps,stock:harvested-made,tanks:lab.tanks+made,day:lab.day+1};
+}
+
+const patrol=[0,1,2,3,4,9,14,19,24,23,22,21,20,15,10,5];
+export function drone(turn:number) {return patrol[turn%patrol.length];}
+
+export const currents=['*>.','X.*','.*<','.X*','>*.','..*','X<*','X*.','*.X','.*<','>X*','X*.','*..','X>*','.*X','*X.'];
+export const ridge=['X*.','*.X','.*X','XXX','X.*','.*X','*.X','.*X','X.*','.*.','X*.','XXX','*.X','.*X','XX*','.*X'];
+
+export function shiftTiles(tiles:string[],matched:string[]) {
+  const active=tiles.filter(id=>!matched.includes(id));
+  if (active.length<2) return tiles;
+  active.unshift(active.pop()!);
+  let index=0;
+  return tiles.map(id=>matched.includes(id)?id:active[index++]);
+}
+
+export function trade(turn:number, trust:boolean, choice:number, night:boolean) {
+  const hostile=!trust||(night ? turn===1||turn===4 : turn===2);
+  const earned=choice===2?2:hostile?0:choice===1?5:3;
+  const given=choice===2?2:hostile?(choice===1?0:5):choice===1?0:3;
+  return {hostile,earned,given};
 }

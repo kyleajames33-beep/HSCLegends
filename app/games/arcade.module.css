@@ -167,3 +167,16 @@
 @keyframes heel { 40% { transform:rotate(13deg) translateY(-5%) } }
 @keyframes gust { from {left:-20%; opacity:0} 40% {opacity:.7} to {left:112%; opacity:0} }
 @keyframes inflate { from { transform:scaleY(.1) } }
+.game .tools { display:flex; gap:6px; align-items:center; justify-content:space-between; padding:0 3px }
+.tools button { min-height:44px; font-size:13px; color:var(--mint) }
+.tools a { font-size:14px; color:#ffdd90; padding:10px 0 }
+.game .rewind { background:#124561; border-radius:12px; display:grid; place-items:center; min-width:42px; min-height:46px; border:1px solid #68ffd4 }
+.game .rewind:disabled { opacity:.5 }
+.sheet .brief { border-left:2px solid var(--mint); padding-left:10px; margin-bottom:10px; font-size:14px; color:#a8fff1 }
+.drone { position:absolute; width:20%; height:20%; color:#ffd49a; pointer-events:none; display:grid; place-items:start end; z-index:1 }
+.drone svg { background:#6f1129; border:1px solid #fff; border-radius:50%; padding:2px; width:47%; height:47% }
+.gate button:is([data-type=">"],[data-type="<"]) { background:#642b9a; color:white; border:2px dashed #e9c2ff }
+.rock[data-armour=true] { box-shadow:inset 0 0 0 3px gold,0 0 16px #ffd33677 }
+@media(prefers-reduced-motion:no-preference) {
+  .drone {transition:left .4s ease-out,top .4s ease-out}
+}

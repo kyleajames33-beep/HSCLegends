@@ -90,3 +90,31 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
 }
 
 export type Exchange = NonNullable<ReturnType<typeof resolveTurn>>;
+
+// Each beat has a safe route from the starting tile, but following the first
+// opening blindly can strand you. Reveal the next pattern before committing.
+const salvos = [
+  ['#.#.#','.#.##'],
+  ['#..##','#.###','.#.##'],
+  ['#.#.#','##.##','#.###','.####'],
+];
+export function barrage(turn:number,subject:Subject) {
+  const pattern=salvos[(turn-1)%salvos.length];
+  const mirror=(Object.keys(stories).indexOf(subject)+Math.floor((turn-1)/3))%2;
+  return pattern.map(row=>mirror?row.split('').reverse().join(''):row);
+}
+
+export function evade(exchange:Exchange,subject:Subject,steps:number[]) {
+  const waves=barrage(exchange.before.round,subject);
+  let previous=2,clear=0;
+  for (let i=0;i<steps.length;i++) {
+    const tile=steps[i];
+    if (!Number.isInteger(tile)||tile<0||tile>4||Math.abs(tile-previous)>1||i>=waves.length) return null;
+    if (waves[i][tile]==='.') clear++;
+    previous=tile;
+  }
+  // Never grant question energy, hit the enemy or alter the combo here.
+  const saved=Math.floor(exchange.received*.75*clear/waves.length);
+  const received=exchange.received-saved;
+  return {...exchange,received,after:{...exchange.after,hp:Math.max(0,exchange.before.hp-received)}};
+}

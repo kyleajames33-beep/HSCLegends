@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSourceModule } from '../support/source-harness.mjs';
 
-const {orderedDeck,resolveTurn}=loadSourceModule('lib/campaign-turn.ts',{
+const {orderedDeck,resolveTurn,barrage,evade,stories}=loadSourceModule('lib/campaign-turn.ts',{
   './campaign-practice':loadSourceModule('lib/campaign-practice.ts'),
 });
-const {adjacent,cluster,lift,labStart,produce,pilot,sail,laser,jewels,walls}=loadSourceModule('lib/blackout.ts');
+const {adjacent,cluster,lift,labStart,produce,pilot,sail,laser,jewels,walls,drone,shiftTiles,ridge,currents,chaser,trade}=loadSourceModule('lib/blackout.ts');
 
 test('lesson decks retain the key and remove duplicates, malformed items and other years',()=>{
   const row={id:'a',year:12,stem:'Test',options:['A','B'],correct_index:1,lesson_id:'l10'};
@@ -86,20 +86,100 @@ test('free-turn Eclipse never awards credit for a move or spends past zero',()=>
 });
 
 test('every vault sweep offset allows a no-alarm route through all three crystals to the exit',()=>{
-  for(let start=0;start<10;start++){
+  for(const night of [true,false]) for(let start=0;start<10;start++){
     const seen=new Set();
     const queue=[{tile:20,t:start,mask:0}];
     let escaped=false;
     for (const {tile,t,mask} of queue) {
-      const key=[tile,t%10,mask].join();
+      const key=[tile,t%(night?80:10),mask].join();
       if(seen.has(key)) continue;
       seen.add(key);
       if(tile===4 && mask===7) {escaped=true; break;}
       for(const i of [tile,tile-5,tile+5,tile-1,tile+1]){
-        if(i<0||i>=25||walls.includes(i)||laser(i,t)||(tile!==i&&!adjacent(tile,i))) continue;
+        if(i<0||i>=25||walls.includes(i)||laser(i,t)||(night&&drone(t)===i)||(tile!==i&&!adjacent(tile,i))) continue;
         queue.push({tile:i,t:t+1,mask:jewels.includes(i) ? mask | (1<<jewels.indexOf(i)) : mask});
       }
     }
     assert.ok(escaped,'unwinnable laser pattern '+start);
   }
+});
+
+test('every boss volley is escapable, including mirrored patterns, without manufacturing energy or hits',()=>{
+  for(const subject of Object.keys(stories)) for(let round=1;round<=6;round++){
+    const state={hp:100,enemy:100,energy:2,streak:1,round};
+    const exchange=resolveTurn(state,100,'slash','core');
+    const waves=barrage(round,subject);
+    let paths=[[]];
+    for(const row of waves){
+      paths=paths.flatMap(path=>[0,1,2,3,4].filter(lane=>row[lane]==='.'&&Math.abs((path.at(-1)??2)-lane)<=1).map(i=>[...path,i]));
+    }
+    assert.ok(paths.length);
+    assert.equal(evade(exchange,subject,[0]),null);
+    assert.equal(evade(exchange,subject,[2,2,2,2,2]),null);
+    const result=evade(exchange,subject,paths[0]);
+    assert.equal(result.received,Math.ceil(exchange.received/4));
+    assert.equal(result.after.energy,exchange.after.energy);
+    assert.equal(result.after.enemy,exchange.after.enemy);
+    assert.equal(result.after.streak,exchange.after.streak);
+    assert.equal(evade(exchange,subject,[]).received,exchange.received);
+  }
+});
+
+test('night missions allow a clean route through each camp and storm',()=>{
+  for(const [course,chosen] of [[ridge,'1011210121110121'],[currents,'0112122101210110']]){
+    let pos=1,score=0,ropes=2;
+    for(const [i,row] of course.entries()){
+      const lane=Number(chosen[i]);
+      assert.ok(Math.abs(pos-lane)<=1);
+      const cell=row[lane];
+      if(cell==='X')assert.ok(course===ridge&&--ropes>=0);
+      score+=Number(cell==='*');
+      pos=lane+(cell==='>'?1:cell==='<'?-1:0);
+      if(course===ridge&&i%4===3)assert.ok(score>=(i+1)/2);
+    }
+    assert.ok(score>=8);
+  }
+});
+
+test('night trade, oxygen delivery and regatta can meet their stricter objectives',()=>{
+  let trust=true,me=0,partner=0;
+  for(const [turn,choice] of [0,0,0,0,2,1].entries()){
+    const {earned,given}=trade(turn,trust,choice,true);
+    trust=choice!==1; me+=earned; partner+=given;
+  }
+  assert.ok(me>=16&&partner>=13);
+  let lab=labStart;
+  for(const i of [0,0,0,2,0,0,0,0,0]){
+    lab=produce(lab,i,true);
+    if(lab.day===4)assert.ok(lab.tanks>=14);
+    if(lab.tanks>=40)break;
+  }
+  assert.ok(lab.tanks>=40);
+  let boost=0,distance=0,rival=0;
+  for(const [i,move] of [2,0,1,2,0,1,0].entries()){
+    const step=sail(i,boost,true)[move];
+    boost=step.boost;
+    assert.ok(boost>=0);
+    distance+=step.gain; rival+=chaser[i];
+  }
+  assert.ok(distance>=40&&distance>rival);
+  assert.equal(shiftTiles(['a','b','a','c','d'],['a']).join(''),'adabc');
+});
+
+test('flight stays inside the playfield and has the same rescue targets in real time and untimed play',()=>{
+  const {fly,advance,base,routeBeacons}=loadSourceModule('lib/rescue.ts');
+  let log=base;
+  for(const target of routeBeacons){
+    let y=log.height,v=0;
+    for(let i=0;i<40;i++){
+      const state=fly(y,v,target.alt,1/24);
+      y=state.height;v=state.velocity;
+      assert.ok(y>=10&&y<=90);
+    }
+    log=advance(log,y);
+  }
+  assert.equal(log.collected,12);
+  assert.equal(log.hull,3);
+  assert.equal(advance(base,routeBeacons[0].storm).hull,2);
+  assert.equal(fly(50,0,90,400).dt,.05);
 });

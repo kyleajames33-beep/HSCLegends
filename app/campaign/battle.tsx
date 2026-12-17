@@ -8,6 +8,7 @@ import { bossLore } from '@/lib/boss-lore';
 import type { CampaignBoss } from '@/lib/campaign';
 import type { BattleQuestion } from '@/lib/campaign-practice';
 import { intent, resolveTurn, skills, stories, type Skill, type Target, type Exchange, type Stats } from '@/lib/campaign-turn';
+import Defence from './defence';
 import s from './battle.module.css';
 
 const icons = { slash: Swords, volley: Crosshair, nova: Flame, guard: Shield };
@@ -32,7 +33,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   const [state,setState] = useState<Stats>({ hp:100, enemy:max, energy:2, streak:0, round:1 });
   const [skill,setSkill] = useState<Skill>('slash');
   const [target,setTarget] = useState<Target>('core');
-  const [phase,setPhase] = useState<'intro'|'play'|'aim'|'strike'|'reply'|'report'|'end'>('intro');
+  const [phase,setPhase] = useState<'intro'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
   const [exchange,setExchange] = useState<Exchange | null>(null);
   const [index,setIndex] = useState(0);
   const [charging,setCharging] = useState(false);
@@ -47,6 +48,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   const mark = 25+(state.round*17)%51;
   const panel = useRef<HTMLDivElement>(null);
   const playing = phase === 'strike' || phase === 'reply';
+  const canDodge=phase==='strike' && !replay && !!exchange?.received;
   const attack = intent(state,max);
   const preview = resolveTurn(state,max,skill,target);
   const won = state.enemy === 0;
@@ -58,7 +60,9 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
     if (!playing || !exchange) return;
     const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const timer = setTimeout(() => {
-      if (phase === 'strike' && exchange.after.enemy > 0 && !exchange.interrupt && !instant) {
+      if (canDodge) {
+        setPhase('defend');
+      } else if (phase === 'strike' && exchange.after.enemy > 0 && !exchange.interrupt && !instant) {
         setPhase('reply');
       } else {
         setState(exchange.after);
@@ -66,7 +70,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
       }
     }, instant ? 0 : phase === 'strike' ? 1250 : 1160);
     return () => clearTimeout(timer);
-  }, [phase, playing, exchange]);
+  }, [phase, playing, exchange, canDodge]);
 
   useEffect(() => {
     if (phase !== 'report' || !won || resolved.current) return;
@@ -114,6 +118,9 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   const empty = state.energy === 0;
   const rechargeTitle = practice && !deck[0].id ? practicePairs[Math.floor(index%deck.length/2)] : chapter;
 
+  if (phase==='defend' && exchange) return <Defence exchange={exchange} subject={subject} max={max} fighter={fighter}
+    done={result=>{ setExchange(result); setState(result.after); setPhase('report'); }}/>;
+
   return <main className={s.game} data-playing={playing} data-phase={phase}>
     <div className={s.world} data-move={sceneSkill} data-aim={exchange?.target} data-rage={reduced}>
       <CampaignLandscape subject={subject}/>
@@ -159,7 +166,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
         {phase === 'intro' && <>
           <div className={s.kicker}>{chapter}</div>
           <h1>{name}</h1><p>{intro}</p>
-          <p>Start with 2 energy. Strike the core for damage or disable the arm to soften the reply. Recharge with two questions between attacks.</p>
+          <p>Start with 2 energy. Strike the core for damage or disable the arm to soften the reply. Dodge the reply in the arena. Recharge with up to two questions per turn.</p>
           <button className={s.go} onClick={() => {started.current=Date.now(); setPhase('play');}}>Enter battle →</button>
         </>}
         {phase === 'play' && <>
@@ -183,7 +190,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
             skill==='volley' ? 'Three bolts pierce armour.' : skill==='nova' ? preview?.interrupt ?
               'Overload interrupted. No counterattack.' : 'A streak of 2 lets Nova cancel Overload.' :
               'A streak of 3 or 5 powers up your slash.'}</p>
-          <div className={s.line} aria-live="polite"><b>Deal {power}</b><span>Streak {state.streak}</span><b>{preview?.after.enemy===0 ? 'Finisher' : incoming>=state.hp ? 'Lethal reply' : 'Take '+incoming}</b></div>
+          <div className={s.line} aria-live="polite"><b>Deal {power}</b><span>Streak {state.streak}</span><b>{preview?.after.enemy===0 ? 'Finisher' : incoming>=state.hp ? 'Dodge or fall' : 'Up to −'+incoming+' HP'}</b></div>
           <div className={s.actions}>
             <button onClick={() => setCharging(true)} disabled={!allowed}><Zap size={16}/> {state.energy===5 ? 'Full' : allowed ? 'Recharge' : 'Spent'}</button>
             <button className={s.go} onClick={fire}>Use {skills[skill].name} →</button>
@@ -202,7 +209,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
         </>}
         {playing && exchange && <div className={s.line} role="status">
           <h2>{replay && 'Replay · '}{phase==='strike' ? skills[exchange.skill].name : exchange.attack.name}</h2>
-          <button onClick={() => {setState(exchange.after); setPhase('report');}}>Skip animation</button>
+          <button onClick={() => {if(canDodge) setPhase('defend'); else {setState(exchange.after); setPhase('report');}}}>Skip animation</button>
         </div>}
         {phase==='report' && exchange && <>
           <div className={s.kicker}>Turn {shown} · {exchange.critical && 'Critical '}{skills[exchange.skill].name}</div>

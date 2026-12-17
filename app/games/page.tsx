@@ -77,7 +77,12 @@ export default function Games() {
           <button aria-pressed={story} onClick={()=>setStory(true)}>Story mode</button>
           <button aria-pressed={!story} onClick={()=>setStory(false)}>Classic &amp; live</button>
         </div>
-        {story && <p className="mt-3 text-sm"><b>Blackout · {done.length}/9</b> · Restore the signal along the coast. Start with Sky Run or pick any chapter. Answer questions to recharge.</p>}
+        {filter==='All' && story && <Link className={styles.coastLink} href="/games/coast">
+          <div><span>BLACKOUT · {done.length}/9 RESTORED</span>
+            <b>{done.length?'Return to the coast':'Explore the coast'}</b>
+            <span>Mission map &amp; night shifts</span></div>
+          <ArrowRight/>
+        </Link>}
       </>}
       {sections.map(([heading, modes]) => (filter === 'All' || filter === heading) && (
         <section key={heading} className="my-6">

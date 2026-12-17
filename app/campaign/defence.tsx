@@ -1,0 +1,90 @@
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, Shield, X } from 'lucide-react';
+import type { Subject } from '@/lib/questions';
+import { barrage, evade, type Exchange } from '@/lib/campaign-turn';
+import CampaignLandscape from '@/components/campaign-landscape';
+import BossArt from '@/components/boss-art';
+import PlayerFighter, { type FighterId } from '@/components/player-fighter';
+import { FullScreen } from '@/components/game-screen';
+import s from './defence.module.css';
+
+const colours:Record<Subject,string>={
+  biology:'#ff9f6d',chemistry:'#ffff8f',physics:'#8dddff',
+  'maths-standard':'#ffc5ff','maths-advanced':'#6dfbe0','maths-ext1':'#d5aeff',
+};
+
+export default function Defence({exchange,subject,fighter,max,done}:{
+  exchange:Exchange;subject:Subject;fighter:FighterId;max:number;done:(turn:Exchange)=>void;
+}) {
+  const waves=barrage(exchange.before.round,subject);
+  const [steps,record]=useState<number[]>([]);
+  const [firing,volley]=useState(false);
+  const [slow,setSlow]=useState(false);
+  const lane=steps.at(-1)??2;
+  const beat=firing?steps.length-1:steps.length;
+  const row=waves[beat];
+  const next=waves[beat+1];
+  const hit=firing&&row[lane]==='#';
+  const result=evade(exchange,subject,steps)!;
+  const best=exchange.received-Math.floor(exchange.received*.75);
+  function move(i:number){
+    if(firing||!evade(exchange,subject,[...steps,i]))return;
+    record([...steps,i]); volley(true);
+  }
+  useEffect(()=>{
+    if(!firing)return;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer=setTimeout(()=>{
+      if(steps.length===waves.length) done(evade(exchange,subject,steps)!);
+      else volley(false);
+    },reduced?120:slow?1450:870);
+    return ()=>clearTimeout(timer);
+  },[firing,steps,waves.length,subject,exchange,done,slow]);
+  useEffect(()=>{
+    function key(e:KeyboardEvent){
+      if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+      if(['ArrowLeft','ArrowDown','ArrowRight'].includes(e.key)){
+        e.preventDefault();
+        move(lane+(e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0));
+      }
+    }
+    window.addEventListener('keydown',key);
+    return ()=>window.removeEventListener('keydown',key);
+  });
+
+  return <main className={s.defence} data-slow={slow} data-attack={exchange.attack.name}>
+    <section className={s.scene}>
+      <CampaignLandscape subject={subject}/>
+      <header><div><b>{exchange.attack.name} · {beat+1}/{waves.length}</b>
+        <small>Boss {exchange.after.enemy}/{max} · You {exchange.before.hp}/100</small></div>
+        <button aria-pressed={slow} onClick={()=>setSlow(!slow)} disabled={firing}>Slow</button><FullScreen/></header>
+      <div className={s.arena} data-firing={firing}>
+        <div className={s.boss}><BossArt subject={subject} frac={exchange.after.enemy/max} pose={firing?'attack':'idle'}/></div>
+        <div className={s.lanes} aria-hidden>
+          {row.split('').map((cell,i)=><div key={i} data-danger={cell==='#'}>
+            {cell==='#'&&<><i style={{color:colours[subject]}}/><span/></>}
+          </div>)}
+        </div>
+        <div className={s.runner} data-hit={hit} style={{left:10+20*lane+'%'}}>
+          <PlayerFighter char={fighter} pose={hit?'hurt':'idle'}/>
+          {firing&&!hit&&<Shield/>}
+        </div>
+        <div className={s.tiles}>{row.split('').map((cell,i)=><button key={i} disabled={firing||Math.abs(i-lane)>1}
+          data-danger={cell==='#'} aria-label={'Lane '+(i+1)+(cell==='#'?' danger':' safe')+(lane===i?' current':'')}
+          onClick={()=>move(i)}>{cell==='#'?<X/>:<Shield/>}</button>)}</div>
+      </div>
+    </section>
+    <section className={s.commands}>
+      <h1>Dodge the volley</h1>
+      <p>Move one lane or stay. Land on a shield to cut damage. You have time to plan.</p>
+      <div className={s.forecast}>{next?<><b>Next</b>{next.split('').map((c,i)=><span key={i} data-danger={c==='#'} aria-label={'Lane '+(i+1)+(c==='#'?' danger':' safe')}>{c==='#'?'×':'✓'}</span>)}</>:<b>Final wave</b>}</div>
+      <div className={s.actions}>
+        <button disabled={firing||lane===0} onClick={()=>move(lane-1)}><ArrowLeft/> Left</button>
+        <button disabled={firing} onClick={()=>move(lane)}><ArrowDown/> Stay</button>
+        <button disabled={firing||lane===4} onClick={()=>move(lane+1)}>Right <ArrowRight/></button>
+      </div>
+      <div className={s.result}><span role="status">{firing?(hit?'Hit':'Evaded'):steps.length?(exchange.received-result.received)+' blocked':'Best case · −'+best+' HP'}</span>
+        <button disabled={firing} onClick={()=>done(result)}>Skip · Take {result.received}</button></div>
+    </section>
+  </main>;
+}
