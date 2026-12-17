@@ -120,6 +120,7 @@ export default function QuickGame() {
       setScore(0);
       setCombo(0); setMaxCombo(0); setEnergy(0);
       setResult(null);
+      setSaveErr(''); setMyRank(null); setNextGap(null);
       setPicked(null);
       setEliminated([]); setHintShown(false); setDoubleActive(false); setBonusSparks(0);
       if (user) getPowerups(sb).then(setPowerups, () => {});
@@ -130,8 +131,23 @@ export default function QuickGame() {
     }
   }
 
+  // Auth can emit fresh user objects for the same account. Keep one lifetime
+  // per account and invalidate pending replies on logout, switch or unmount.
+  const accountId = user?.id;
+  const session = useRef<{ id: string } | null>(null);
+  // A player may start another round while the previous score is still saving.
+  // Only the displayed round owns the result UI, even for the same account.
+  const roundOwner = useRef<{ id: string } | null>(null);
+  useEffect(() => {
+    session.current = accountId ? { id: accountId } : null;
+    return () => { session.current = null; };
+  }, [accountId]);
+
   // Save result for a signed-in player (auto on finish, or resumed after login).
   async function save(subject: Subject, year: 11 | 12, correct: number, tot: number) {
+    const owner = session.current;
+    const round = roundOwner.current;
+    if (!owner || owner.id !== accountId || owner.id !== round?.id) return;
     setSaveErr('');
     try {
       // Whether this round earns Sparks/quest credit. Daily replays that don't re-count
@@ -139,11 +155,16 @@ export default function QuickGame() {
       let earns = true;
       if (daily) {
         const r = await recordDailyQuiz(sb, subject, year, correct, tot);
-        setDailyCounted(r.counted);
-        setResult({ xp_awarded: r.xp_awarded, total_xp: r.total_xp, streak: r.streak, streak_event: r.streak_event });
+        if (session.current !== owner) return;
+        if (roundOwner.current === round) {
+          setDailyCounted(r.counted);
+          setResult({ xp_awarded: r.xp_awarded, total_xp: r.total_xp, streak: r.streak, streak_event: r.streak_event });
+        }
         earns = r.counted;
       } else {
-        setResult(await recordQuickGame(sb, subject, year, correct, tot));
+        const r = await recordQuickGame(sb, subject, year, correct, tot);
+        if (session.current !== owner) return;
+        if (roundOwner.current === round) setResult(r);
       }
       // Earn Sparks for the round (+ any Double Sparks bonus) + advance the daily-quiz quest.
       if (earns) {
@@ -151,38 +172,63 @@ export default function QuickGame() {
         if (daily) sb.rpc('increment_quest', { p_metric: 'daily_quiz', p_amount: 1 }).then(undefined, () => {});
       }
     } catch (e) {
-      setSaveErr(e instanceof Error ? e.message : 'Could not save.');
+      if (session.current === owner && roundOwner.current === round) {
+        setSaveErr(e instanceof Error ? e.message : 'Could not save.');
+      }
     }
   }
 
   // Auto-save the moment a signed-in player finishes.
   useEffect(() => {
-    if (phase !== 'done' || !user || !sel || result) return;
+    if (phase !== 'done') {
+      roundOwner.current = null;
+      return;
+    }
+    if (roundOwner.current && roundOwner.current.id !== accountId) {
+      // A finished round cannot be claimed by the next player on this device.
+      queueMicrotask(() => {
+        setPhase('pick'); setDaily(null); setSel(null);
+        setResult(null); setSaveErr(''); setMyRank(null); setNextGap(null);
+      });
+      return;
+    }
+    if (!accountId || !sel || result) return;
+    roundOwner.current = { id: accountId };
     const pending = window.setTimeout(() => save(sel.subject, sel.year, score, total), 0);
     return () => window.clearTimeout(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, user]);
+  }, [phase, accountId]);
 
   // Resume a save deferred across the login redirect.
   useEffect(() => {
-    if (!user) return;
-    const raw = typeof window !== 'undefined' ? localStorage.getItem(PENDING_KEY) : null;
-    if (!raw || result) return;
-    localStorage.removeItem(PENDING_KEY);
-    try {
-      const p = JSON.parse(raw) as Sel & { correct: number; total: number };
-      // Only restore the round. Entering 'done' triggers the single auto-save above.
-      queueMicrotask(() => {
-        setScore(p.correct); setTotal(p.total); setSel({ subject: p.subject, year: p.year });
+    const owner = session.current;
+    if (!owner || result) return;
+    // Consume the pending entry only after the Strict Mode replay has settled.
+    queueMicrotask(() => {
+      if (session.current !== owner) return;
+      try {
+        const raw = localStorage.getItem(PENDING_KEY);
+        if (!raw) return;
+        localStorage.removeItem(PENDING_KEY);
+        const p = JSON.parse(raw) as Sel & { correct: number; total: number; daily?: boolean };
+        // Older quick rounds have no mode flag. Ignore invalid or incomplete saves.
+        if (!p || !SUBJECTS.some(s => s.id === p.subject) || (p.year !== 11 && p.year !== 12)
+          || !Number.isInteger(p.total) || p.total < 1 || p.total > 10
+          || !Number.isInteger(p.correct) || p.correct < 0 || p.correct > p.total
+          || (p.daily !== undefined && typeof p.daily !== 'boolean')) return;
+        // Only restore the round. Entering 'done' triggers the single auto-save above.
+        const selection = { subject: p.subject, year: p.year };
+        setScore(p.correct); setTotal(p.total); setSel(selection);
+        setDaily(p.daily ? selection : null);
         setPhase('done');
-      });
-    } catch { /* ignore */ }
+      } catch { /* ignore */ }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [accountId]);
 
   function saveAfterLogin() {
     if (!sel) return;
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ ...sel, correct: score, total }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ ...sel, correct: score, total, daily: daily !== null }));
     router.push('/login?next=/play');
   }
 
@@ -194,16 +240,19 @@ export default function QuickGame() {
 
   // This week's standing for the results rank nudge.
   useEffect(() => {
-    if (phase !== 'done' || !user || !sel) return;
+    if (phase !== 'done' || !accountId || !sel || roundOwner.current?.id !== accountId) return;
+    let active = true;
     getSubjectLeaderboard(sb, sel.subject, sel.year, 'week').then((rows) => {
+      if (!active) return;
       const me = rows.find((r) => r.is_me);
       if (!me) return;
       setMyRank(me);
       const above = rows.find((r) => r.rank === me.rank - 1);
       setNextGap(above ? above.score - me.score : null);
     }).catch(() => {});
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, result]);
+  }, [phase, result, accountId]);
 
   function choose(idx: number) {
     if (picked !== null) return;
@@ -368,7 +417,7 @@ export default function QuickGame() {
           <p className="mt-5 text-muted text-sm text-center">Saving…</p>
         ) : (
           <button onClick={saveAfterLogin} className="lg-btn lg-btn-berry mt-5 w-full px-4 py-4">
-            Sign in to save {score * 10} XP + your streak
+            {daily ? 'Sign in to save your daily result' : `Sign in to save ${score * 10} XP + your streak`}
           </button>
         )}
 
