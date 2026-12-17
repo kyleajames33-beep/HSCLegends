@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, Shield, X } from 'lucide-react';
 import type { Subject } from '@/lib/questions';
 import { barrage, evade, type Exchange } from '@/lib/campaign-turn';
@@ -20,6 +20,7 @@ export default function Defence({exchange,subject,fighter,max,done}:{
   const [steps,record]=useState<number[]>([]);
   const [firing,volley]=useState(false);
   const [slow,setSlow]=useState(false);
+  const swipe=useRef<{x:number;y:number;id:number}|null>(null);
   const lane=steps.at(-1)??2;
   const beat=firing?steps.length-1:steps.length;
   const row=waves[beat];
@@ -52,13 +53,26 @@ export default function Defence({exchange,subject,fighter,max,done}:{
     return ()=>window.removeEventListener('keydown',key);
   });
 
-  return <main className={s.defence} data-slow={slow} data-attack={exchange.attack.name}>
+  return <main className={s.defence} data-slow={slow} data-subject={subject} data-attack={exchange.attack.name}>
     <section className={s.scene}>
       <CampaignLandscape subject={subject}/>
       <header><div><b>{exchange.attack.name} · {beat+1}/{waves.length}</b>
         <small>Boss {exchange.after.enemy}/{max} · You {exchange.before.hp}/100</small></div>
         <button aria-pressed={slow} onClick={()=>setSlow(!slow)} disabled={firing}>Slow</button><FullScreen/></header>
-      <div className={s.arena} data-firing={firing}>
+      <div className={s.arena} data-firing={firing}
+        onPointerDown={e=>{
+          if(firing||!e.isPrimary||(e.target as Element).closest('button'))return;
+          swipe.current={x:e.clientX,y:e.clientY,id:e.pointerId};
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerCancel={()=>{swipe.current=null;}}
+        onPointerUp={e=>{
+          const start=swipe.current;
+          swipe.current=null;
+          if(!start||e.pointerId!==start.id)return;
+          const dx=e.clientX-start.x;
+          if(Math.abs(dx)>Math.max(28,Math.abs(e.clientY-start.y)))move(lane+Math.sign(dx));
+        }}>
         <div className={s.boss}><BossArt subject={subject} frac={exchange.after.enemy/max} pose={firing?'attack':'idle'}/></div>
         <div className={s.lanes} aria-hidden>
           {row.split('').map((cell,i)=><div key={i} data-danger={cell==='#'}>
@@ -76,7 +90,7 @@ export default function Defence({exchange,subject,fighter,max,done}:{
     </section>
     <section className={s.commands}>
       <h1>Dodge the volley</h1>
-      <p>Move one lane or stay. Land on a shield to cut damage. You have time to plan.</p>
+      <p>Swipe one lane or stay on a shield to cut damage. {exchange.skill!=='guard'?'Dodge every hit for a boost.':'Brace blocks damage before you dodge.'}</p>
       <div className={s.forecast}>{next?<><b>Next</b>{next.split('').map((c,i)=><span key={i} data-danger={c==='#'} aria-label={'Lane '+(i+1)+(c==='#'?' danger':' safe')}>{c==='#'?'×':'✓'}</span>)}</>:<b>Final wave</b>}</div>
       <div className={s.actions}>
         <button disabled={firing||lane===0} onClick={()=>move(lane-1)}><ArrowLeft/> Left</button>

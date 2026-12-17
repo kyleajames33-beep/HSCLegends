@@ -8,7 +8,7 @@
 .page header button[aria-pressed=true] { color:#ffd67b }
 .page h1 { font-weight:900; font-size:clamp(17px,5vw,25px); flex:1 }
 .atlas { min-height:0; container-type:size; display:grid; place-items:center }
-.paper { position:relative; width:min(100cqw,67cqh); aspect-ratio:2/3; background:url(/art/games/blackout.webp) center/cover; box-shadow:0 0 50px #060921; border-radius:6px; isolation:isolate }
+.paper { position:relative; width:min(100cqw,67cqh); aspect-ratio:2/3; background:#102847 url(/art/games/blackout.webp) center/cover; box-shadow:0 0 50px #060921; border-radius:6px; isolation:isolate }
 .paper[data-night=true] { background-image:linear-gradient(#26135c44,#06143b55),url(/art/games/blackout.webp) }
 .paper>svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:#fbe7b8cb; stroke-width:.45; stroke-dasharray:1 1; filter:drop-shadow(0 1px 2px #000) }
 .paper path[data-done=true] { stroke:#67ffee; stroke-dasharray:none; stroke-width:.7 }
@@ -53,3 +53,10 @@
   .paper .flight { bottom:12%; padding:4px 9px; min-height:38px; font-size:13px }
   .paper b { font-size:12px; padding:4px 8px; bottom:2% }
 }
+
+.ship { position:absolute; background:url(/art/field/swift.webp) center/contain no-repeat; width:19%; aspect-ratio:1.78; translate:-50% calc(-100% - 18px); filter:drop-shadow(0 4px 4px #04152d); pointer-events:none; z-index:2 }
+.paper button[data-saved=true]:after { content:''; position:absolute; right:0; top:0; width:15px; height:15px; background:linear-gradient(to right,#75fff0 37%,#07232e 37% 63%,#75fff0 63%); border:2px solid #07232e; border-radius:4px }
+@media(prefers-reduced-motion:no-preference) {
+  .ship { transition:top .63s cubic-bezier(.22,.75,.4,1),left .55s ease-in-out }
+}
+.ship[data-north=true] { translate:-50% 18px }

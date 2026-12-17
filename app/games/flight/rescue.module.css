@@ -27,3 +27,18 @@
 @media(prefers-reduced-motion:reduce) { .escort { transition:none } }
 @keyframes jet {to{transform:scaleX(.75);opacity:.65}}
 @keyframes flash {to{scale:.88;filter:brightness(1.32)}}
+.path { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; stroke:#fff290; stroke-width:3; stroke-dasharray:4 6; filter:drop-shadow(0 1px 1px #614515) }
+.coach { position:absolute; right:6px; top:5px; color:#ffe596; background:#031c35ef; font-weight:800; font-size:13px; padding:3px 12px; border-radius:22px }
+.coach[data-ready=true] { color:#94ffe1 }
+.pulse { position:absolute; left:22%; pointer-events:none; translate:-50% -50%; color:#fcffde; background:#13223deb; padding:2px 12px; font-weight:900; border-radius:20px; opacity:0 }
+.pulse:before { content:''; position:absolute; inset:50% auto auto 50%; translate:-50% -50%; width:74px; aspect-ratio:1; border-radius:50%; border:5px solid currentColor; box-shadow:0 0 14px currentColor }
+.pulse[data-kind=hit] { color:#ff98ac }
+.pulse[data-kind=gold] { color:#ffdf7c }
+@media(prefers-reduced-motion:no-preference) {
+  .pulse { animation:score .96s ease-out }
+  .pulse:before { animation:shock .68s ease-out both }
+  .world[data-live=true] .path { animation:trail .68s linear infinite }
+}
+@keyframes trail { to {stroke-dashoffset:-20} }
+@keyframes score { 0%,58% {opacity:1} to {transform:translateY(-35px)} }
+@keyframes shock { from {scale:.5} to {scale:1.9;opacity:0} }

@@ -183,3 +183,54 @@ test('flight stays inside the playfield and has the same rescue targets in real 
   assert.equal(advance(base,routeBeacons[0].storm).hull,2);
   assert.equal(fly(50,0,90,400).dt,.05);
 });
+
+test('school is a separate shorter course and the instructor never steers into a mine',()=>{
+  const {base,schoolBeacons,schoolCues,advance}=loadSourceModule('lib/rescue.ts');
+  let log=base;
+  assert.equal(schoolCues.length,6);
+  for(const gate of schoolBeacons){
+    assert.equal(advance(log,gate.storm,true).hull,2);
+    log=advance(log,gate.alt,true);
+  }
+  assert.equal(log.leg,6);
+  assert.equal(log.collected,6);
+  assert.equal(log.hull,3);
+});
+
+test('bosses have distinct routes and attacks that match the preview through both phases',()=>{
+  const layouts=new Set(),names=new Set();
+  for(const subject of Object.keys(stories)){
+    for(let round=1;round<=3;round++){
+      const state={subject,hp:100,enemy:100,energy:3,streak:2,round};
+      const attack=resolveTurn(state,100,'slash','core').attack;
+      names.add(attack.name);
+      const rage=resolveTurn({...state,enemy:50},100,'slash','core');
+      assert.equal(rage.after.subject,subject);
+      assert.equal(rage.attack.damage,attack.damage+6);
+      assert.equal(resolveTurn(state,100,'nova','core').interrupt,attack.charge);
+    }
+    layouts.add([1,2,3].map(i=>barrage(i,subject).join()).join('|'));
+  }
+  assert.equal(layouts.size,6);
+  assert.equal(names.size,18);
+});
+
+test('perfect dodge earns one turn of choice, skipping or bracing cannot earn it',()=>{
+  const start={hp:100,enemy:100,energy:2,streak:0,round:1};
+  const turn=resolveTurn(start,100,'slash','core');
+  const clean=evade(turn,'biology',[1,0]);
+  assert.equal(clean.perfect,true);
+  assert.equal(evade(turn,'biology',[1]).perfect,false);
+  assert.equal(evade(turn,'biology',[2,2]).perfect,false);
+  assert.equal(evade(resolveTurn(start,100,'guard','core'),'biology',[1,0]).perfect,false);
+  const pierce=resolveTurn({...clean.after,bonus:'pierce'},100,'slash','core');
+  const ward=resolveTurn({...clean.after,bonus:'ward'},100,'slash','core');
+  assert.equal(pierce.dealt,20);
+  assert.equal(ward.dealt,2);
+  assert.equal(ward.received,4);
+  for(const result of [ward,pierce]){
+    assert.equal(result.after.bonus,undefined);
+    assert.equal(result.after.energy,0);
+    assert.equal(result.after.streak,0);
+  }
+});

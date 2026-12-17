@@ -120,3 +120,9 @@
   .sight { animation:converge 1.25s ease-in-out infinite alternate }
 }
 @keyframes converge { from { transform:scale(2.6) } to { transform:scale(.5) } }
+.perk { display:grid; gap:6px; color:#ffdf94; font-size:14px }
+.perk button { line-height:1.25; color:white }
+@media(prefers-reduced-motion:no-preference) {
+  .perk { animation:reward .45s ease-out }
+}
+@keyframes reward { from {opacity:.25;transform:translateY(10px)} }

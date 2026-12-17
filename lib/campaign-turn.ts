@@ -53,16 +53,57 @@ export const skills = {
 };
 export type Skill = keyof typeof skills;
 export type Target = 'core' | 'arm';
-export type Stats = { hp: number; enemy: number; energy: number; streak: number; round: number };
+export type Bonus = 'pierce' | 'ward';
+export type Stats = {
+  hp: number; enemy: number; energy: number; streak: number; round: number;
+  subject?:Subject; bonus?:Bonus;
+};
 
-export function intent(state: Stats, max: number) {
-  const index = (state.round - 1) % 3;
-  const extra = state.enemy <= max / 2 ? 6 : 0;
-  return [
-    { name: 'Claw', damage: 16 + extra, armour: 0, charge: false },
-    { name: 'Iron shell', damage: 12 + extra, armour: 12, charge: false },
-    { name: 'Overload', damage: 34 + extra, armour: 0, charge: true },
-  ][index];
+// The telegraph and the lane layout always come from the same attack.
+function wave(name:string, damage:number, armour:number, lanes:string[], charge=false) {
+  return {name,damage,armour,lanes,charge};
+}
+const attacks: Record<Subject, ReturnType<typeof wave>[]> = {
+  biology:[
+    wave('Claw',16,0,['#.#.#','.#.##']),
+    wave('Iron shell',12,12,['#..##','#.###','.#.##']),
+    wave('Overload',34,0,['#.#.#','##.##','#.###','.####'],true),
+  ],
+  chemistry:[
+    wave('Vent',18,0,['##..#','###.#','####.']),
+    wave('Flash fire',32,0,['#.#.#','##.##','###.#'],true),
+    wave('Slag',12,16,['##..#','#.###']),
+  ],
+  physics:[
+    wave('Gravity well',12,10,['#.#.#','##.##','##.##']),
+    wave('Orbit',19,0,['#..##','.####','#.###']),
+    wave('Starfall',36,0,['##..#','###.#','##.##','#.###'],true),
+  ],
+  'maths-standard':[
+    wave('Cable snap',20,0,['#.#.#','.###.']),
+    wave('Crosswind',15,0,['##..#','#.###','.####']),
+    wave('Blackout',30,6,['#.#.#','##.##','##..#','####.'],true),
+  ],
+  'maths-advanced':[
+    wave('Ice shelf',10,14,['##.##','#.#.#','###.#']),
+    wave('Riptide',35,0,['#..##','#.###','##.##','###.#'],true),
+    wave('Breaker',15,4,['#.#.#','####.','###.#']),
+  ],
+  'maths-ext1':[
+    wave('Fold',21,0,['#.#.#','##.##','###.#','##.##']),
+    wave('Paradox',13,15,['##..#','##.##','#.###']),
+    wave('Collapse',38,0,['#..##','.####','#.###','##.##'],true),
+  ],
+};
+
+function pattern(round:number,subject:Subject) {
+  const moves=attacks[subject];
+  return moves[(round-1)%moves.length];
+}
+
+export function intent(state:Stats,max:number) {
+  const {name,damage,armour,charge}=pattern(state.round,state.subject??'biology');
+  return {name,damage:damage+(state.enemy<=max/2?6:0),armour,charge};
 }
 
 export function resolveTurn(before: Stats, max: number, skill: Skill, target: Target, precision = false) {
@@ -76,32 +117,30 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
   // Server stages add 100 HP indefinitely. Scale damage with stage, keeping
   // later fights longer without demanding hundreds of questions per battle.
   const scale = Math.max(1, max / (100 + Math.min(60, Math.floor(max / 100 - 1) * 10)));
-  const armour = skill === 'volley' || aimed ? 0 : attack.armour;
+  const pierce = before.bonus==='pierce' && skill!=='guard';
+  const armour = skill === 'volley' || aimed || pierce ? 0 : attack.armour;
   const critical = precision && skill !== 'guard';
-  const dealt = Math.min(before.enemy, Math.round(Math.max(0, power * (aimed ? .6 : 1) - armour) * scale * (critical ? 1.25 : 1)));
+  const dealt = Math.min(before.enemy, Math.round(Math.max(0, power * (aimed ? .6 : 1) - armour + (pierce?6:0)) * scale * (critical ? 1.25 : 1)));
   const enemy = before.enemy - dealt;
-  const received = !enemy || interrupt ? 0 : skill === 'guard' ? Math.max(0, attack.damage - 14)
+  const counter = !enemy || interrupt ? 0 : skill === 'guard' ? Math.max(0, attack.damage - 14)
     : aimed ? Math.ceil(attack.damage / 4) : attack.damage;
+  const received=Math.max(0,counter-(before.bonus==='ward'?8:0));
   const after: Stats = {
+    subject:before.subject,
     hp: Math.max(0, before.hp - received), enemy, energy: before.energy - cost,
     streak: before.streak, round: before.round + 1,
   };
-  return { before, after, skill, target, critical, dealt, received, interrupt, attack };
+  return { before, after, skill, target, critical, dealt, received, interrupt, attack, perfect:false };
 }
 
 export type Exchange = NonNullable<ReturnType<typeof resolveTurn>>;
 
 // Each beat has a safe route from the starting tile, but following the first
 // opening blindly can strand you. Reveal the next pattern before committing.
-const salvos = [
-  ['#.#.#','.#.##'],
-  ['#..##','#.###','.#.##'],
-  ['#.#.#','##.##','#.###','.####'],
-];
 export function barrage(turn:number,subject:Subject) {
-  const pattern=salvos[(turn-1)%salvos.length];
-  const mirror=(Object.keys(stories).indexOf(subject)+Math.floor((turn-1)/3))%2;
-  return pattern.map(row=>mirror?row.split('').reverse().join(''):row);
+  const rows=pattern(turn,subject).lanes;
+  const mirror=Math.floor((turn-1)/3)%2;
+  return rows.map(row=>mirror?row.split('').reverse().join(''):row);
 }
 
 export function evade(exchange:Exchange,subject:Subject,steps:number[]) {
@@ -116,5 +155,6 @@ export function evade(exchange:Exchange,subject:Subject,steps:number[]) {
   // Never grant question energy, hit the enemy or alter the combo here.
   const saved=Math.floor(exchange.received*.75*clear/waves.length);
   const received=exchange.received-saved;
-  return {...exchange,received,after:{...exchange.after,hp:Math.max(0,exchange.before.hp-received)}};
+  const perfect=exchange.skill!=='guard'&&exchange.received>0&&clear===waves.length&&exchange.before.hp>received;
+  return {...exchange,perfect,received,after:{...exchange.after,hp:Math.max(0,exchange.before.hp-received)}};
 }

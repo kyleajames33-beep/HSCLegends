@@ -7,7 +7,7 @@ import { Energy, FullScreen, Recharge } from '@/components/game-screen';
 import { bossLore } from '@/lib/boss-lore';
 import type { CampaignBoss } from '@/lib/campaign';
 import type { BattleQuestion } from '@/lib/campaign-practice';
-import { intent, resolveTurn, skills, stories, type Skill, type Target, type Exchange, type Stats } from '@/lib/campaign-turn';
+import { intent, resolveTurn, skills, stories, type Skill, type Target, type Exchange, type Stats, type Bonus } from '@/lib/campaign-turn';
 import Defence from './defence';
 import s from './battle.module.css';
 
@@ -30,7 +30,8 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
   const { subject, max_hp: max } = boss;
   const [name, intro, turn, ending] = stories[subject];
   const enemy = bossLore(subject).name.split(' ').at(-1)!;
-  const [state,setState] = useState<Stats>({ hp:100, enemy:max, energy:2, streak:0, round:1 });
+  const [state,setState] = useState<Stats>({ subject, hp:100, enemy:max, energy:2, streak:0, round:1 });
+  const [bonus,chooseBonus]=useState<Bonus>('pierce');
   const [skill,setSkill] = useState<Skill>('slash');
   const [target,setTarget] = useState<Target>('core');
   const [phase,setPhase] = useState<'intro'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
@@ -99,6 +100,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
       const goal = sight.current.parentElement!.getBoundingClientRect().width;
       critical = manual ? Math.abs(dial-mark)<=5 : goal>0 && Math.abs(width/goal-1)<.32;
     }
+    chooseBonus('pierce');
     setReplay(false);
     setExchange(critical ? resolveTurn(state,max,skill,target,true) : preview);
     setPhase('strike');
@@ -171,7 +173,7 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
         </>}
         {phase === 'play' && <>
           <div className={s.line}><Energy value={state.energy}/>
-            <span className={s.danger}>{attack.name} · {attack.damage} incoming{attack.armour ? ' · 12 armour' : ''}</span>
+            <span className={s.danger}>{attack.name} · {attack.damage} incoming{attack.charge?' ⚡':''}{attack.armour ? ' · '+attack.armour+' armour' : ''}</span>
           </div>
           <div className={s.skills}>
             {order.map(key => {
@@ -186,9 +188,11 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
             <button aria-pressed={target==='core'} onClick={() => setTarget('core')}>Core · Full power</button>
             <button aria-pressed={target==='arm'} onClick={() => setTarget('arm')}>Arm · Weaken reply</button>
           </div>}
-          <p className={s.tip}>{skill==='guard' ? 'Block up to 14 damage and save your energy.' :
+          <p className={s.tip}>{state.bonus==='ward'?'Ward · Blocks up to 8 extra damage this turn.':
+            state.bonus==='pierce'?(skill==='guard'?'Brace forfeits your piercing strike.':'Pierce · +6 power through armour this turn.'):
+            skill==='guard' ? 'Block up to 14 damage and save your energy.' :
             skill==='volley' ? 'Three bolts pierce armour.' : skill==='nova' ? preview?.interrupt ?
-              'Overload interrupted. No counterattack.' : 'A streak of 2 lets Nova cancel Overload.' :
+              attack.name+' interrupted. No counterattack.' : 'A streak of 2 lets Nova cancel charged attacks.' :
               'A streak of 3 or 5 powers up your slash.'}</p>
           <div className={s.line} aria-live="polite"><b>Deal {power}</b><span>Streak {state.streak}</span><b>{preview?.after.enemy===0 ? 'Finisher' : incoming>=state.hp ? 'Dodge or fall' : 'Up to −'+incoming+' HP'}</b></div>
           <div className={s.actions}>
@@ -213,14 +217,22 @@ export default function Battle({ saving, boss, deck, chapter, fighter, practice,
         </div>}
         {phase==='report' && exchange && <>
           <div className={s.kicker}>Turn {shown} · {exchange.critical && 'Critical '}{skills[exchange.skill].name}</div>
-          <h2>{won ? 'Victory' : finished ? 'You fell' : exchange.interrupt ? 'Overload cancelled' : storyBeat ? 'The tide turns' : 'Exchange complete'}</h2>
+          <h2>{won ? 'Victory' : finished ? 'You fell' : exchange.interrupt ? exchange.attack.name+' cancelled' : storyBeat ? 'The tide turns' : 'Exchange complete'}</h2>
           <p role="status">{exchange.dealt} damage dealt · {exchange.received} taken · {state.energy} energy left</p>
           <p>{won ? ending : finished ? 'The rescue route is still open. Try targeting the arm before a heavy attack.' :
             storyBeat ? turn+' Enemy attacks gain 6 damage.' : 'Next attack · '+attack.name+' for '+attack.damage+' damage.'}</p>
+          {exchange.perfect && !finished && <div className={s.perk}>
+            <b>Perfect dodge · Pick a boost for next turn</b>
+            <div className={s.targets}>
+              <button aria-pressed={bonus==='pierce'} onClick={()=>chooseBonus('pierce')}>Pierce armour<br/>+6 power</button>
+              <button aria-pressed={bonus==='ward'} onClick={()=>chooseBonus('ward')}>Ward<br/>Block 8 more</button>
+            </div>
+          </div>}
           <div className={s.actions}>
             <button onClick={() => {setReplay(true); setPhase('strike');}}>Replay</button>
             <button className={s.go} onClick={() => {
               if (finished) { setPhase('end'); return; }
+              if(exchange.perfect)setState({...state,bonus});
               setUsed(0);
               setSkill(state.energy ? 'slash' : 'guard');
               setTarget('core');

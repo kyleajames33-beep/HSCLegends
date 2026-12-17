@@ -58,14 +58,14 @@ export default function Arcade({mode,flight=false}:{mode:Mode;flight?:boolean}) 
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState('');
   const [done,setDone] = useState<string[]>([]);
-  const final=flight&&done.length===route.length;
-  const slot=flight?'flight':mode;
+  const [final,setFinal]=useState(false);
+  const slot=flight?(final?'rescue':'school'):mode;
   const info = flight ? {
-    title:'Last flight', classic:'Map', name:final?'Bring them home':'Flight school', art:'field/night',
-    story:final?'Nine stations are calling. The evacuation fleet has lost its way over the ridge. Take the lead and guide them home.':'Train for the final evacuation. Restore all nine stations on the map to fly the rescue mission.',
-    goal:'Press Fly and drag up or down. Catch 8 gold rings across 12 gates. Red mines damage your hull. Untimed mode lets you line up each pass before moving.',
-    win:final?'The fleet follows you beneath the bridge. On the radio, nine voices count the ships in. Every pilot made it home.':'Your crew is ready. Return to the coast and restore the remaining stations.',
-    loss:'The fleet turned back. Aim within 10 of the gold altitude. Try untimed flight to practise the approach.',
+    title:final?'Last flight':'Flight school', classic:'Map', name:final?'Bring them home':'Flight school', art:final?'field/night':'field/dawn',
+    story:final?'Nine stations are calling. The evacuation fleet has lost its way over the ridge. Take the lead and guide them home.':'“Tower to Swift. I need a second pilot for the evacuation. Follow my lights and bring the training ship back intact.”',
+    goal:final?'Press Fly and drag up or down. Catch 8 gold rings across 12 gates. Red mines damage your hull. Untimed mode lets you line up each pass before moving.':'Catch 4 gold rings in 6 passes. Drag towards gold, avoiding red mines. Fly pauses after the first two passes. Untimed lets you steer at your own pace.',
+    win:final?'The fleet follows you beneath the bridge. On the radio, nine voices count the ships in. Every pilot made it home.':'“Those wings are yours, pilot.” Restore all nine stations to unlock the real evacuation.',
+    loss:final?'The fleet turned back. Aim within 10 of the gold altitude. Try untimed flight to practise the approach.':'Back to the hangar. Try Untimed, then line up the dotted trail with gold before each pass.',
   } : missions[mode];
   const task=night ? nightOps[mode] : info;
   const number = route.indexOf(mode);
@@ -88,14 +88,16 @@ export default function Arcade({mode,flight=false}:{mode:Mode;flight?:boolean}) 
     function restore(){
       const completed=cleared();
       const dark=!flight&&completed.includes(mode)&&new URLSearchParams(window.location.search).get('night')==='1';
+      const rescue=flight&&completed.length===route.length&&new URLSearchParams(window.location.search).get('training')!=='1';
+      setFinal(rescue);
       setDone(completed);
       setNight(dark);
       enable(completed.length>0);
-      offer(checkpoint(slot,dark));
+      offer(checkpoint(flight?(rescue?'rescue':'school'):mode,dark));
       if (sessionDeck) { setTopic(sessionDeck); setIndex(position); }
     }
     restore();
-  },[mode,slot,flight]);
+  },[mode,flight]);
 
   useEffect(()=>{
     if (page==='intro'||page==='finish') return;
@@ -156,8 +158,8 @@ export default function Arcade({mode,flight=false}:{mode:Mode;flight?:boolean}) 
     setPage('finish');
     save(slot,night,null);
     if (flight) {
-      if (win&&final) {
-        try {localStorage.setItem('coast:rescue','1');} catch { /* optional */ }
+      if (win) {
+        try {localStorage.setItem(final?'coast:rescue':'coast:wings','1');} catch { /* optional */ }
       }
     } else if (win && night) {
       try {localStorage.setItem('after:'+mode,'1');} catch { /* optional */ }
@@ -184,7 +186,7 @@ export default function Arcade({mode,flight=false}:{mode:Mode;flight?:boolean}) 
       <BoardContext.Provider value={{board,update}}>
       <section key={epoch} className={s.stage} aria-label={info.name} inert={paused}>
         {mode==='heist' && <Vault {...control}/>}
-        {flight&&<Rescue {...control}/>}
+        {flight&&<Rescue school={!final} {...control}/>}
         {!flight&&(mode==='play'||mode==='knockout') && <Traverse {...control} climb={mode==='knockout'}/>}
         {mode==='type' && <Orbit {...control}/>}
         {mode==='match' && <Memory {...control}/>}
@@ -219,7 +221,7 @@ export default function Arcade({mode,flight=false}:{mode:Mode;flight?:boolean}) 
         <button onClick={()=>begin(night)}>Try again</button>
       </> : <>
         <p><b>{task.goal}</b></p>
-        {resume && <button disabled={loading} className={s.gold} onClick={()=>begin(night,resume)}>Resume · {resume.moves} moves →</button>}
+        {resume && <button disabled={loading} className={s.gold} onClick={()=>begin(night,resume)}>Resume · {resume.moves} {resume.moves===1?'move':'moves'} →</button>}
         <button disabled={loading} className={resume?undefined:s.gold} onClick={()=>page==='intro'?begin(night):setPage('play')}>{page==='intro'?resume?'Start over':'Start mission':'Resume'} →</button>
         {page==='intro'&&!flight&&done.includes(mode)&&<button disabled={loading} onClick={()=>brief(!night)}>{night?'Original mission':'Night shift · '+nightOps[mode].title}</button>}
         {rewind&&<p className={s.brief}>One undo available. It restores the board and one energy.</p>}
