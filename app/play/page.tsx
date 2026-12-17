@@ -170,10 +170,17 @@ export default function QuickGame() {
     if (!raw || result) return;
     localStorage.removeItem(PENDING_KEY);
     try {
-      const p = JSON.parse(raw) as Sel & { correct: number; total: number };
+      const p = JSON.parse(raw) as Sel & { correct: number; total: number; daily?: boolean };
+      // Older quick rounds have no mode flag. Ignore invalid or incomplete saves.
+      if (!p || !SUBJECTS.some(s => s.id === p.subject) || (p.year !== 11 && p.year !== 12)
+        || !Number.isInteger(p.total) || p.total < 1 || p.total > 10
+        || !Number.isInteger(p.correct) || p.correct < 0 || p.correct > p.total
+        || (p.daily !== undefined && typeof p.daily !== 'boolean')) return;
       // Only restore the round. Entering 'done' triggers the single auto-save above.
       queueMicrotask(() => {
-        setScore(p.correct); setTotal(p.total); setSel({ subject: p.subject, year: p.year });
+        const selection = { subject: p.subject, year: p.year };
+        setScore(p.correct); setTotal(p.total); setSel(selection);
+        setDaily(p.daily ? selection : null);
         setPhase('done');
       });
     } catch { /* ignore */ }
@@ -182,7 +189,7 @@ export default function QuickGame() {
 
   function saveAfterLogin() {
     if (!sel) return;
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ ...sel, correct: score, total }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ ...sel, correct: score, total, daily: daily !== null }));
     router.push('/login?next=/play');
   }
 
@@ -368,7 +375,7 @@ export default function QuickGame() {
           <p className="mt-5 text-muted text-sm text-center">Saving…</p>
         ) : (
           <button onClick={saveAfterLogin} className="lg-btn lg-btn-berry mt-5 w-full px-4 py-4">
-            Sign in to save {score * 10} XP + your streak
+            {daily ? 'Sign in to save your daily result' : `Sign in to save ${score * 10} XP + your streak`}
           </button>
         )}
 
