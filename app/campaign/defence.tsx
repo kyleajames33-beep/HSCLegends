@@ -14,8 +14,8 @@ const colours:Record<Subject,string>={
   'maths-standard':'#ffc5ff','maths-advanced':'#6dfbe0','maths-ext1':'#d5aeff',
 };
 
-export default function Defence({cues,exchange,subject,fighter,max,done}:{
-  cues:Cues;exchange:Exchange;subject:Subject;fighter:FighterId;max:number;done:(turn:Exchange)=>void;
+export default function Defence({scene,cues,exchange,subject,fighter,max,done}:{
+  scene?:string; cues:Cues;exchange:Exchange;subject:Subject;fighter:FighterId;max:number;done:(turn:Exchange)=>void;
 }) {
   const waves=barrage(exchange.before.round,subject,exchange.before.tactic);
   const [steps,record]=useState<number[]>([]);
@@ -57,7 +57,7 @@ export default function Defence({cues,exchange,subject,fighter,max,done}:{
 
   return <main className={s.defence} data-tactic={exchange.before.tactic} data-slow={slow} data-subject={subject} data-attack={exchange.attack.name}>
     <section className={s.scene}>
-      <CampaignLandscape subject={subject}/>
+      <CampaignLandscape subject={subject} scene={scene}/>
       <header><div><b>{exchange.attack.name} · {beat+1}/{waves.length}</b>
         <small>Boss {exchange.after.enemy}/{max} · You {exchange.before.hp}/100</small></div>
         <button aria-pressed={slow} onClick={()=>setSlow(!slow)} disabled={firing}>Slow</button>{cues.control}<FullScreen/></header>

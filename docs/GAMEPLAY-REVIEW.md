@@ -65,9 +65,25 @@ Chapter map now shows module battle wins, visited lesson stops and a shortcut to
 - Verified the full three-win path through rank 4 at 320×568, 390×780, 844×390 and 1120×840. A signed-in synthetic 48-lesson sample at 320×568 and 844×390 started at 48, wrapped to 1 and offered lesson 2 after reload. Check /tmp/longmap.py if available.
 - Blackout baseline before this pass ran all nine day and nine night scripts successfully on 390×780. Heist used the same path both times. No changes to Blackout in this pass.
 
+## Campaign Light relay and Biology chapters · 17 December 2026
+
+In a chapter briefing, choose Light relay instead of the crew trail or direct entry. All subjects use module-indexed puzzles, with ten layouts in total. Route the C5 beam to one exit, then commit to a battle. Changing the beam, requesting a hint, undoing a move and resetting have no grading or reward effects. The clear clock includes the puzzle. Coupled mirrors turn together in modules 4, 7, 8, 9 and 10.
+
+- Sun adds nine power on core attacks. A core reply risks five more damage before dodge. An interrupted or defeated boss cannot retaliate.
+- Moon adds six power and blocks up to four more damage on arm strikes. Brace does not gain attack power.
+- Win with each exit to unlock Prism in this chapter. Subsequent relay fights get both effects on their respective targets. The chosen exit still determines the ending. Wins use the existing device-local fighter, subject, module and practice or stage scope. They are shared by accounts on that device. No server rewards were added.
+
+Biology has eight separate openings, turning points, environments and pairs of relay endings. They reuse existing illustrations. The Monarch is still the same character throughout. Other subjects have the relay but still share a setting and story across their own chapters.
+
+### Repeatable checks
+
+- In guest Heredity choose Storm bow, Light relay, then C4 and D3. Fight with Sun. Expect the opening core slash to deal 23 with 21 incoming and the subsequent core Arc volley to deal 54. Win, retry, then choose C4 and D4 for Moon. Arm slash deals 14 with no damage taken on the opening turn. Win, reload and solve either route to see Prism.
+- Verify a hint suggests one move and does not change the mirrors. Check keyboard activation and undo, reset, optional cues, reduced motion and landscape. The offline tests enumerate reachable states for both exits. The local synthetic browser runs in /tmp/relay.py and /tmp/episode.py, when retained, cover both wins, Prism, all eight Biology maps with keyboard hints, and a signed-in Heredity victory, replay and Genetic Change transition with one defeat, loot roll and clear. No production accounts or data are required.
+- Build, changed-file lint, 252 offline tests and four database tests passed. Two regression cases passed and the known uncached classroom rejoin receipt case failed. Screenshots checked at 320×568, 390×780 and 844×390. Larger browser runs included 1120×840.
+
 ## Next priorities
 
-1. Continue Campaign first per Kyle’s latest steering. Add distinct chapter encounters with environmental hazards and narrative branches beyond the current subject stories, extend multi-module playtests and expand fighter builds beyond the three unlocks. Test screen-reader interaction and physical phones.
+1. Give the Monarch chapter-specific attacks and hazards so winning different chapters needs different responses even on the direct path. Check loadout balance with the relay, Nemesis and Prism. Extend the story beyond Biology. Test screen readers and physical phones.
 2. For Blackout, start with alternate Heist layouts and different night routes. Replay day and night with fresh starts, repeat wins, losses, recovery and sound checks. For Flight and Eclipse, expand replay options after reviewing existing objectives and control modes.
 3. Test competitive and classroom play with synthetic clients, including reconnects. The 394de4f uncached classroom receipt regression remains open.
 4. Finish with a fresh-start and returning-player review across the catalogue. Record unresolved defects and separate technical evidence from any claims about enjoyment.

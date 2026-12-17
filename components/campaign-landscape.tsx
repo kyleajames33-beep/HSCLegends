@@ -13,10 +13,10 @@ const accents: Record<Subject, string> = {
 
 // Isolate scenery from the question timer. Particle paths are deterministic
 // so opening the map never changes a scene on hydration.
-export default memo(function CampaignLandscape({ subject }: { subject: Subject }) {
+export default memo(function CampaignLandscape({ subject, scene }: { subject: Subject; scene?: string }) {
   return (
     <div aria-hidden className={styles.scene} data-world={subject}
-      style={{ backgroundImage: `url(/art/campaign/${subject}.webp)`, color: accents[subject] }}>
+      style={{ backgroundImage: `url(/art/${scene??'campaign/'+subject}.webp)`, color: accents[subject] }}>
       <div className={styles.motes}>
         {Array.from({ length: 18 }, (_, i) => <i key={i} style={{
           left: (i*29%99)+'%', bottom: (i*13%70)+'%', animationDelay: (i%7)*.19+'s',

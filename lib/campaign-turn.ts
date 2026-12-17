@@ -1,3 +1,4 @@
+import type { Circuit } from './campaign-relay';
 import { technique, type GearState } from './campaign-gear';
 import { specialMove, strikeDamage, type BattleQuestion } from './campaign-practice';
 import type { Subject } from './questions';
@@ -58,6 +59,7 @@ export type Bonus = 'pierce' | 'ward';
 export type Tactic = 'breach' | 'drain';
 export type Talent = 'flare' | 'tide' | 'eclipse';
 export type Stats = {
+  circuit?:Circuit; prism?:boolean;
   rival?:Tactic; twin?:boolean; talent?:Talent;
   hp: number; enemy: number; energy: number; streak: number; round: number;
   subject?:Subject; tactic?:Tactic; bonus?:Bonus; gear?:GearState;
@@ -137,9 +139,11 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
   const scale = Math.max(1, max / (100 + Math.min(60, Math.floor(max / 100 - 1) * 10)));
   const pierce = before.bonus==='pierce' && skill!=='guard';
   const core=skill!=='guard'&&!aimed;
+  const sun=core&&(before.circuit==='sun'||before.prism);
+  const moon=aimed&&(before.circuit==='moon'||before.prism);
   const adaptation=core?counterForm(before):undefined;
   const talent=before.talent;
-  const surge=skill==='guard'?0:talent==='flare'?10:talent==='eclipse'?8:0;
+  const surge=(skill==='guard'?0:talent==='flare'?10:talent==='eclipse'?8:0)+(sun?9:moon?6:0);
   const shield=talent==='tide'?16:talent==='eclipse'?10:0;
   const armour = talent==='flare' || skill === 'volley' || aimed || pierce || combo?.triggered ? 0 : attack.armour;
   const critical = precision && skill !== 'guard';
@@ -147,8 +151,9 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
   const enemy = before.enemy - dealt;
   const counter = !enemy || interrupt ? 0 : skill === 'guard' ? Math.max(0, attack.damage - 14)
     : aimed ? Math.ceil(attack.damage / 4) : attack.damage;
-  const received=!enemy||interrupt?0:Math.max(0,counter+(adaptation==='thorns'?12:0)-shield+(combo?.exposure??0)-(before.bonus==='ward'?8:0));
+  const received=!enemy||interrupt?0:Math.max(0,counter+(sun?5:moon?-4:0)+(adaptation==='thorns'?12:0)-shield+(combo?.exposure??0)-(before.bonus==='ward'?8:0));
   const after: Stats = {
+    circuit:before.circuit,prism:before.prism,
     subject:before.subject,tactic:before.tactic,rival:before.rival,twin:before.twin,gear:combo?.next,
     hp: Math.max(0, before.hp - received), enemy, energy: before.energy - cost,
     streak: before.streak, round: before.round + 1,

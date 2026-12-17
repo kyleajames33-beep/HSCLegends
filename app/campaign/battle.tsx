@@ -10,6 +10,8 @@ import type { BattleQuestion } from '@/lib/campaign-practice';
 import { lessonStops, reviewQueue, routeFrom } from '@/lib/campaign-route';
 import Journey from './journey';
 import Training from './training';
+import LightRelay from './relay';
+import { biology, levels, circuits } from '@/lib/campaign-relay';
 import { fresh, legacyKey, readLegacy, readStamps, promote, stamp, talents } from '@/lib/campaign-legacy';
 import { barrage, counterForm, intent, type Talent, type Tactic, resolveTurn, skills, stories, type Skill, type Target, type Exchange, type Stats, type Bonus } from '@/lib/campaign-turn';
 import { arsenal, armouryKey, earned, paths, readGear, standard, type Loadout, type Weapon } from '@/lib/campaign-gear';
@@ -40,12 +42,21 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
 }) {
   const { subject, max_hp: max } = boss;
   const cues=useCues();
-  const [name, intro, turn, ending] = stories[subject];
+  const chapterIndex=Number(moduleCode?.split('-')[1])-1;
+  const level=levels[chapterIndex]??levels[0];
+  const episode=subject==='biology'?biology[chapterIndex]:undefined;
+  const name=episode?.title??stories[subject][0];
+  const intro=episode?.opening??stories[subject][1];
+  const turn=episode?.shift??stories[subject][2];
+  const ending=episode?.ending??stories[subject][3];
   const enemy = bossLore(subject).name.split(' ').at(-1)!;
   const gearKey=armouryKey(subject,practice);
   const heroKey=legacyKey(practice,subject,fighter);
   const atlas=heroKey+'.map';
   const chapterKey=atlas+'.'+(moduleCode??'starter');
+  const relayKey=chapterKey+'.relay';
+  const [routes,loadRoutes]=useState<string[]>([]);
+  const prism=routes.includes('sun')&&routes.includes('moon');
   const [visits,showVisits]=useState<string[]>([]);
   const [clears,showClears]=useState<string[]>([]);
   const [legacy,loadLegacy]=useState(fresh);
@@ -77,7 +88,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   const [rank,setRank]=useState(0);
   const unlocked=useRef(false);
   const badge='campaign.trail.v1.'+subject;
-  const [phase,setPhase] = useState<'intro'|'training'|'armoury'|'trail'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
+  const [phase,setPhase] = useState<'intro'|'relay'|'training'|'armoury'|'trail'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
   const [exchange,setExchange] = useState<Exchange | null>(null);
   const [index,setIndex] = useState(0);
   const [charging,setCharging] = useState(false);
@@ -111,6 +122,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
       const saved=readLegacy(heroKey);
       loadLegacy(saved);
       showVisits(readStamps(chapterKey));
+      loadRoutes(readStamps(relayKey));
       showClears(readStamps(atlas));
       equipTalent(saved.skills.at(-1));
       const stored=readGear(gearKey);
@@ -122,7 +134,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
       } catch { /* Optional device-only unlock. */ }
     }
     load();
-  },[badge,gearKey,heroKey,chapterKey,atlas]);
+  },[badge,gearKey,heroKey,chapterKey,atlas,relayKey]);
 
   useEffect(() => {
     if (!playing || !exchange) return;
@@ -145,6 +157,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
     resolved.current = true;
     try {
       if(moduleCode)stamp(atlas,moduleCode);
+      if(state.circuit)stamp(relayKey,state.circuit);
       const latest=readLegacy(heroKey);
       const result=promote(latest,true,firstPass,state.tactic,state.twin);
       if(result!==latest)localStorage.setItem(heroKey,JSON.stringify(result));
@@ -160,7 +173,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
       } catch { /* Battle rewards are independent of local storage. */ }
     }
     win(elapsedSeconds(started.current));
-  }, [phase,won,win,badge,rescue,rift,gearKey,gear.weapon,mastery,moduleCode,atlas,heroKey,firstPass,state.tactic,state.twin]);
+  }, [phase,won,win,badge,rescue,rift,gearKey,gear.weapon,mastery,moduleCode,atlas,heroKey,firstPass,state.tactic,state.twin,relayKey,state.circuit]);
 
   useEffect(() => {
     if (phase !== 'reply') {
@@ -239,6 +252,12 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
     setPhase('trail');
   }
 
+  if(phase==='relay')return <LightRelay outlets={episode?.outlets} level={level} name={name} scene={episode?.scene} subject={subject}
+    cues={cues} won={routes} back={()=>setPhase('intro')} enter={circuit=>{
+      cues.play('rescue');
+      setState({...state,circuit,prism});
+      setPhase('play');
+    }}/>;
   if(phase==='training')return <Training fighter={fighter} legacy={legacy} selected={talent} rival={state.rival}
     practice={practice} back={()=>setPhase('intro')} apply={(choice,rival)=>{
       equipTalent(choice); setState({...state,rival,twin:!!rival&&legacy.skills.length>=2}); setPhase('intro');
@@ -251,12 +270,13 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
       setRescue(members.length);
       setPhase('play');
     }}/>;
-  if (phase==='defend' && exchange) return <Defence cues={cues} exchange={exchange} subject={subject} max={max} fighter={fighter}
+  if (phase==='defend' && exchange) return <Defence scene={episode?.scene} cues={cues} exchange={exchange} subject={subject} max={max} fighter={fighter}
     done={result=>{ setExchange(result); setState(result.after); setPhase('report'); }}/>;
 
   return <main className={s.game} data-playing={playing} data-phase={phase}>
     <div className={s.world} data-move={sceneSkill} data-aim={exchange?.target} data-rage={reduced} data-form={form}>
-      <CampaignLandscape subject={subject}/>
+      <CampaignLandscape subject={subject} scene={episode?.scene}/>
+      {state.circuit&&<div aria-hidden className={s.skybeam} data-circuit={state.circuit} data-hit={phase==='strike'&&sceneSkill!=='guard'&&(state.prism||exchange?.target===(state.circuit==='sun'?'core':'arm'))}/>}
       <div className={s.hud}>
         <div className={s.header}>
           <button onClick={exit} disabled={playing || saving}>← Map</button>
@@ -323,7 +343,10 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
           </div>
           {storageFailed&&<small role="status">Device storage unavailable. Changes may be lost.</small>}
           <p>Recharge with up to two questions per turn.</p>
-          <button className={s.go} onClick={()=>beginTrail(false)}>Rescue the crew →</button>
+          <div className={s.actions}>
+            <button className={s.go} onClick={()=>beginTrail(false)}>Rescue the crew →</button>
+            <button className={s.relay} onClick={()=>{started.current=Date.now();setPhase('relay');}}>Light relay {prism?'◆':routes.length+'/2'}</button>
+          </div>
           <div className={s.actions}>
             {rank>0&&<button onClick={()=>beginTrail(true)}>Rift trail {rank===2?'✓':'→'}</button>}
             <button onClick={() => {started.current=Date.now(); setPhase('play');}}>Enter battle directly</button>
@@ -331,8 +354,10 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
         </>}
         {phase === 'play' && <>
           <div className={s.line}><Energy value={state.energy}/>
-            <span className={s.danger}>{attack.name} · {attack.damage} {counter==='thorns'?'base':'incoming'}{attack.charge?' ⚡':''}{attack.armour ? ' · '+attack.armour+' armour' : ''}</span>
+            <span className={s.danger}>{attack.name} · {attack.damage} {counter==='thorns'||state.circuit?'base':'incoming'}{attack.charge?' ⚡':''}{attack.armour ? ' · '+attack.armour+' armour' : ''}</span>
           </div>
+          {state.circuit&&<small className={s.combo} data-on="true">{state.prism?'Prism · Core +9, take +5 · Arm +6, block 4':
+            circuits[state.circuit].name+' · '+circuits[state.circuit].effect}</small>}
           {state.rival&&<small className={s.combo} data-on={!!counter}>{counter==='thorns'?'Thorns · Core hits risk 12 extra damage':
             counter==='mirror'?'Mirror · Core hits lose 12 power':'Nemesis recovering · Core exposed'}</small>}
           <div className={s.skills}>
@@ -394,14 +419,14 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
           {!finished&&gear.primed&&<b className={s.combo} data-on="true">Next turn · {item.finish} on core for {item.technique}</b>}
           <p role="status">{exchange.dealt} damage dealt · {exchange.received} taken · {state.energy} energy left</p>
           <p>{won ? ending : finished ? 'The rescue route is still open. Try targeting the arm before a heavy attack.' :
-            storyBeat ? turn : 'Next attack · '+attack.name+' for '+attack.damage+(counter==='thorns'?' base damage. Thorns ready.':counter==='mirror'?' damage. Mirror ready.':' damage.')}</p>
+            storyBeat ? turn : 'Next attack · '+attack.name+' for '+attack.damage+(counter==='thorns'?' base damage. Thorns ready.':counter==='mirror'?' damage. Mirror ready.':state.circuit?' base damage.':' damage.')}</p>
           {shifting&&<section className={s.form}>
             <b>Choose the boss’s second phase</b>
             <div className={s.targets}>
               <button aria-pressed={tactic==='breach'} onClick={()=>chooseTactic('breach')}>Break armour<small>+6 incoming · 2 waves</small></button>
               <button aria-pressed={tactic==='drain'} onClick={()=>chooseTactic('drain')}>Drain power<small>10+ armour · Extra wave</small></button>
             </div>
-            <small role="status">{nextAttack.name} · {nextAttack.damage} {counter==='thorns'?'base':'incoming'} · {nextAttack.armour} armour · {barrage(state.round,subject,tactic).length} waves</small>
+            <small role="status">{nextAttack.name} · {nextAttack.damage} {counter==='thorns'||state.circuit?'base':'incoming'} · {nextAttack.armour} armour · {barrage(state.round,subject,tactic).length} waves</small>
           </section>}
           {exchange.perfect && !finished && <div className={s.perk}>
             <b>Perfect dodge · Pick a boost for next turn</b>
@@ -432,6 +457,11 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
           <div className={s.kicker}>{chapter}</div>
           <h2>{won ? 'Mission complete' : 'Mission failed'}</h2>
           <p>{shown} turns · {correct}/{index} correct{practice && ' · Practice only'}</p>
+          {won&&state.circuit&&<p className={s.combo} data-on="true">
+            {episode?.[state.circuit]??(state.circuit==='sun'?'The beacon lights the route home.':'The gate opens for the last survivors.')} {prism?'Prism active.':
+              routes.includes(state.circuit==='sun'?'moon':'sun')&&!storageFailed?'Prism unlocked. Both effects apply on future relay runs.':
+              'Win both routes here to combine their powers.'}
+          </p>}
           {won&&rescue>0&&<p>{rescue===2?rift?'Kit and Mara seal the Rift. Both made it home.':rank?'Kit and Mara find another passage. The Rift trail is open on this device.':'Both made it home. Device storage is unavailable, so the Rift unlock could not be saved.':'One survivor made it home. Rescue both and win to open the Rift trail.'}</p>}
           {mastery?<p className={s.combo} data-on="true">{storageFailed?'Could not save mastery on this device.':item.name+' mastered. Choose Fury or Shelter in the Armoury next battle.'}</p>
             :!mastered.includes(gear.weapon)&&<small>{item.technique} {gear.landed?'✓':'—'} · First-try answers {Math.min(2,firstPass)}/2 · Victory {won?'✓':'—'}</small>}
