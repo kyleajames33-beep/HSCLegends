@@ -88,3 +88,32 @@ test('optional single-step hints guide either exit from every reachable configur
     }
   }
 });
+
+test('all eight Monarch cycles telegraph their actual attacks and support perfect routes in both directions and phases',()=>{
+  const {intent,barrage}=loadSourceModule('lib/campaign-turn.ts',{
+    './campaign-gear':loadSourceModule('lib/campaign-gear.ts'),
+    './campaign-practice':loadSourceModule('lib/campaign-practice.ts'),
+  });
+  const openers=new Set();
+  for(let chapter=1;chapter<=8;chapter++){
+    const initial={chapter,subject:'biology',hp:100,enemy:100,energy:4,streak:2};
+    openers.add(intent({...initial,round:1},100).name);
+    for(let round=1;round<=6;round++)for(const tactic of [undefined,'drain','breach']){
+      const state={...initial,round,tactic,enemy:tactic?50:100};
+      const attack=intent(state,100);
+      const hit=resolveTurn(state,100,'volley','core');
+      assert.equal(hit.attack.name,attack.name);
+      assert.equal(hit.received,attack.damage);
+      assert.equal(hit.after.chapter,chapter);
+      assert.equal(resolveTurn(state,100,'nova','core').interrupt,attack.charge);
+      const rows=barrage(round,'biology',tactic,chapter);
+      let paths=[[]];
+      for(const row of rows){
+        paths=paths.flatMap(path=>[0,1,2,3,4].filter(i=>row[i]==='.'&&Math.abs((path.at(-1)??2)-i)<=1).map(i=>[...path,i]));
+      }
+      assert.ok(paths.length,attack.name+' '+round+' '+tactic);
+      assert.equal(evade(hit,'biology',paths[0]).perfect,true);
+    }
+  }
+  assert.equal(openers.size,8);
+});

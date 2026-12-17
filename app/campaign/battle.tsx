@@ -73,7 +73,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   const stops=useMemo(()=>lessonStops(sample),[sample]);
   const deck=useMemo(()=>routeFrom(sample,start),[sample,start]);
   const firstPass=answers.filter(Boolean).length;
-  const [state,setState] = useState<Stats>({ subject, gear:{...standard,primed:false,landed:false}, hp:100, enemy:max, energy:2, streak:0, round:1 });
+  const [state,setState] = useState<Stats>({ subject, chapter:chapterIndex+1, gear:{...standard,primed:false,landed:false}, hp:100, enemy:max, energy:2, streak:0, round:1 });
   const gear=state.gear!;
   const item=arsenal[gear.weapon];
   const mastery=earned(gear,firstPass,state.enemy===0)&&!mastered.includes(gear.weapon);
@@ -91,6 +91,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   const [phase,setPhase] = useState<'intro'|'relay'|'training'|'armoury'|'trail'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
   const [exchange,setExchange] = useState<Exchange | null>(null);
   const [index,setIndex] = useState(0);
+  const forecast=useRef<HTMLDialogElement>(null);
   const [charging,setCharging] = useState(false);
   const [correct,setCorrect] = useState(0);
   const [used,setUsed] = useState(0);
@@ -354,6 +355,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
         </>}
         {phase === 'play' && <>
           <div className={s.line}><Energy value={state.energy}/>
+            <button className={s.scout} onClick={()=>forecast.current?.showModal()} aria-haspopup="dialog">Scout</button>
             <span className={s.danger}>{attack.name} · {attack.damage} {counter==='thorns'||state.circuit?'base':'incoming'}{attack.charge?' ⚡':''}{attack.armour ? ' · '+attack.armour+' armour' : ''}</span>
           </div>
           {state.circuit&&<small className={s.combo} data-on="true">{state.prism?'Prism · Core +9, take +5 · Arm +6, block 4':
@@ -426,7 +428,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
               <button aria-pressed={tactic==='breach'} onClick={()=>chooseTactic('breach')}>Break armour<small>+6 incoming · 2 waves</small></button>
               <button aria-pressed={tactic==='drain'} onClick={()=>chooseTactic('drain')}>Drain power<small>10+ armour · Extra wave</small></button>
             </div>
-            <small role="status">{nextAttack.name} · {nextAttack.damage} {counter==='thorns'||state.circuit?'base':'incoming'} · {nextAttack.armour} armour · {barrage(state.round,subject,tactic).length} waves</small>
+            <small role="status">{nextAttack.name} · {nextAttack.damage} {counter==='thorns'||state.circuit?'base':'incoming'} · {nextAttack.armour} armour · {barrage(state.round,subject,tactic,state.chapter).length} waves</small>
           </section>}
           {exchange.perfect && !finished && <div className={s.perk}>
             <b>Perfect dodge · Pick a boost for next turn</b>
@@ -474,6 +476,24 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
         </>}
       </div>
     </div>
+    {phase==='play'&&<dialog ref={forecast} className={s.forecast} aria-labelledby="scout-heading">
+      <h2 id="scout-heading">Scout the next three turns</h2>
+      <p>Base threats before targeting or boosts. Crossing half health changes the pattern.</p>
+      {[0,1,2].map(offset=>{
+        const look={...state,round:state.round+offset};
+        const threat=intent(look,max);
+        const danger=counterForm(look);
+        const waves=barrage(look.round,subject,look.tactic,look.chapter);
+        return <section key={offset}>
+          <b>{offset===0?'Now':'Turn '+look.round} · {threat.name}</b>
+          <span>{threat.damage} damage · {threat.armour} armour · {waves.length} waves</span>
+          {threat.charge&&<strong>Charged · Supernova can interrupt</strong>}
+          {danger&&<small>{danger==='mirror'?'Mirror · Core loses 12 power':'Thorns · Core risks 12 extra'}</small>}
+        </section>;
+      })}
+      <p>Save 3 energy and build a streak of 2 to interrupt. Arc volley ignores armour.</p>
+      <button onClick={()=>forecast.current?.close()}>Return to battle</button>
+    </dialog>}
     {mapOpen&&<Journey chapter={chapter} subject={subject} deck={deck} stops={stops} start={start}
       visits={visits} clears={clears} moduleCode={moduleCode} answers={answers} reviewed={reviewed}
       mark={()=>{visit(reviewQueue(answers,deck.length)[reviewed]);advance(n=>n+1);}} close={()=>showMap(false)}

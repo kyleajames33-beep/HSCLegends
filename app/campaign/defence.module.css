@@ -63,3 +63,13 @@
 .defence[data-tactic=breach] .boss { filter:drop-shadow(0 0 12px #ff8042) }
 .defence[data-tactic=drain] .boss { filter:drop-shadow(0 0 12px #56d9ff) }
 .defence[data-tactic=drain] .boss:before { content:''; position:absolute; inset:9%; border:3px double #88f4ff; border-radius:50%; box-shadow:inset 0 0 28px #88f4ff88 }
+.defence[data-region="1"] .lanes i { border:2px solid #9bfaff; box-shadow:inset 3px 4px 8px #8ee4ff; background:radial-gradient(circle at 32% 28%,white 7%,#83f9ff55 13%,#146d92aa 70%); border-radius:50% }
+.defence[data-region="2"] .lanes i { border-radius:0 60% 60% 60%; rotate:45deg; background:radial-gradient(at 70% 66%,white,#62bafa 36%,#2572bc 72%) }
+.defence[data-region="3"] .lanes i { background:linear-gradient(60deg,#b46b45 40%,#ffedc5 41%,#d9834d); clip-path:polygon(8% 20%,68% 0,100% 50%,66% 100%,0 70%) }
+.defence[data-region="4"] .lanes i { background:radial-gradient(at 50% 72%,#fff 10%,#ffe372 22%,#ff5f1e 45%,#de221b 57%); clip-path:polygon(0 80%,14% 34%,30% 51%,48% 0,76% 48%,86% 30%,100% 82%,54% 100%) }
+.defence[data-region="6"] .lanes i { background:linear-gradient(42deg,#6ba2dc,#fff 49%,#91dbee 51%,#3861a2); border-radius:85% 0 85% 0 }
+.defence[data-region="7"] .lanes i { background:none; border:4px double #aaeaff; border-radius:50%; box-shadow:0 8px #3390c1,0 16px #77f9ff }
+.defence[data-region="8"] .lanes i { background:linear-gradient(#fff,#ffe06d); clip-path:polygon(55% 0,100% 0,65% 39%,94% 39%,22% 100%,37% 58%,6% 58%) }
+@media(prefers-reduced-motion:no-preference){
+ .defence:is([data-region="3"],[data-region="6"]) .arena[data-firing=true] .lanes i { animation:drop var(--speed) both, spiral var(--speed) both }
+}

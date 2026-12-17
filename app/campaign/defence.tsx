@@ -17,7 +17,8 @@ const colours:Record<Subject,string>={
 export default function Defence({scene,cues,exchange,subject,fighter,max,done}:{
   scene?:string; cues:Cues;exchange:Exchange;subject:Subject;fighter:FighterId;max:number;done:(turn:Exchange)=>void;
 }) {
-  const waves=barrage(exchange.before.round,subject,exchange.before.tactic);
+  const region=subject==='biology'?exchange.before.chapter:undefined;
+  const waves=barrage(exchange.before.round,subject,exchange.before.tactic,exchange.before.chapter);
   const [steps,record]=useState<number[]>([]);
   const [firing,volley]=useState(false);
   const [slow,setSlow]=useState(false);
@@ -55,7 +56,7 @@ export default function Defence({scene,cues,exchange,subject,fighter,max,done}:{
     return ()=>window.removeEventListener('keydown',key);
   });
 
-  return <main className={s.defence} data-tactic={exchange.before.tactic} data-slow={slow} data-subject={subject} data-attack={exchange.attack.name}>
+  return <main className={s.defence} data-tactic={exchange.before.tactic} data-slow={slow} data-subject={subject} data-attack={exchange.attack.name} data-region={region}>
     <section className={s.scene}>
       <CampaignLandscape subject={subject} scene={scene}/>
       <header><div><b>{exchange.attack.name} · {beat+1}/{waves.length}</b>

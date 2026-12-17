@@ -255,3 +255,14 @@
  .skybeam[data-hit=true] { animation:relayPulse 1.1s both }
 }
 @keyframes relayPulse { 35%,55% { scale:1.6 1; mask-image:none; opacity:.95 } 65% { opacity:.2 } }
+.inner button.scout { color:#94ffea; border-color:#32777c; background:#103748; font-size:13px; min-width:49px; padding:3px }
+.inner .danger { flex:1; text-align:right; font-size:clamp(13px,2.5vw,16px); line-height:1.28 }
+.forecast { margin:auto; color:white; background:linear-gradient(165deg,#13314b,#081529); padding:18px; max-height:92dvh; width:min(93%,450px); border:1px solid #8edede72; border-radius:24px; overflow:auto; overscroll-behavior:contain }
+.forecast::backdrop { background:#010717af; backdrop-filter:blur(4px) }
+.forecast h2 { font-size:21px; line-height:1.12; font-weight:900 }
+.forecast p { font-size:14px; color:#c6d8ec; line-height:1.35; margin-block:10px }
+.forecast section { background:#041428a1; border:1px solid #45607c; margin-block:6px; border-radius:12px; padding:9px 12px; display:grid; gap:4px; font-size:14px; line-height:1.25 }
+.forecast section:first-of-type { border-color:#68ffe5 }
+.forecast b { color:#8fffe7; font-size:16px }
+.forecast strong { color:#ffce72 }
+.forecast button { background:#ffce72; color:#1b1004; width:100%; margin:3px auto }

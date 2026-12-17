@@ -59,7 +59,7 @@ export type Bonus = 'pierce' | 'ward';
 export type Tactic = 'breach' | 'drain';
 export type Talent = 'flare' | 'tide' | 'eclipse';
 export type Stats = {
-  circuit?:Circuit; prism?:boolean;
+  chapter?:number; circuit?:Circuit; prism?:boolean;
   rival?:Tactic; twin?:boolean; talent?:Talent;
   hp: number; enemy: number; energy: number; streak: number; round: number;
   subject?:Subject; tactic?:Tactic; bonus?:Bonus; gear?:GearState;
@@ -102,13 +102,54 @@ const attacks: Record<Subject, ReturnType<typeof wave>[]> = {
   ],
 };
 
-function pattern(round:number,subject:Subject) {
-  const moves=attacks[subject];
+// Heredity retains the starter encounter. Later chapters change the best
+// point to bank energy, pierce armour or cancel a charged attack.
+const monarch:Record<number,ReturnType<typeof wave>[]>={
+  1:[
+    wave('Bubble jet',12,0,['##..#','##.##']),
+    wave('Undercurrent',24,0,['#..##','#.###','.####'],true),
+    wave('Reef shell',10,8,['#.#.#','##.##']),
+  ],
+  2:[
+    wave('Pipe shield',10,10,['##..#','###.#']),
+    wave('Backflow',16,0,['#.#.#','#.###','##.##']),
+    wave('Water hammer',30,0,['##.##','###.#','####.'],true),
+  ],
+  3:[
+    wave('Rockfall',20,0,['#.#.#','###.#','####.']),
+    wave('Briar cage',12,14,['##.##','#.###','.####']),
+    wave('Stampede',31,0,['##..#','##.##','#.###','##.##'],true),
+  ],
+  4:[
+    wave('Ash cloud',17,4,['#..##','##.##','###.#']),
+    wave('Eruption',33,0,['#.#.#','.###.','#.###','##.##'],true),
+    wave('Basalt',13,16,['###.#','##.##','#.###']),
+  ],
+  5:attacks.biology,
+  6:[
+    wave('Silver bark',14,14,['#.#.#','##.##','###.#']),
+    wave('Page storm',32,0,['##..#','###.#','##.##','#.###'],true),
+    wave('Root hook',19,0,['#..##','.####','#.###']),
+  ],
+  7:[
+    wave('High tide',31,0,['#..##','##.##','###.#','####.'],true),
+    wave('Anchor drag',21,0,['###.#','##.##','#.###','.####']),
+    wave('Steel hull',14,15,['#.#.#','##.##','##..#']),
+  ],
+  8:[
+    wave('Brownout',18,12,['#.#.#','#.###','##.##','###.#']),
+    wave('Grid surge',30,0,['##..#','####.','###.#','##.##'],true),
+    wave('Last light',26,6,['##.##','#.#.#','##.##','#.###'],true),
+  ],
+};
+
+function pattern(round:number,subject:Subject,chapter?:number) {
+  const moves=subject==='biology'&&chapter?monarch[chapter]??attacks.biology:attacks[subject];
   return moves[(round-1)%moves.length];
 }
 
 export function intent(state:Stats,max:number) {
-  const {name,damage,armour,charge}=pattern(state.round,state.subject??'biology');
+  const {name,damage,armour,charge}=pattern(state.round,state.subject??'biology',state.chapter);
   if(state.enemy>max/2)return {name,damage,armour,charge};
   // The choice is locked when the next turn begins, never on replay.
   if(state.tactic==='drain')return {name,damage,armour:Math.max(10,armour),charge};
@@ -153,7 +194,7 @@ export function resolveTurn(before: Stats, max: number, skill: Skill, target: Ta
     : aimed ? Math.ceil(attack.damage / 4) : attack.damage;
   const received=!enemy||interrupt?0:Math.max(0,counter+(sun?5:moon?-4:0)+(adaptation==='thorns'?12:0)-shield+(combo?.exposure??0)-(before.bonus==='ward'?8:0));
   const after: Stats = {
-    circuit:before.circuit,prism:before.prism,
+    chapter:before.chapter,circuit:before.circuit,prism:before.prism,
     subject:before.subject,tactic:before.tactic,rival:before.rival,twin:before.twin,gear:combo?.next,
     hp: Math.max(0, before.hp - received), enemy, energy: before.energy - cost,
     streak: before.streak, round: before.round + 1,
@@ -165,8 +206,8 @@ export type Exchange = NonNullable<ReturnType<typeof resolveTurn>>;
 
 // Each beat has a safe route from the starting tile, but following the first
 // opening blindly can strand you. Reveal the next pattern before committing.
-export function barrage(turn:number,subject:Subject,tactic?:Tactic) {
-  const rows=pattern(turn,subject).lanes;
+export function barrage(turn:number,subject:Subject,tactic?:Tactic,chapter?:number) {
+  const rows=pattern(turn,subject,chapter).lanes;
   const mirror=Boolean(Math.floor((turn-1)/3)%2)!==(tactic==='breach');
   const patternRows=rows.map(row=>mirror?row.split('').reverse().join(''):row);
   if(tactic==='breach')return patternRows.slice(0,2);
@@ -180,7 +221,7 @@ export function barrage(turn:number,subject:Subject,tactic?:Tactic) {
 }
 
 export function evade(exchange:Exchange,subject:Subject,steps:number[]) {
-  const waves=barrage(exchange.before.round,subject,exchange.before.tactic);
+  const waves=barrage(exchange.before.round,subject,exchange.before.tactic,exchange.before.chapter);
   let previous=2,clear=0;
   for (let i=0;i<steps.length;i++) {
     const tile=steps[i];

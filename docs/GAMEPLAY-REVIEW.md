@@ -81,9 +81,16 @@ Biology has eight separate openings, turning points, environments and pairs of r
 - Verify a hint suggests one move and does not change the mirrors. Check keyboard activation and undo, reset, optional cues, reduced motion and landscape. The offline tests enumerate reachable states for both exits. The local synthetic browser runs in /tmp/relay.py and /tmp/episode.py, when retained, cover both wins, Prism, all eight Biology maps with keyboard hints, and a signed-in Heredity victory, replay and Genetic Change transition with one defeat, loot roll and clear. No production accounts or data are required.
 - Build, changed-file lint, 252 offline tests and four database tests passed. Two regression cases passed and the known uncached classroom rejoin receipt case failed. Screenshots checked at 320×568, 390×780 and 844×390. Larger browser runs included 1120×840.
 
+## Monarch attacks and Scout · 17 December 2026
+
+The eight Biology chapters now have separate three-turn attack cycles. Heredity keeps the original starter sequence. Module 2 opens with armour, Module 7 opens with a charged attack, and Module 8 has consecutive charged turns. Other subjects retain their established patterns. Scout is available to everyone before committing a move and shows base threats for this turn and the next two, assuming no phase change. The actual damage preview includes gear, target, skills and relay effects.
+
+- From Practise a different Biology module choose Infectious Disease, enter directly and open Scout. Check High tide is charged. Close with Escape or Return to battle. Two energy should remain and keyboard focus should return to Scout. Two correct answers and Supernova should cancel the attack. In Genetic Change, try an arm strike against Silver bark or pierce it with Arc volley.
+- Local synthetic /tmp/scout.py replayed all eight openers at 320×568, 390×780 and 844×390, checked focus restoration, exercised the dodge scenes and interrupted High tide. Relay, signed-in reward, gear, trail and rank replays included 1120×840. Offline checks enumerate every attack, mirror cycle and phase for a safe route and verify forecast damage. Build and changed-file lint passed, 253 offline and four database tests passed, and two of three regressions passed. The uncached rejoin receipt still fails.
+
 ## Next priorities
 
-1. Give the Monarch chapter-specific attacks and hazards so winning different chapters needs different responses even on the direct path. Check loadout balance with the relay, Nemesis and Prism. Extend the story beyond Biology. Test screen readers and physical phones.
+1. The Biology arc has distinct episodes and moves, but persistent story consequences stop at the chapter boundary. Follow up on multi-chapter consequences and fighter variety. Chemistry, Physics and Maths still repeat their subject stories. Check loadout balance, screen readers and physical phones.
 2. For Blackout, start with alternate Heist layouts and different night routes. Replay day and night with fresh starts, repeat wins, losses, recovery and sound checks. For Flight and Eclipse, expand replay options after reviewing existing objectives and control modes.
 3. Test competitive and classroom play with synthetic clients, including reconnects. The 394de4f uncached classroom receipt regression remains open.
 4. Finish with a fresh-start and returning-player review across the catalogue. Record unresolved defects and separate technical evidence from any claims about enjoyment.
