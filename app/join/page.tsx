@@ -273,8 +273,14 @@ export default function JoinPage() {
       answeredIdx.current = index; setResult({ ...r });
       const warning = writeAcknowledgedAnswer({ version: 1, sessionId, playerId, index, ownerId: owner, result: { ...r } });
       setReceiptNotice(warning ? cacheMessage(warning) : ''); setPhase('answered');
-    } catch (e) { if (currentConnection(connection) && activeQuestion.current === index) setErr(msg(e)); }
-    finally {
+    } catch (e) {
+      if (!currentConnection(connection) || activeQuestion.current !== index || answeredIdx.current === index) return;
+      // A duplicate confirms submission only. Never infer the original choice or score.
+      if (msg(e).trim() === 'Already answered') {
+        answeredIdx.current = index;
+        setResult(null); setPractice(null); setReceiptNotice(''); setPhase('answered');
+      } else setErr(msg(e));
+    } finally {
       if (answerInFlight.current === request && currentConnection(connection)) { answerInFlight.current = ''; setBusy(false); }
     }
   }
@@ -371,11 +377,14 @@ export default function JoinPage() {
     return (
       <Shell>
         <div className="flex-1 flex flex-col items-center justify-center text-center">
-          {result?.is_correct ? (
+          {!result ? (
+            <><H>Answer already recorded</H>
+              <p role="status" className="text-inksoft mt-2">Your result for this question is unavailable on this device.</p></>
+          ) : result.is_correct ? (
             <><div className="text-6xl mb-3">✅</div><H>Correct!</H><p className="text-berrydeep text-2xl font-bold mt-2">+{result.points}</p></>
           ) : (
             <><div className="text-6xl mb-3">❌</div><H>Not quite</H>
-              <p className="text-inksoft mt-2">Answer: <span className="text-ink font-semibold"><MathText text={q.options?.[result?.correct_index ?? -1] ?? ''} /></span></p></>
+              <p className="text-inksoft mt-2">Answer: <span className="text-ink font-semibold"><MathText text={q.options?.[result.correct_index] ?? ''} /></span></p></>
           )}
           {result && <p className="mt-3 text-sm text-inksoft">This game does not supply an explanation yet. Ask your teacher to talk through the answer.</p>}
           {result && !result.is_correct && practice?.index !== q.index && <button onClick={() => { if (currentConnection(viewConnection) && activeQuestion.current === q.index) setPractice({ index: q.index, choice: null }); }} className="mt-4 underline">Try again, unscored</button>}
