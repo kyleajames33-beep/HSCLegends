@@ -44,24 +44,23 @@ export function SoloSetup({ title, description, loading, onStart, children }: {
   );
 }
 
-export function RoundBar({ subject, label, stat, completed, total }: {
-  subject: Subject; label: string; stat: string; completed: number; total: number;
+export function RoundBar({ subject, label, stat, completed, total, children }: {
+  subject: Subject; label: string; stat: string; completed: number; total: number; children: React.ReactNode;
 }) {
   const [Icon] = subjects[subject];
   return (
-    <header className="rounded-2xl bg-linear-to-r from-[#242343] to-[#344e71] p-4 font-display font-bold text-white">
-      <div className="flex items-center gap-2 text-sm">
-        <Icon size={19} className="text-teal-200" />
-        {SUBJECTS.find(s => s.id === subject)?.label}
-        <span className="ml-auto text-teal-200 tabular-nums">{stat}</span>
+    <header className="mx-auto w-full max-w-lg overflow-hidden rounded-2xl bg-[#102039] font-display font-bold text-white">
+      {children}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 text-sm tabular-nums">
+        <span className="flex items-center gap-1.5"><Icon size={17} aria-hidden className="text-teal-200"/>
+          {SUBJECTS.find(s => s.id === subject)?.label}
+        </span>
+        <span className="text-xs">{label}</span>
+        <span className="text-teal-200">{stat}</span>
       </div>
-      <div className="mt-2 flex items-center gap-3">
-        <span className="text-xs tabular-nums">{label}</span>
-        <div className="flex flex-1 gap-1" aria-hidden>
-          {Array.from({length: total}, (_, i) => (
-            <span key={i} className={'h-2 flex-1 rounded-full transition-colors ' + (i < completed ? 'bg-amber-300' : 'bg-white/20')}/>
-          ))}
-        </div>
+      <div className="flex gap-1 px-3 pb-2" aria-hidden>
+        {Array.from({length:total}, (_,i) =>
+          <span key={i} className={'h-1 flex-1 rounded-full ' + (i<completed ? 'bg-amber-300' : 'bg-white/30')}/>)}
       </div>
     </header>
   );

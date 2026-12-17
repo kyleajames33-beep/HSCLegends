@@ -1,45 +1,47 @@
-.scene { display: block; width:100%; border-radius:16px; overflow:hidden; background:#142135; }
-.drive, .collect, .idle { transform:translate(var(--end),125px); }
-.heading, .turn { transform:scaleX(var(--direction)); }
-.steam { opacity:0; transform-box:fill-box; transform-origin:center; }
-@media (prefers-reduced-motion: no-preference) {
-  .dusk { transition:opacity 1s; }
-  .sun { transition:transform 1.4s ease-in-out; }
-  .cloud { animation: drift 16s ease-in-out infinite alternate; }
-  .drive { animation: cross 1.25s ease-in-out; }
-  .collect { animation: collect 2.1s ease-in-out; }
-  .turn { animation: turn 2.1s steps(1); }
-  .drive .wheel, .collect .wheel { animation: spin .32s linear 4; }
-  .drive .rod, .collect .rod { animation: piston .32s linear 4; }
-  .collect .wheel, .collect .rod { animation-iteration-count:6; }
-  .steam { animation: steam 1.92s ease-out infinite; }
-  .brake { animation: brake .4s ease-out; }
+.scene { display:block; width:100%; border-radius:16px; overflow:hidden; background:#142135 }
+.drive,.collect,.idle { transform:translate(var(--end),125px) }
+.heading,.turn { transform:scaleX(var(--direction)) }
+.steam,.sparks { opacity:0 }
+@media (prefers-reduced-motion:no-preference) {
+  .view { animation:light .6s ease-out }
+  .drive { animation:cross 1.1s ease-in-out }
+  .collect { animation:collect 2.1s ease-in-out }
+  .turn { animation:turn 2.1s steps(1) }
+  .drive .rod,.collect .rod { animation:piston .3s linear 4 }
+  .collect .rod { animation-iteration-count:7 }
+  .steam { animation:steam 1.8s ease-out 2 }
+  .stop { animation:stop .4s ease-out }
+  .drive .sparks,.collect .sparks,.brake { animation:sparks .52s ease-out both }
+  .route { animation:light .24s ease-out }
+  .empty { animation:approach 1s linear 3 }
 }
-@keyframes drift { to { transform:translateX(95px); } }
-@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes light { from {opacity:.5} }
+@keyframes approach { to {stroke-dashoffset:-40} }
+@keyframes sparks { from {opacity:1} to {transform:translate(-36px,-9px);opacity:0} }
 @keyframes piston {
-  0%,100% { transform:translate(3px,0); }
-  25% { transform:translate(0,3px); }
-  50% { transform:translate(-3px,0); }
-  75% { transform:translate(0,-3px); }
+  0%,100% { transform:translate(3px,0) }
+  25% { transform:translate(0,3px) }
+  50% { transform:translate(-3px,0) }
+  75% { transform:translate(0,-3px) }
 }
 @keyframes steam {
-  0% { opacity:.84; transform:translate(0,0) scale(.5); }
-  100% { opacity:0; transform:translate(-54px,-40px) scale(2.6); }
+  from { opacity:.9; transform:scale(.6) }
+  46% {opacity:.55}
+  to { opacity:0; transform:translate(-105px,-48px) scale(2.7) }
 }
-@keyframes cross { from { transform:translate(var(--start),125px); } }
+@keyframes cross { from { transform:translate(var(--start),125px) } }
 @keyframes collect {
-  0% { transform:translate(var(--start),125px); }
-  40%,48% { transform:translate(var(--pickup),125px); }
+  0% { transform:translate(var(--start),125px) }
+  40%,48% { transform:translate(var(--pickup),125px) }
 }
-@keyframes turn { 0% { transform:scaleX(var(--approach)); } 44% { transform:scaleX(var(--direction)); } }
-@keyframes brake { 25% { transform:translateX(-7px); } 55% { transform:translateX(4px); } }
-@media (prefers-reduced-motion: no-preference) {
-  .collect .crates { animation: load 2.1s ease-out; }
-  .birds { animation: glide 13s ease-in-out infinite alternate; }
+@keyframes turn { 0% { transform:scaleX(var(--approach)) } 44% { transform:scaleX(var(--direction)) } }
+@keyframes stop { 25% { transform:translateX(-7px) } 55% { transform:translateX(4px) } }
+.stamp {
+  position:absolute; right:-4px; top:-5px; color:white; background:#195942;
+  display:grid; place-items:center; width:19px; height:19px; font-size:12px;
+  border:2px solid currentColor; border-radius:50%; font-weight:900; line-height:1;
 }
-@keyframes load {
-  0%,40% { opacity:0; transform:translateY(-14px); }
-  48%,100% { opacity:1; transform:translateY(0); }
+@media (prefers-reduced-motion:no-preference) {
+  .stamp { animation:stamp .32s ease-out }
 }
-@keyframes glide { to { transform:translate(112px, 14px); } }
+@keyframes stamp { from {opacity:0;transform:rotate(-30deg) scale(1.7)} 70% {transform:scale(.87)} }

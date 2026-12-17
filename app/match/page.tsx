@@ -10,6 +10,7 @@ import { celebrate } from '@/lib/confetti';
 import MathText from '@/components/math-text';
 import { matchPairs } from '@/lib/match-pairs';
 import Freight from './freight';
+import styles from './railway.module.css';
 import Repair from './repair';
 import { Railway } from './railway';
 
@@ -253,13 +254,12 @@ export default function MatchGame() {
   const remaining = questions.length - matched.length;
   return (
     <Shell wide>
-      <div className="max-w-md w-full mx-auto mb-2 max-[380px]:max-w-[235px]">
-        <Railway at={Math.round(3*matched.length/questions.length)}
-          previous={Math.round(3*Math.max(0,matched.length-1)/questions.length)}
-          step={matched.length} error={!!wrong}/>
-      </div>
       <RoundBar subject={questions[0].subject} label={`${remaining} left`} stat={fmt(elapsed)}
-        completed={matched.length} total={questions.length} />
+        completed={matched.length} total={questions.length}>
+        <Railway at={3*matched.length/questions.length}
+          previous={3*Math.max(0,matched.length-1)/questions.length}
+          step={Math.floor(5*matched.length/questions.length)} error={!!wrong}/>
+      </RoundBar>
       <p role="status" className="mt-3 text-center text-sm font-bold text-plumdeep">
         {wrong ? `Miss · +${WRONG_PENALTY}s` : pickedLeft !== null ? 'Choose the answer' : pickedRight !== null ? 'Choose the question' : 'Pick one card from each column'}
       </p>
@@ -323,20 +323,20 @@ function MatchCard({
   matched: boolean;
   wrong: boolean;
 }) {
-  let cls = 'lg-card border-rule';
+  let cls = 'border-2 border-[#cad4de] bg-white text-[#15283c] shadow-[0_3px_0_#cad4de]';
   if (matched) cls = 'border-2 border-leaf bg-leaf/15 text-[#26583d]';
   else if (wrong) cls = 'border-2 border-brick bg-brick/10 text-[#8d2136] motion-safe:fx-shake';
-  else if (selected) cls = 'border-2 border-plumdeep bg-plumdeep text-white shadow-md';
+  else if (selected) cls = 'border-2 border-[#102039] bg-[#1a4562] text-white shadow-[0_3px_0_#102039]';
 
   return (
     <button
       onClick={onClick}
       aria-pressed={selected}
       disabled={matched}
-      className={`min-h-14 w-full rounded-2xl px-2 md:px-3 py-2 md:py-3 text-left text-sm md:text-base font-display font-semibold leading-snug transition active:translate-y-[2px] disabled:active:translate-y-0 ${cls}`}
+      className={`relative min-h-14 w-full rounded-xl px-2 md:px-3 py-2 md:py-3 text-left text-sm md:text-base font-display font-semibold leading-snug motion-safe:transition focus-visible:outline-3 focus-visible:outline-offset-2 active:translate-y-[2px] disabled:active:translate-y-0 ${cls}`}
     >
       <span className="flex items-center gap-2">
-        {matched && <span aria-hidden>✓</span>}
+        {matched && <><span className="sr-only">Matched</span><span aria-hidden className={styles.stamp}>✓</span></>}
         <span className="min-w-0 flex-1">{children}</span>
       </span>
     </button>
@@ -347,7 +347,7 @@ function Shell({ children, wide = false }: { children: React.ReactNode; wide?: b
   return (
     <main
       className={`flex flex-1 flex-col px-3 pt-5 pb-10 w-full mx-auto ${
-        wide ? 'max-w-3xl' : 'max-w-md md:max-w-2xl'
+        wide ? 'max-w-3xl max-sm:pt-2' : 'max-w-md md:max-w-2xl'
       }`}
     >
       {children}

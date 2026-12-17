@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Delete, Orbit as OrbitIcon, Star } from 'lucide-react';
 import { accepts, balance, diagnosis, launch, missions, plan, stats, subscript, transmit, type Flight, type Ion } from '@/lib/ion-drive';
-import { Orbit } from './orbit';
+import { missionCover, Orbit } from './orbit';
 
 const primary = 'rounded-xl min-h-12 bg-teal-200 text-slate-950 font-bold px-3 shadow-[0_3px_0_#26847d] enabled:active:translate-y-0.5 disabled:opacity-50';
 const secondary = 'rounded-xl min-h-11 border border-white/30 font-bold px-2 hover:bg-white/10 enabled:active:translate-y-0.5';
@@ -173,7 +173,7 @@ export default function IonDrive({ exit }: { exit: () => void }) {
       {!run ? <>
         <h2 className="font-bold text-2xl">Choose a mission</h2>
         <p className="text-sm text-slate-100">Six formulas. Two uses per metal. Match each incoming ion with a metal and type the neutral formula. Larger balanced charges earn more power.</p>
-        {missions.map((m,i)=><button key={m.name} onClick={()=>setRun(launch(i))}
+        {missions.map((m,i)=><button key={m.name} style={{background:missionCover(i)}} onClick={()=>setRun(launch(i))}
           className="flex items-center justify-between rounded-2xl bg-white/10 border border-white/20 text-left p-3 hover:bg-white/15">
           <span><b className="block text-lg text-teal-200">{m.name}</b><span className="text-sm">{m.description}</span></span>
           <ArrowRight size={19} aria-hidden className="shrink-0"/>

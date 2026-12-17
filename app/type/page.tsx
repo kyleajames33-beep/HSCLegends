@@ -173,7 +173,7 @@ export default function TypeGame() {
     const firstScore = original.filter(item=>item.correct).length;
     return (
       <Shell>
-        <div className="mb-4"><Orbit state={score===total ? 'right' : 'idle'} progress={6} filled={Math.round(6*score/total)}/></div>
+        <div className="mb-4"><Orbit state={score===total ? 'right' : 'idle'} progress={6} cells={total} filled={score}/></div>
         <p className="text-plumdeep font-display font-bold tracking-wide text-sm">{retry ? 'PRACTICE COMPLETE' : 'TYPE IT COMPLETE'}</p>
         <h1 className="mt-2 text-6xl font-extrabold text-ink">
           {score}/{total}
@@ -219,13 +219,11 @@ export default function TypeGame() {
   const answer = q.options[q.correct_index];
   return (
     <Shell>
-      <div className="mb-2">
-        <Orbit compact progress={6*(i+Number(checked))/questions.length} filled={Math.round(6*score/questions.length)}
+      <RoundBar subject={q.subject} label={`${retry ? 'Retry' : 'Q'} ${i+1}/${questions.length}`} stat={`${score} correct`}
+        completed={i + Number(checked)} total={questions.length}>
+        <Orbit progress={6*(i+Number(checked))/questions.length} cells={questions.length} filled={score}
           state={checked ? wasCorrect?'right':'wrong':'idle'}/>
-      </div>
-      <RoundBar subject={q.subject} label={`Question ${i + 1}/${questions.length}`} stat={`${score} correct`}
-        completed={i + Number(checked)} total={questions.length} />
-
+      </RoundBar>
       {thin && i === 0 && (
         <p className="mt-2 text-xs text-inksoft">Only {questions.length} short-answer question{questions.length === 1 ? '' : 's'} for this pick.</p>
       )}
@@ -235,7 +233,7 @@ export default function TypeGame() {
       </h2>
 
       <form
-        className="mt-5"
+        className="mt-3 flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (!checked) submit();
@@ -243,7 +241,7 @@ export default function TypeGame() {
       >
         <input
           ref={inputRef}
-          aria-label="Your answer"
+          aria-label="Your answer" enterKeyHint="send"
           type="text"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -254,10 +252,10 @@ export default function TypeGame() {
           autoCapitalize="off"
           spellCheck={false}
           placeholder="Type your answer…"
-          className="w-full rounded-2xl border-2 border-rule bg-panel px-4 py-4 text-lg font-semibold text-ink placeholder:text-muted focus:border-plum focus:outline-none disabled:opacity-70"
+          className="min-w-0 flex-1 rounded-xl border-2 border-rule bg-panel px-3 py-3 text-lg font-semibold text-ink placeholder:text-muted focus:border-plum focus:outline-none disabled:opacity-70"
         />
         {!checked && (
-          <button type="submit" disabled={!typed.trim()} className="lg-btn lg-btn-primary mt-4 w-full px-4 py-4 disabled:opacity-40">
+          <button type="submit" disabled={!typed.trim()} className="lg-btn lg-btn-primary min-h-12 px-4 py-3 disabled:opacity-60">
             Submit
           </button>
         )}

@@ -1,0 +1,21 @@
+.scene { background:#12243f; border-radius:18px; overflow:hidden; margin-top:12px }
+.scene svg { width:100%; display:block }
+.bar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px; padding:9px 12px; color:#dbeafe; font-size:13px }
+.bar b { color:#ffdc8f; font-size:15px }
+.title { display:flex; gap:12px; align-items:center }
+.title svg { flex:none; width:62px; height:62px }
+.title h2 { text-transform:capitalize; font-weight:800; font-size:18px; color:#132843 }
+.title span { font-size:13px; padding:3px 7px; background:#d4f6ed; color:#084740; border-radius:8px; white-space:nowrap }
+.title p { font-size:14px; color:#42516a }
+@media (prefers-reduced-motion:no-preference) {
+  .pulse { animation:glow 1.1s ease-in-out alternate 4 }
+  .stars { animation:shimmer 1.2s ease-in-out alternate 4 }
+  .arrive { animation:light .6s ease-out }
+  .spark { animation:burst 1.1s ease-out both }
+  .scan { animation:build 1.4s ease-in-out 3 }
+}
+@keyframes glow { 50% {opacity:.5; transform:scale(1.18)} }
+@keyframes shimmer { to {opacity:.12} }
+@keyframes light { from {opacity:.4} }
+@keyframes burst { 0% {opacity:0} 20% {opacity:1} 100% {opacity:0; transform:translateY(-155px) scale(.5)} }
+@keyframes build { from {transform:translateY(-38px)} 50% {opacity:1} to {transform:translateY(38px)} }

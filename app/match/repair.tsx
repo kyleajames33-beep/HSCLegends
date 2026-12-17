@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Railway } from './railway';
+import { answerGrid } from '@/components/answer-grid';
 import MathText from '@/components/math-text';
 import AnswerTile from '@/components/answer-tile';
 import type { Question } from '@/lib/questions';
@@ -17,13 +19,17 @@ export default function Repair({ questions, exit }: { questions: Question[]; exi
   }, [index]);
 
   return <>
+    <div className="mx-auto mb-3 max-w-sm">
+      <Railway at={3*index/questions.length} previous={3*Math.max(0,index-1)/questions.length}
+        step={index} error={choice!==null && choice!==q?.correct_index}/>
+    </div>
     <p className="text-sm font-bold text-plumdeep">Second pass · No score or Spark changes</p>
     <h1 tabIndex={-1} ref={heading} className="text-2xl font-bold outline-none mt-1 mb-3">
       {q ? `Retry ${index+1} of ${questions.length}` : `${score} of ${questions.length} recovered`}
     </h1>
     {q && <>
       <p className="text-lg font-bold overflow-x-auto mb-4"><MathText text={q.stem}/></p>
-      <div className="space-y-3">
+      <div className={answerGrid(q.options)}>
         {q.options.map((option,i) => <AnswerTile key={i} index={i}
           reveal={choice === null ? null : i===q.correct_index ? 'correct' : choice===i ? 'wrong' : 'dim'}
           disabled={choice!==null}
