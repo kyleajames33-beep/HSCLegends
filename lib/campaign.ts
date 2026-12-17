@@ -60,5 +60,13 @@ export async function campaignLeaderboard(sb: SupabaseClient, subject: Subject, 
 export async function campaignDefeat(sb: SupabaseClient, subject: Subject): Promise<DefeatResult> {
   const { data, error } = await sb.rpc('campaign_defeat', { p_subject: subject });
   if (error) throw new Error(error.message);
-  return data[0] as DefeatResult;
+  // Only a confirmed win can drive the map update and subsequent loot call.
+  // Never retry an ambiguous response here. The award may already be stored.
+  const row = Array.isArray(data) && data.length === 1 ? data[0] : null;
+  if (!row || !Number.isSafeInteger(row.stage) || row.stage < 1 ||
+      !Number.isSafeInteger(row.max_hp) || row.max_hp < 1 ||
+      !Number.isSafeInteger(row.reward) || row.reward < 0) {
+    throw new Error('Check your campaign map after refreshing to see whether the win was saved.');
+  }
+  return row as DefeatResult;
 }
