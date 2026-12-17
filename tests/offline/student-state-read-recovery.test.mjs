@@ -77,7 +77,10 @@ test('ACTUAL STUDENT: a replacement connection owns busy after the failed read r
       let tree = await harness.render();
       assert.ok(elements(tree).filter((e) => e.type === 'button').every((e) => e.props.disabled), 'old completion must not release the new connection lock');
       assert.doesNotMatch(textContent(tree), /obsolete initial failure/);
-      replacement.resolve({ data: [{ session_id: 'replacement-room', player_id: 'replacement-player', status: 'active' }], error: null }); await retry;
+      const ids = operation === 'rejoin'
+        ? { session_id: 'synthetic-room-1', player_id: 'synthetic-player-1' }
+        : { session_id: 'replacement-room', player_id: 'replacement-player' };
+      replacement.resolve({ data: [{ ...ids, status: 'active' }], error: null }); await retry;
       tree = await harness.render(); assert.match(textContent(tree), /Question 1\/2/);
     } finally { harness.unmount(); }
   }
@@ -111,6 +114,48 @@ test('ACTUAL STUDENT: newest read failures after account replacement or unmount 
       const before = textContent(await harness.render());
       fail(newer, 'rejected'); await settle(); finishOld(initial, outcome); await pending;
       assert.equal(textContent(await harness.render()), before, `${operation}/${change}/${outcome}`);
+    } finally { harness.unmount(); }
+  }
+});
+
+test('rejoining a reused code or alias must match both saved IDs before connecting', async () => {
+  for (const field of ['session_id', 'player_id']) {
+    const storage = memoryStorage(); storedStudent(storage);
+    const saved = storage.getItem('legends_arena_live');
+    const sb = liveClientDouble({ status: 'active' });
+    const rpc = sb.rpc;
+    sb.rpc = async (name, args) => {
+      const response = await rpc(name, args);
+      if (name === 'live_rejoin') response.data[0][field] = 'different-id';
+      return response;
+    };
+    const harness = pageHarness('app/join/page.tsx', sb, storage);
+    try {
+      await connect(await harness.render(), 'rejoin');
+      assert.deepEqual(sb.calls.map(c => c.name), ['live_rejoin']);
+      assert.match(textContent(await harness.render()), /does not match your saved game/);
+      assert.equal(storage.getItem('legends_arena_live'), saved);
+      sb.rpc = rpc;
+      await connect(await harness.render(), 'rejoin');
+      assert.match(textContent(await harness.render()), /Question 1\/2/);
+    } finally { harness.unmount(); }
+  }
+});
+
+test('finishing clears only the matching saved game, preserving a different tab’s rejoin offer', async () => {
+  for (const field of ['room', 'player', null]) {
+    const storage = memoryStorage(); storedStudent(storage);
+    const sb = liveClientDouble({ status: 'active' });
+    const harness = pageHarness('app/join/page.tsx', sb, storage);
+    try {
+      await connect(await harness.render(), 'rejoin');
+      const key = 'legends_arena_live';
+      const replacement = JSON.stringify({ ...JSON.parse(storage.getItem(key)), [field]: 'different-id' });
+      if (field) storage.setItem(key, replacement);
+      sb.state.status = 'complete';
+      const refresh = elements(await harness.render()).find(e => e.type === 'button' && textContent(e) === 'Refresh game state');
+      await refresh.props.onClick();
+      assert.equal(storage.getItem(key), field ? replacement : null);
     } finally { harness.unmount(); }
   }
 });

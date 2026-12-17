@@ -52,6 +52,8 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   const [deck,setDeck] = useState<BattleQuestion[]>([]);
   const [practice,setPractice] = useState(false);
   const run = useRef(0);
+  const submittedAttempt = useRef(-1);
+  const [mapRevision, setMapRevision] = useState(0);
   useEffect(() => () => { run.current++; }, []);
   const [victory, setVictory] = useState<DefeatResult | null>(null);
   const [loot, setLoot] = useState<PullCard | null>(null);
@@ -66,7 +68,7 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
     let live = true;
     getCampaign(sb).then(rows => { if (live) setBosses(rows); }).catch(e => { if (live) setErr(msg(e)); });
     return () => { live = false; };
-  }, [sb, user]);
+  }, [sb, user, mapRevision]);
 
   // Remember the player's chosen fighter character.
   useEffect(() => {
@@ -109,7 +111,8 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   }
 
   async function onBossDefeated(elapsed: number) {
-    if (!active) return;
+    if (!active || submittedAttempt.current >= attempt) return;
+    submittedAttempt.current = attempt;
     const subj = active.subject;
     const clearMs = elapsed * 1000;
     const clearedStage = active.stage;
@@ -136,6 +139,12 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   }
 
   function toMap() {
+    // A lost response may hide a committed win. Read the map again without
+    // replaying the award or offering a stale stage while the read is pending.
+    if (!practice && submittedAttempt.current === attempt && !victory) {
+      setBosses([]);
+      setMapRevision(n => n + 1);
+    }
     run.current++; setBusy(false); setPractice(false);
     setActive(null); setVictory(null); setDeck([]); setErr('');
   }

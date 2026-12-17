@@ -103,6 +103,10 @@ export default function JoinPage() {
       const r = await liveRejoin(sb, s.code, s.alias);
       if (!currentRequest(epoch, owner)) return;
       if (!r) throw new Error('Could not find your player in that game.');
+      // A code and alias can be reused. Check continuity before starting presence.
+      if (r.session_id !== s.room || r.player_id !== s.player) {
+        throw new Error('This player or room does not match your saved game. Check the code with your teacher.');
+      }
       setAlias(s.alias); setCode(s.code);
       connect(r.session_id, r.player_id, epoch, owner);
       const request = loadState(r.session_id, r.player_id, epoch, owner); stateVersion = loadVersion.current;
@@ -224,7 +228,9 @@ export default function JoinPage() {
       catch (e) { setBusy(false); throw e; }
       setMe(standing);
       setPhase('complete'); setBusy(false);
-      clearArenaSession('live'); // nothing to rejoin
+      // Another tab may have saved a newer game while results were loading.
+      const saved = loadArenaSession('live');
+      if (saved?.room === sid && saved.player === pid) clearArenaSession('live');
       return;
     }
     if (lq.status === 'lobby') { setPhase('lobby'); return; }

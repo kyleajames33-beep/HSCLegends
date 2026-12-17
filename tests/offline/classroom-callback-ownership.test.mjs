@@ -10,7 +10,13 @@ const firstAnswer = (tree) => elements(tree).find((node) => node.type === 'Answe
 const store = (storage) => storage.setItem('legends_arena_live', JSON.stringify({ code: 'LAB001', room: 'synthetic-room-1', player: 'synthetic-player-1', alias: 'Test Finch', ts: Date.now() }));
 async function connect(page) {
   const rejoin = elements(await page.render()).find((node) => node.type === 'button' && /Rejoin game/.test(textContent(node)));
-  assert.ok(rejoin); await rejoin.props.onClick(); return { rejoin, tree: await page.render() };
+  // A different room requires an explicit new join. Keep the form handler for replacement tests.
+  const inputs = elements(await page.render()).filter(node => node.type === 'input');
+  inputs[0].props.onChange({ target: { value: 'LAB002' } });
+  inputs[1].props.onChange({ target: { value: 'Test Finch' } });
+  const form = elements(await page.render()).find(node => node.type === 'form');
+  const joinOther = () => form.props.onSubmit({ preventDefault() {} });
+  assert.ok(rejoin); await rejoin.props.onClick(); return { rejoin, joinOther, tree: await page.render() };
 }
 
 // Fixture-only response switching; there is no server ownership or receipt API.
@@ -45,11 +51,11 @@ test('ACTUAL RECOVERY: refresh remains available while an answer hangs, and late
 test('ACTUAL CALLBACK OWNERSHIP: retained answer and refresh callbacks cannot adopt a replacement connection', async () => {
   for (const target of ['different-room', 'same-room-new-generation']) {
     const storage = memoryStorage(); store(storage); const sb = liveClientDouble({ status: 'active' }); const rpc = sb.rpc;
-    let joins = 0; const mutations = []; const reads = [];
+    const mutations = []; const reads = [];
     sb.rpc = async (name, args) => {
-      if (name === 'live_rejoin') {
-        const response = await rpc(name, args); joins++;
-        if (joins > 1 && target === 'different-room') Object.assign(response.data[0], { session_id: 'replacement-room', player_id: 'replacement-player' });
+      if (name === 'join_game') {
+        const response = await rpc(name, args);
+        Object.assign(response.data[0], { session_id: 'replacement-room', player_id: 'replacement-player' });
         return response;
       }
       if (name === 'get_live_question') {
@@ -61,9 +67,9 @@ test('ACTUAL CALLBACK OWNERSHIP: retained answer and refresh callbacks cannot ad
     };
     const page = pageHarness('app/join/page.tsx', sb, storage, { user: { id: 'same-student' }, loading: false });
     try {
-      const { tree, rejoin } = await connect(page);
+      const { tree, rejoin, joinOther } = await connect(page);
       const oldAnswer = firstAnswer(tree); const oldRefresh = button(tree, 'Refresh game state');
-      await rejoin.props.onClick(); const replacement = await page.render();
+      await (target === 'different-room' ? joinOther() : rejoin.props.onClick()); const replacement = await page.render();
       assert.match(textContent(replacement), /Question 1\/2/);
       const before = { mutations: mutations.length, reads: reads.length, text: textContent(replacement) };
       await oldAnswer.props.onClick(); await oldRefresh.props.onClick(); await settle();
@@ -96,11 +102,11 @@ test('ACTUAL CALLBACK OWNERSHIP: retained buttons do not issue requests after ac
 test('ACTUAL CALLBACK OWNERSHIP: a held refresh settles only for its originating connection', async () => {
   for (const outcome of ['success', 'error']) {
     const storage = memoryStorage(); store(storage); const sb = liveClientDouble({ status: 'active' }); const rpc = sb.rpc;
-    const held = deferred(); let joins = 0; let holdRead = false;
+    const held = deferred(); let holdRead = false;
     sb.rpc = async (name, args) => {
-      if (name === 'live_rejoin') {
+      if (name === 'join_game') {
         const response = await rpc(name, args);
-        if (++joins > 1) Object.assign(response.data[0], { session_id: 'room-B', player_id: 'player-B' });
+        Object.assign(response.data[0], { session_id: 'room-B', player_id: 'player-B' });
         return response;
       }
       if (name === 'get_live_question' && args.p_session_id === 'synthetic-room-1' && holdRead) return held.promise;
@@ -110,9 +116,9 @@ test('ACTUAL CALLBACK OWNERSHIP: a held refresh settles only for its originating
     };
     const page = pageHarness('app/join/page.tsx', sb, storage);
     try {
-      const { tree, rejoin } = await connect(page); holdRead = true;
+      const { tree, joinOther } = await connect(page); holdRead = true;
       const request = button(tree, 'Refresh game state').props.onClick(); await settle();
-      await rejoin.props.onClick(); const text = textContent(await page.render()); assert.match(text, /Current room-B/);
+      await joinOther(); const text = textContent(await page.render()); assert.match(text, /Current room-B/);
       if (outcome === 'error') held.reject(new Error('old refresh failed'));
       else { const response = await rpc('get_live_question', { p_session_id: 'synthetic-room-1' }); response.data[0].status = 'complete'; held.resolve(response); }
       await request; await settle();
