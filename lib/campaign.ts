@@ -63,9 +63,10 @@ export async function campaignDefeat(sb: SupabaseClient, subject: Subject): Prom
   // Only a confirmed win can drive the map update and subsequent loot call.
   // Never retry an ambiguous response here. The award may already be stored.
   const row = Array.isArray(data) && data.length === 1 ? data[0] : null;
-  if (!row || !Number.isSafeInteger(row.stage) || row.stage < 1 ||
+  // campaign_defeat advances beyond the initial stage and credits positive Sparks.
+  if (!row || !Number.isSafeInteger(row.stage) || row.stage < 2 ||
       !Number.isSafeInteger(row.max_hp) || row.max_hp < 1 ||
-      !Number.isSafeInteger(row.reward) || row.reward < 0) {
+      !Number.isSafeInteger(row.reward) || row.reward < 1) {
     throw new Error('Check your campaign map after refreshing to see whether the win was saved.');
   }
   return row as DefeatResult;

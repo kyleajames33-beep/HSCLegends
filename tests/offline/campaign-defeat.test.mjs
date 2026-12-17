@@ -31,3 +31,12 @@ test('campaign defeat surfaces RPC errors without submitting the win twice', asy
   await assert.rejects(campaignDefeat(sb, 'biology'), /Offline/);
   assert.equal(calls, 1);
 });
+
+test('an initial stage or zero reward cannot confirm a campaign unlock', async () => {
+  for (const row of [{ ...valid, stage: 1 }, { ...valid, reward: 0 }]) {
+    let calls = 0;
+    const sb = { rpc: async () => { calls++; return { data: [row], error: null }; } };
+    await assert.rejects(campaignDefeat(sb, 'biology'), /Check your campaign map/);
+    assert.equal(calls, 1);
+  }
+});
