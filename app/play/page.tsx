@@ -65,6 +65,7 @@ export default function QuickGame() {
   const [total, setTotal] = useState(10);
   const [sel, setSel] = useState<Sel | null>(null);
   const [result, setResult] = useState<QuickResult | null>(null);
+  const [sparks, setSparks] = useState<number | 'pending' | 'unconfirmed'>('pending');
   const [dailyCounted, setDailyCounted] = useState(true);
   const [saveErr, setSaveErr] = useState('');
   const [err, setErr] = useState('');
@@ -158,6 +159,7 @@ export default function QuickGame() {
     if (!owner || owner.id !== accountId || owner.id !== round?.id) return;
     clearGuestRetry();
     setSaveErr('');
+    setSparks('pending');
     try {
       // Whether this round earns Sparks/quest credit. Daily replays that don't re-count
       // must not re-credit, or students could farm Sparks by replaying the daily quiz.
@@ -175,11 +177,7 @@ export default function QuickGame() {
         if (session.current !== owner) return;
         if (roundOwner.current === round) setResult(r);
       }
-      // Earn Sparks for the round (+ any Double Sparks bonus) + advance the daily-quiz quest.
-      if (earns) {
-        sb.rpc('credit_coins', { p_amount: correct * 2 + 5 + bonusSparks, p_reason: 'quick_game', p_meta: null }).then(undefined, () => {});
-        if (daily) sb.rpc('increment_quest', { p_metric: 'daily_quiz', p_amount: 1 }).then(undefined, () => {});
-      }
+      if (!earns) return;
     } catch (e) {
       if (session.current === owner && roundOwner.current === round) {
         if (guestRound.current) {
@@ -192,6 +190,23 @@ export default function QuickGame() {
         }
         setSaveErr(e instanceof Error ? e.message : 'Could not save.');
       }
+      return;
+    }
+
+    // The score is saved. An uncertain credit must never offer a score retry.
+    if (daily) void Promise.resolve().then(() => {
+      if (session.current === owner) return sb.rpc('increment_quest', { p_metric: 'daily_quiz', p_amount: 1 });
+    }).catch(() => {});
+    const amount = correct * 2 + 5 + bonusSparks;
+    let confirmed = false;
+    try {
+      const { data, error } = await sb.rpc('credit_coins', { p_amount: amount, p_reason: 'quick_game', p_meta: null });
+      // credit_coins returns the updated balance. A missing response proves nothing.
+      confirmed = !error && ((typeof data === 'number' && Number.isSafeInteger(data) && data >= 0)
+        || (typeof data === 'string' && /^\d+$/.test(data)));
+    } catch { /* A lost response may follow a committed credit. Never replay it. */ }
+    if (session.current === owner && roundOwner.current === round) {
+      setSparks(confirmed ? amount : 'unconfirmed');
     }
   }
 
@@ -406,9 +421,11 @@ export default function QuickGame() {
         {result ? (
           <div className="lg-pop lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
             <div className="text-leaf font-display font-extrabold text-lg">+<CountUp to={result.xp_awarded} /> XP</div>
-            {(!daily || dailyCounted) && (
-              <div className="text-golddeep font-display font-extrabold text-sm mt-0.5">+<CountUp to={score * 2 + 5 + bonusSparks} /> ✨ Sparks</div>
-            )}
+            {(!daily || dailyCounted) && <div role="status" className="text-sm mt-0.5">
+              {typeof sparks === 'number' ? (
+                <span className="text-golddeep font-display font-extrabold">+<CountUp to={sparks} /> ✨ Sparks</span>
+              ) : sparks === 'pending' ? 'Confirming Sparks…' : 'Sparks could not be confirmed. Check your wallet.'}
+            </div>}
             {maxCombo >= 3 && (
               <div className="lg-pop text-coraldeep font-display font-bold text-sm">🔥 {maxCombo} best streak this round</div>
             )}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { elements, loadSourceModule, memoryStorage, pageHarness, textContent } from '../support/source-harness.mjs';
 
-function quiz(storage, signedIn, search = '', counted = false, saveGate, tab = memoryStorage()) {
+function quiz(storage, signedIn, search = '', counted = false, saveGate, tab = memoryStorage(), credit = () => ({ data: 100, error: null })) {
   const calls = [];
   const sb = { async rpc(name, args) {
     calls.push({ name, args });
@@ -11,6 +11,7 @@ function quiz(storage, signedIn, search = '', counted = false, saveGate, tab = m
       stem: 'Test question', options: ['A', 'B'], correct_index: 0,
     }] };
     if (name === 'get_subject_leaderboard') return { data: [] };
+    if (name === 'credit_coins') return credit();
     if (saveGate && name.startsWith('record_')) await saveGate;
     return { data: [{ counted, streak: 1, xp_awarded: counted ? 10 : 0 }] };
   } };
@@ -67,10 +68,45 @@ for (const [mode, counted, expected] of [
     assert.deepEqual(writes.map(c => c.name), expected);
     assert.deepEqual({ ...writes[0].args }, { p_subject: 'chemistry', p_year: 12, p_correct: 1, p_total: 1 });
     if (mode === 'daily replay') assert.match(textContent(tree), /Already done today/);
+    if (mode === 'daily replay') assert.doesNotMatch(textContent(tree), /Sparks/);
+    else assert.match(textContent(tree), /✨ Sparks/);
     page.unmount();
     const again = quiz(storage, true);
     await again.render();
     assert.equal(again.calls.length, 0);
+  });
+}
+
+for (const daily of [false, true]) {
+  test((daily ? 'daily' : 'quick') + ' reward confirmation never replays a saved score', async () => {
+    for (const reply of [{ data: 100, error: { message: 'denied' } }, { data: null }, { data: false }, new Error('offline'), { data: '100' }]) {
+      let settle;
+      const credit = () => new Promise((resolve, reject) => {
+        settle = () => reply instanceof Error ? reject(reply) : resolve(reply);
+      });
+      const tab = memoryStorage();
+      const page = quiz(await finishGuest(daily), true, '', true, undefined, tab, credit);
+      await page.render();
+      await new Promise(resolve => setImmediate(resolve));
+      const pending = textContent(await page.render());
+      assert.match(pending, /Confirming Sparks/);
+      assert.doesNotMatch(pending, /✨ Sparks/);
+      settle();
+      await new Promise(resolve => setImmediate(resolve));
+      const done = textContent(await page.render());
+      assert.match(done, /XP/);
+      assert.doesNotMatch(done, /Try again|Confirming Sparks/);
+      if (reply.data === '100') assert.match(done, /✨ Sparks/);
+      else {
+        assert.match(done, /Sparks could not be confirmed/);
+        assert.doesNotMatch(done, /✨ Sparks/);
+      }
+      assert.equal(tab.getItem('legends_failed_guest_save'), null);
+      assert.equal(page.calls.filter(c => c.name.startsWith('record_')).length, 1);
+      assert.equal(page.calls.filter(c => c.name === 'credit_coins').length, 1);
+      assert.equal(page.calls.filter(c => c.name === 'increment_quest').length, daily ? 1 : 0);
+      page.unmount();
+    }
   });
 }
 
