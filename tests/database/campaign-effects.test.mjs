@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { createClient } from '@supabase/supabase-js';
 import { elements, loadSourceModule, pageHarness, textContent } from '../support/source-harness.mjs';
+import { mountRecharge } from '../support/recharge-harness.mjs';
 import { issueDeal } from './campaign-dealer.mjs';
 import { recordAnswer, recordMove } from './campaign-verifier.mjs';
 
@@ -488,4 +489,49 @@ test('issued module determines the attack pattern and cannot be replaced on a mo
   // Module 5 Claw deals 16, leaving 2 damage to dodge after Brace.
   // The old fixed chapter 1 Bubble jet deals 12 and disallows evasion here.
   assert.equal(await recordMove(db,owner,key,1,guard), 'no victory');
+});
+
+test('Recharge recovers a committed miss and then awards only the second correct pick', async () => {
+  await stock();
+  const deal = await issue();
+  const attempts = [], results = [], exits = [];
+  const props = {
+    cards:deal.deck, index:0, title:'Heredity', gain:1, last:false, second:false,
+    onAnswer:(right, picked) => results.push([right,picked]),
+    onClose:(answered, more) => exits.push([answered,more]),
+    issued:{
+      attemptId:deal.id, subject:deal.subject, moduleCode:deal.moduleCode, turn:1,
+      onLeave:() => assert.fail('unexpected exit'),
+      submit:async (key, input) => {
+        attempts.push([key,input]);
+        const result = await recordAnswer(db,owner,key,input);
+        if (attempts.length === 1) throw new Error('lost after commit');
+        return result;
+      },
+    },
+  };
+  const sheet = mountRecharge(props);
+  const click = label => elements(sheet.render()).find(x =>
+    x.type === 'button' && textContent(x).includes(label)).props.onClick();
+  assert.doesNotMatch(JSON.stringify(deal.deck), /correct_index|explanation/);
+  await click('Option B');
+  assert.match(textContent(sheet.render()), /Retry answer/);
+  assert.deepEqual(results, []);
+  await click('Retry answer');
+  assert.deepEqual(attempts[0], attempts[1]);
+  assert.match(textContent(sheet.render()), /Miss · No energy/);
+  assert.doesNotMatch(textContent(sheet.render()), /Answer ·|private/);
+  await click('Continue');
+  sheet.render({...props,index:1,second:true,last:true});
+  await click('Option B');
+  assert.match(textContent(sheet.render()), /Correct · \+1 energy/);
+  await click('Return to game');
+  assert.deepEqual(results, [[false,1],[true,1]]);
+  assert.deepEqual(exits, [[true,true],[true,false]]);
+  assert.deepEqual((await db.query(
+    'select slot,correct from private.campaign_answers where attempt_id=$1 order by slot', [deal.id]
+  )).rows, [{slot:1,correct:false},{slot:2,correct:true}]);
+  // Initial energy 2 plus exactly one correct answer powers a 3-cost nova.
+  assert.equal(await fire(deal.id,1,2,'nova'), 'no victory');
+  sheet.unmount();
 });
