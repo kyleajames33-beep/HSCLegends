@@ -96,6 +96,7 @@ export function pageHarness(path, sb, storage = memoryStorage(), auth = { user: 
     '@/components/answer-tile': { default: 'AnswerTile' },
     '@/components/math-text': { default: ({ text }) => text },
     '@/components/avatar': { default: 'Avatar' },
+    ...options.dependencies,
   };
   const Page = loadSourceModule(path, dependencies, globals).default;
   return {
