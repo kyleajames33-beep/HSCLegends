@@ -3,6 +3,7 @@
 create table private.campaign_decks (
   subject text not null, module_code text not null check (btrim(module_code) <> ''),
   stage integer not null check (stage > 0), deck jsonb not null,
+  start_offset integer not null default 0 check (start_offset >= 0 and start_offset < jsonb_array_length(deck)),
   primary key (subject, module_code, stage)
 );
 alter table private.campaign_attempts

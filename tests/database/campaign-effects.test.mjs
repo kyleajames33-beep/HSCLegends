@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createClient } from '@supabase/supabase-js';
 import { elements, loadSourceModule, pageHarness, textContent } from '../support/source-harness.mjs';
 import { mountRecharge } from '../support/recharge-harness.mjs';
+import { encounter } from '../support/battle-harness.mjs';
 import { issueDeal } from './campaign-dealer.mjs';
 import { recordAnswer, recordMove } from './campaign-verifier.mjs';
 
@@ -238,7 +239,7 @@ test('deal retries preserve one snapshot without disclosing keys or taking clien
   assert.equal((await db.query('select count(*)::int as n from private.campaign_attempts')).rows[0].n, 1);
   for (const delta of [{fighter:'zombie'}, {subject:'chemistry'}, {weapon:'hammer'},
     {path:'fury'}, {talent:'flare'}]) await assert.rejects(issue(delta), /Deal changed/);
-  for (const delta of [{stage:2}, {deck:cards}, {mastered:true}, {practice:true}, {user_id:other},
+  for (const delta of [{stage:2}, {deck:cards}, {startOffset:1}, {start_offset:1}, {mastered:true}, {practice:true}, {user_id:other},
     {talent:'constructor'}, {path:['balance']}, {fighter:'unknown'}]) {
     await assert.rejects(issue(delta), /Invalid deal/);
   }
@@ -281,6 +282,69 @@ const submit = (key, turn, slot, card, pick) => recordAnswer(db, owner, key,
   { ...scope, turn, slot, id:card.id, choice:pick });
 const fire = (key, turn, answerCount, skill = 'guard') => recordMove(db, owner, key, turn,
   { ...scope, skill, target:'core', answerCount });
+
+test('only a trusted start can rotate the display and answer keys, once per deal', async () => {
+  await stock();
+  const setStart = offset => db.query(`update private.campaign_decks set start_offset=$1
+    where subject='biology' and module_code='module-5' and stage=1`, [offset]);
+  await assert.rejects(setStart(1), {code:'42501'});
+  await db.exec('reset role');
+  for (const offset of [-1, cards.length]) await assert.rejects(setStart(offset), {code:'23514'});
+  await assert.rejects(setStart(null), {code:'23502'});
+  await setStart(cards.length - 1);
+  await dealer();
+  const deal = await issue();
+  const expected = [cards[4], ...cards.slice(0,4)];
+  assert.deepEqual(deal.deck, expected.map(({id,stem,options}) => ({id,stem,options})));
+  assert.deepEqual((await db.query('select deck from private.campaign_attempts where attempt_id=$1',
+    [deal.id])).rows[0].deck, expected);
+  await db.exec('reset role');
+  await setStart(1);
+  await dealer();
+  assert.deepEqual(await issue(), deal);
+  assert.equal((await issue({request:id(11)})).deck[0].id, 'q1');
+  await assert.rejects(submit(deal.id,1,1,cards[0],0), /Invalid recharge/);
+  assert.deepEqual(await submit(deal.id,1,1,cards[4],0), {correct:true});
+  assert.deepEqual(await submit(deal.id,1,2,cards[0],1), {correct:false});
+  assert.equal(await fire(deal.id,1,2,'nova'), 'no victory');
+  assert.deepEqual(await submit(deal.id,2,1,cards[1],1), {correct:true});
+});
+
+test('Battle submits the rotated deal across a turn boundary without local progress', async () => {
+  await stock(cards.map(card => ({...card, options:['Alpha','Beta']})));
+  await db.exec(`reset role; update private.campaign_decks set start_offset=4`);
+  await dealer();
+  const deal = await issue();
+  const {render, button, attack, storage} = encounter({
+    chapter:'Biology', exit:()=>{}, issued:{...deal, submit:(key,input)=>recordAnswer(db,owner,key,input)},
+  });
+  button('Recharge')();
+  assert.match(textContent(render()), /Question 4/);
+  const tap = button('Beta');
+  await Promise.all([tap(),tap()]);
+  assert.match(textContent(render()), /Miss/);
+  button('Continue')();
+  assert.match(textContent(render()), /Question 0/);
+  await button('Alpha')();
+  button('Return to game')();
+  assert.equal(elements(render()).find(x=>x.type==='Energy').props.value, 3);
+  button('Supernova')();
+  attack();
+  // The transport for moves is still manual. Replay exactly the visible action.
+  assert.equal(await fire(deal.id,1,2,'nova'), 'no victory');
+  button('Next turn')();
+  button('Recharge')();
+  assert.match(textContent(render()), /Question 1/);
+  await button('Beta')();
+  assert.match(textContent(render()), /Correct/);
+  assert.deepEqual((await db.query(`select turn,slot,card_id,correct from private.campaign_answers
+    where attempt_id=$1 order by turn,slot`,[deal.id])).rows, [
+    {turn:1,slot:1,card_id:'q4',correct:false},
+    {turn:1,slot:2,card_id:'q0',correct:true},
+    {turn:2,slot:1,card_id:'q1',correct:true},
+  ]);
+  assert.deepEqual(storage, []);
+});
 
 async function playTurn(key, turn, answers, skill) {
   for (const [i,answer] of answers.entries()) {

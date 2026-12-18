@@ -35,12 +35,31 @@ function Health({ label, hp, max }: { label: string; hp: number; max: number }) 
   </div>;
 }
 
-export default function Battle({ moduleCode, saving, boss, deck:sample, chapter, fighter, practice, exit, retry, record, win, rewards, nextChapter }: {
-  moduleCode?:string; saving:boolean; boss: CampaignBoss; deck: BattleQuestion[]; chapter: string; fighter: FighterId; practice: boolean;
-  exit: () => void; retry: () => void; record: (question: BattleQuestion, correct: boolean) => void;
+type IssuedSheet = Extract<Parameters<typeof Recharge>[0], { issued: object }>;
+type IssuedDeal = {
+  id: string; moduleCode: string; subject: CampaignBoss['subject']; stage: number;
+  fighter: FighterId; loadout: Loadout & { mastered: boolean; talent: Talent | null };
+  deck: IssuedSheet['cards']; submit: IssuedSheet['issued']['submit'];
+};
+type BattleProps = { chapter: string; exit: () => void } & ({ issued: IssuedDeal } | {
+  issued?: never;
+  moduleCode?:string; saving:boolean; boss: CampaignBoss; deck: BattleQuestion[]; fighter: FighterId; practice: boolean;
+  retry: () => void; record: (question: BattleQuestion, correct: boolean) => void;
   win: (seconds: number) => void; rewards: React.ReactNode; nextChapter:React.ReactNode;
-}) {
-  const { subject, max_hp: max } = boss;
+});
+
+export default function Battle(props: BattleProps) {
+  return <Encounter key={props.issued?.id} {...props}/>;
+}
+
+const noLocalCards: BattleQuestion[] = [];
+function Encounter(props: BattleProps) {
+  const { chapter, exit, issued } = props;
+  const local = props.issued ? undefined : props;
+  const { moduleCode, fighter } = props.issued ? props.issued : props;
+  const { subject, stage } = props.issued ? props.issued : props.boss;
+  const max = props.issued ? stage * 100 : props.boss.max_hp;
+  const { deck:sample = noLocalCards, saving=false, practice=false, win } = local ?? {};
   const cues=useCues();
   const chapterIndex=Number(moduleCode?.split('-')[1])-1;
   const level=levels[chapterIndex]??levels[0];
@@ -60,7 +79,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   const [visits,showVisits]=useState<string[]>([]);
   const [clears,showClears]=useState<string[]>([]);
   const [legacy,loadLegacy]=useState(fresh);
-  const [talent,equipTalent]=useState<Talent>();
+  const [talent,equipTalent]=useState<Talent | undefined>(issued?.loadout.talent ?? undefined);
   const [armed,arm]=useState(false);
   const [spent,spend]=useState(false);
   const [mastered,setMastered]=useState<Weapon[]>([]);
@@ -70,10 +89,13 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   const [answers,logAnswer]=useState<boolean[]>([]);
   const [reviewed,advance]=useState(0);
   const [tactic,chooseTactic]=useState<Tactic>('breach');
-  const stops=useMemo(()=>lessonStops(sample),[sample]);
-  const deck=useMemo(()=>routeFrom(sample,start),[sample,start]);
+  const stops=useMemo(()=>issued ? [] : lessonStops(sample),[sample,issued]);
+  // The dealer has already rotated the deck. A second rotation changes the graded slot.
+  const deck=useMemo(()=>issued ? noLocalCards : routeFrom(sample,start),[sample,start,issued]);
+  const count=issued ? issued.deck.length : deck.length;
   const firstPass=answers.filter(Boolean).length;
-  const [state,setState] = useState<Stats>({ subject, chapter:chapterIndex+1, gear:{...standard,primed:false,landed:false}, hp:100, enemy:max, energy:2, streak:0, round:1 });
+  const { weapon, path } = issued?.loadout ?? standard;
+  const [state,setState] = useState<Stats>({ subject, chapter:chapterIndex+1, gear:{weapon,path,primed:false,landed:false}, hp:100, enemy:max, energy:2, streak:0, round:1 });
   const gear=state.gear!;
   const item=arsenal[gear.weapon];
   const mastery=earned(gear,firstPass,state.enemy===0)&&!mastered.includes(gear.weapon);
@@ -88,7 +110,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   const [rank,setRank]=useState(0);
   const unlocked=useRef(false);
   const badge='campaign.trail.v1.'+subject;
-  const [phase,setPhase] = useState<'intro'|'relay'|'training'|'armoury'|'trail'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>('intro');
+  const [phase,setPhase] = useState<'intro'|'relay'|'training'|'armoury'|'trail'|'play'|'aim'|'defend'|'strike'|'reply'|'report'|'end'>(issued ? 'play' : 'intro');
   const [exchange,setExchange] = useState<Exchange | null>(null);
   const [index,setIndex] = useState(0);
   const forecast=useRef<HTMLDialogElement>(null);
@@ -119,6 +141,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   function unavailable(){markFailure(true);}
 
   useEffect(()=>{
+    if (issued) return;
     function load(){
       const saved=readLegacy(heroKey);
       loadLegacy(saved);
@@ -135,7 +158,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
       } catch { /* Optional device-only unlock. */ }
     }
     load();
-  },[badge,gearKey,heroKey,chapterKey,atlas,relayKey]);
+  },[issued,badge,gearKey,heroKey,chapterKey,atlas,relayKey]);
 
   useEffect(() => {
     if (!playing || !exchange) return;
@@ -154,7 +177,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   }, [phase, playing, exchange, canDodge]);
 
   useEffect(() => {
-    if (phase !== 'report' || !won || resolved.current) return;
+    if (!win || phase !== 'report' || !won || resolved.current) return;
     resolved.current = true;
     try {
       if(moduleCode)stamp(atlas,moduleCode);
@@ -236,10 +259,10 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
   const power = preview?.dealt ?? 0;
   const incoming = preview?.received ?? 0;
   const empty = state.energy === 0;
-  const originalIndex=(index+start)%deck.length;
+  const originalIndex=(index+start)%count;
   const stop=stops.find(point=>originalIndex>=point.start&&originalIndex<point.start+point.count)!;
-  const rechargeTitle=stop.label+' · '+(originalIndex-stop.start+1)+'/'+stop.count+
-    (index>=deck.length?' · Repeat':' · '+(index+1)+'/'+deck.length+' in set');
+  const rechargeTitle=(issued ? chapter : stop.label+' · '+(originalIndex-stop.start+1)+'/'+stop.count)+
+    (index>=count?' · Repeat':' · '+(index+1)+'/'+count+' in set');
   const shifting=phase==='report'&&storyBeat&&!finished;
   const form=shifting?tactic:state.tactic;
   const nextAttack=shifting?intent({...state,tactic},max):attack;
@@ -281,7 +304,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
       <div className={s.hud}>
         <div className={s.header}>
           <button onClick={exit} disabled={playing || saving}>← Map</button>
-          <span>{practice ? 'Practice' : 'Stage '+boss.stage} · Turn {shown}</span>
+          <span>{practice ? 'Practice' : 'Stage '+stage} · Turn {shown}</span>
           {cues.control}<FullScreen/>
         </div>
         <div className={s.meters}>
@@ -307,7 +330,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
           </div>}
           <BossArt subject={subject} frac={shownEnemy/max} defeated={!shownEnemy}
             pose={hurt ? 'hurt' : phase === 'reply' ? 'attack' : undefined}/>
-          {phase==='play' && skill!=='guard' && <button className={s.lock} aria-label="Aim for a critical hit" onClick={aim}>
+          {!issued && phase==='play' && skill!=='guard' && <button className={s.lock} aria-label="Aim for a critical hit" onClick={aim}>
             <i className={s.aim} data-arm={target==='arm'}/><b>Aim +25%</b>
           </button>}
           {phase==='aim' && <i className={s.aim} data-arm={target==='arm'}>
@@ -443,7 +466,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
               if (finished) {
                 if(unlocked.current)setRank(rift?2:Math.max(rank,1));
                 if(saveFailed.current)unavailable();
-                showClears(readStamps(atlas));
+                if (!issued) showClears(readStamps(atlas));
                 setPhase('end');
                 return;
               }
@@ -459,6 +482,7 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
           <div className={s.kicker}>{chapter}</div>
           <h2>{won ? 'Mission complete' : 'Mission failed'}</h2>
           <p>{shown} turns · {correct}/{index} correct{practice && ' · Practice only'}</p>
+          {issued ? <p>Battle simulation · No progress saved</p> : <>
           {won&&state.circuit&&<p className={s.combo} data-on="true">
             {episode?.[state.circuit]??(state.circuit==='sun'?'The beacon lights the route home.':'The gate opens for the last survivors.')} {prism?'Prism active.':
               routes.includes(state.circuit==='sun'?'moon':'sun')&&!storageFailed?'Prism unlocked. Both effects apply on future relay runs.':
@@ -470,8 +494,9 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
           {rewardsEarned.length>0&&<p className={s.combo} data-on="true">Rank {promotion.skills.length+1} · {rewardsEarned.map(id=>talents[id].name).join(' + ')} unlocked. Open Fighter before your next battle.</p>}
           {storageFailed&&<small role="status">Device progress may not have saved.</small>}
           {routeButton}
-          {won&&nextChapter}
-          {won && !practice ? rewards : <button className={s.go} onClick={retry}>Try again</button>}
+          {won&&local?.nextChapter}
+          {won && !practice ? local?.rewards : <button className={s.go} onClick={local?.retry}>Try again</button>}
+          </>}
           <button onClick={exit} disabled={saving}>Back to map</button>
         </>}
       </div>
@@ -498,13 +523,17 @@ export default function Battle({ moduleCode, saving, boss, deck:sample, chapter,
       visits={visits} clears={clears} moduleCode={moduleCode} answers={answers} reviewed={reviewed}
       mark={()=>{visit(reviewQueue(answers,deck.length)[reviewed]);advance(n=>n+1);}} close={()=>showMap(false)}
       choose={phase==='intro'?offset=>{chooseStart(offset);showMap(false);}:undefined}/>}
-    {charging && <Recharge key={index} cards={deck} index={index} title={rechargeTitle} gain={1}
+    {charging && <Recharge key={index} index={index} title={rechargeTitle} gain={1}
+      {...(issued ? { cards:issued.deck, issued:{
+        attemptId:issued.id, subject, moduleCode:issued.moduleCode, turn:state.round,
+        submit:issued.submit, onLeave:exit,
+      }} : { cards:deck })}
       onAnswer={right => {
         if(right)setCorrect(c=>c+1);
-        if(index<deck.length){visit(index);logAnswer(previous=>[...previous,right]);}
+        if(local && index<deck.length){visit(index);logAnswer(previous=>[...previous,right]);}
 
         setState(prev => ({...prev, streak:right ? prev.streak+1 : 0, energy:Math.min(5,prev.energy+Number(right))}));
-        if (index<deck.length) record(deck[index],right);
+        if (local && index<deck.length) local.record(deck[index],right);
       }}
       last={used===1 || state.energy===5} second={used===1}
       onClose={(answered,more) => {

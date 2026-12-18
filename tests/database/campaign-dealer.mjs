@@ -7,6 +7,7 @@ const { FIGHTERS } = loadSourceModule('components/player-fighter.tsx', {
   './campaign-sprite': {}, 'react/jsx-runtime': {},
 });
 const { weapons, paths } = loadSourceModule('lib/campaign-gear.ts');
+const { routeFrom } = loadSourceModule('lib/campaign-route.ts');
 const { talents } = loadSourceModule('lib/campaign-legacy.ts');
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const fields = ['request', 'subject', 'moduleCode', 'fighter', 'weapon', 'path', 'talent'];
@@ -45,7 +46,7 @@ export async function issueDeal(db, actor, input) {
       return publicDeal(prior);
     }
     const { rows: [source] } = await tx.query(`
-      select d.stage, d.deck,
+      select d.stage, d.deck, d.start_offset,
         exists(select 1 from private.campaign_unlocks where user_id=$1 and subject=$2
                and earned_weapon=$3) as mastered,
         exists(select 1 from private.campaign_unlocks where user_id=$1 and subject=$2
@@ -57,10 +58,13 @@ export async function issueDeal(db, actor, input) {
       throw new Error('Deal unavailable');
     }
     const loadout = { weapon, path, mastered: source.mastered, talent };
+    // Rotate once, before snapshotting. Both the verifier and the display
+    // start at card zero, even if the source start changes before a retry.
+    const deck = routeFrom(source.deck, source.start_offset);
     const { rows: [row] } = await tx.query(`
       insert into private.campaign_attempts(user_id,subject,expected_stage,request_id,fighter,loadout,deck,module_code)
       values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
-    [actor, subject, source.stage, request, fighter, JSON.stringify(loadout), JSON.stringify(source.deck), moduleCode]);
+    [actor, subject, source.stage, request, fighter, JSON.stringify(loadout), JSON.stringify(deck), moduleCode]);
     // Reuse all verifier preconditions. Reject bad source data before commit.
     validateDeal(row, actor);
     if (row.deck.some(q => typeof q.stem !== 'string' || !q.stem.trim())) throw new Error('Invalid deck');
