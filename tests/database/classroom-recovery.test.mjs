@@ -25,6 +25,18 @@ async function read(uid, session = room, pid = player, index = 0) {
   await db.exec('set role authenticated');
   return (await db.query('select * from public.classroom_receipt_v2($1,$2,$3)', [session, pid, index])).rows;
 }
+async function submit(uid, pid, choice, index = 0, session = room) {
+  await identify(uid);
+  await db.exec('set role authenticated');
+  return (await db.query('select * from public.classroom_submit_v2($1,$2,$3,$4)',
+    [session, pid, index, choice])).rows;
+}
+async function balances() {
+  await db.exec('reset role');
+  return (await db.query(`select score, count(a.player_id)::int as receipts
+    from classroom_fixture.players p left join classroom_fixture.receipts a using(session_id, player_id)
+    where p.session_id=$1 group by p.owner_id,p.score order by p.owner_id`, [room])).rows;
+}
 async function accept(pid, index = 0, correct = false) {
   await db.exec('reset role');
   await db.query('insert into classroom_fixture.receipts values ($1,$2,$3,$4,2,$5)',
@@ -53,7 +65,64 @@ beforeEach(async () => {
   player = await join(learner, room);
   guestPlayer = await join(guest, room);
   secondPlayer = await join(learner, secondRoom);
+  await db.query(`insert into classroom_fixture.questions values
+    ($1,0,4,2,250,clock_timestamp()+interval '10 minutes'),
+    ($1,1,3,1,500,clock_timestamp()+interval '10 minutes')`, [room]);
   await db.exec("update classroom_fixture.rooms set status='active'");
+});
+
+test('lost acknowledgement recovers across identities, with one score per player and question', async () => {
+  await submit(learner, player, 2); // Commit, then discard the acknowledgement.
+  assert.deepEqual(await read(guest, room, player), []);
+  assert.deepEqual(await submit(guest, guestPlayer, 0), [result]);
+  for (const [actor, pid, choice] of [[learner, player, 2], [learner, player, 1], [guest, guestPlayer, 2]]) {
+    await assert.rejects(submit(actor, pid, choice), { message: 'Already answered' });
+  }
+  assert.deepEqual(await read(guest, room, guestPlayer), [result]);
+  assert.deepEqual(await read(learner), [{ is_correct: true, correct_index: 2, points: 250 }]);
+  assert.deepEqual(await balances(), [{ score: 250, receipts: 1 }, { score: 0, receipts: 1 }]);
+  await db.exec('update classroom_fixture.rooms set current_index=1');
+  assert.deepEqual(await read(learner), []);
+  await assert.rejects(submit(learner, player, 2), /Answer unavailable/);
+  await submit(guest, guestPlayer, 1, 1);
+  await submit(learner, player, 1, 1);
+  assert.deepEqual(await balances(), [{ score: 750, receipts: 2 }, { score: 500, receipts: 2 }]);
+});
+
+test('no grading through a foreign, expired, inactive or invalid request', async () => {
+  await db.exec('set role anon');
+  await assert.rejects(db.query('select * from public.classroom_submit_v2($1,$2,0,2)', [room, player]), forbidden);
+  await db.exec('reset role; set role authenticated');
+  await assert.rejects(db.exec('select * from classroom_fixture.questions'), forbidden);
+  await assert.rejects(db.exec('update classroom_fixture.players set score=1'), forbidden);
+  for (const args of [[guest, player, 2], [learner, guestPlayer, 2], ['', player, 2],
+    [learner, player, null], [learner, player, -1], [learner, player, 4],
+    [learner, player, 2, 1], [learner, secondPlayer, 2], [learner, player, 2, 0, secondRoom]]) {
+    await assert.rejects(submit(...args), { message: 'Answer unavailable' });
+  }
+  for (const status of ['lobby', 'complete']) {
+    await db.exec('reset role');
+    await db.query('update classroom_fixture.rooms set status=$1', [status]);
+    await assert.rejects(submit(learner, player, 2), /Answer unavailable/);
+  }
+  await db.exec(`reset role; update classroom_fixture.rooms set status='active';
+    update classroom_fixture.questions set closes_at=clock_timestamp() - interval '1 second'`);
+  await assert.rejects(submit(learner, player, 2), /Answer unavailable/);
+  assert.deepEqual(await balances(), [{ score: 0, receipts: 0 }, { score: 0, receipts: 0 }]);
+});
+
+test('failed score update rolls back the receipt, allowing one clean retry', async () => {
+  await db.exec('alter table classroom_fixture.players add constraint interrupted check (score=0)');
+  try {
+    await assert.rejects(submit(learner, player, 2), { code: '23514' });
+    assert.deepEqual(await read(learner), []);
+    assert.deepEqual(await balances(), [{ score: 0, receipts: 0 }, { score: 0, receipts: 0 }]);
+  } finally {
+    await db.exec('reset role; alter table classroom_fixture.players drop constraint interrupted');
+  }
+  await submit(learner, player, 2);
+  assert.deepEqual(await read(learner), [{ is_correct: true, correct_index: 2, points: 250 }]);
+  assert.deepEqual(await balances(), [{ score: 250, receipts: 1 }, { score: 0, receipts: 0 }]);
 });
 
 test('uncached retry returns the original outcome without duplicating or changing the accepted answer', async () => {

@@ -2,12 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { elements, loadSourceModule, pageHarness, textContent } from '../support/source-harness.mjs';
 
-async function battle(lostReply) {
+async function battle(lostReply, interruptedRead) {
   const calls = [];
   let stage = 1;
+  let reads = 0;
   const sb = { rpc: async name => {
     calls.push(name);
-    if (name === 'get_campaign') return { data: [{ subject: 'biology', stage, max_hp: 100, defeated_count: stage - 1 }] };
+    if (name === 'get_campaign') {
+      if (++reads === 2 && interruptedRead === 'offline') throw new Error('Offline');
+      if (reads === 2 && interruptedRead === 'empty') return { data: [] };
+      return { data: [{ subject: 'biology', stage, max_hp: 100, defeated_count: stage - 1 }] };
+    }
     if (name === 'get_module_questions') return { data: [{}, {}] };
     if (name === 'campaign_defeat') {
       stage++;
@@ -27,7 +32,7 @@ async function battle(lostReply) {
       '@/lib/syllabus': { subjectModules: () => [{ code: 'module-5', year: 12, name: 'Heredity' }] },
       './battle': { default: 'Battle' },
       '@/lib/campaign-turn': { orderedDeck: rows => rows },
-      '@/lib/campaign-practice': {},
+      '@/lib/campaign-practice': { practiceBoss: { subject: 'biology', stage: 1 }, practiceDeck: [{}, {}] },
       '@/components/campaign-landscape': { default: 'Landscape' },
       './arena.module.css': { default: {} },
       '@/components/boss-art': { default: 'Boss' },
@@ -47,8 +52,63 @@ async function battle(lostReply) {
   }
   const tree = await page.render();
   assert.equal(tree.type, 'Battle');
-  return { page, calls, win: tree.props.win };
+  return { page, calls, win: tree.props.win, controls: tree.props };
 }
+
+test('failed or empty map reconciliation can be retried without resubmitting the victory', async () => {
+  for (const interruption of ['offline', 'empty']) {
+    const { page, calls, win } = await battle(true, interruption);
+    await win(30);
+    (await page.render()).props.exit();
+    await page.render();
+    const map = await page.render();
+    assert.doesNotMatch(textContent(map), /Stage 1/);
+    const retry = elements(map).find(e => e.type === 'button' && textContent(e) === 'Retry loading arenas');
+    assert.ok(retry, interruption);
+    retry.props.onClick();
+    await page.render();
+    const refreshed = textContent(await page.render());
+    assert.match(refreshed, /Stage 2/);
+    assert.doesNotMatch(refreshed, /Retry loading arenas|Offline/);
+    assert.deepEqual(calls, ['get_campaign', 'get_module_questions', 'campaign_defeat', 'get_campaign', 'get_campaign']);
+  }
+});
+
+test('retained callbacks from an exited, replaced or unmounted battle cannot write progress', async () => {
+  for (const change of ['exit', 'retry', 'unmount']) {
+    const { page, calls, controls } = await battle(false);
+    if (change === 'unmount') page.unmount();
+    else await controls[change]();
+    const before = [...calls];
+    await controls.win(20);
+    controls.record({ id: 'old' }, true);
+    assert.deepEqual(calls, before, change);
+    if (change === 'retry') {
+      const current = await page.render();
+      assert.equal(current.type, 'Battle');
+      await current.props.win(40);
+      assert.match(textContent((await page.render()).props.rewards), /Stage 2 unlocked/);
+    }
+  }
+});
+
+test('practice can still restart after a win without any campaign writes', async () => {
+  const { page, calls, controls } = await battle(false);
+  controls.exit();
+  const map = await page.render();
+  const practice = elements(map).find(e => e.type === 'button' && textContent(e) === 'Free practice');
+  await practice.props.onClick();
+  const first = await page.render();
+  assert.equal(first.props.practice, true);
+  await first.props.win(30);
+  await first.props.retry();
+  const replay = await page.render();
+  assert.equal(replay.type, 'Battle');
+  assert.equal(replay.props.practice, true);
+  first.props.exit();
+  assert.equal((await page.render()).type, 'Battle', 'a stale exit cannot dismiss the restarted practice battle');
+  assert.deepEqual(calls, ['get_campaign', 'get_module_questions']);
+});
 
 test('lost campaign confirmation reloads saved stage without replaying defeat or awarding loot', async () => {
   const { page, calls, win } = await battle(true);

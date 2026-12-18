@@ -133,7 +133,8 @@ test('server-issued attempt, immutable move sequence and redemption share one id
   await assert.rejects(recordMove(db, owner, key, 2, volley), /Unexpected move/);
   for (const [i, move] of victory.entries()) {
     assert.equal(await recordMove(db, owner, key, i + 1, move), i === 3 ? 'verified' : 'no victory');
-    await assert.rejects(recordMove(db, owner, key, i + 1, move), /Unexpected move/);
+    assert.equal(await recordMove(db, owner, key, i + 1, move), i === 3 ? 'verified' : 'no victory');
+    await assert.rejects(recordMove(db, owner, key, i + 1, { ...move, target: 'arm' }), /Move already recorded/);
   }
   await assert.rejects(recordMove(db, owner, key, 5, volley), /Battle complete/);
   await assert.rejects(db.exec('delete from private.campaign_moves'), { code: '42501' });
@@ -150,10 +151,46 @@ test('a rejected attack cannot be rewritten to try the same questions again', as
   const wrong = structuredClone(victory[1]);
   wrong.answers[0].choice = 1;
   assert.equal(await recordMove(db, owner, key, 2, wrong), 'invalid');
-  await assert.rejects(recordMove(db, owner, key, 2, victory[1]), /Unexpected move/);
+  assert.equal(await recordMove(db, owner, key, 2, wrong), 'invalid');
+  await assert.rejects(recordMove(db, owner, key, 2, victory[1]), /Move already recorded/);
   await login(owner);
   await assert.rejects(redeem(key), unavailable);
   await checkProgress(1, []);
+});
+
+test('lost final confirmation, delayed earlier reply and retry after redemption keep one award', async () => {
+  const key = await deal();
+  for (const [i, move] of victory.entries()) await recordMove(db, owner, key, i + 1, move);
+  await assert.rejects(recordMove(db, other, key, 4, victory[3]), /Unknown attempt/);
+  const { skill, target, answers } = victory[3];
+  assert.equal(await recordMove(db, owner, key, 4, { answers, target, skill }), 'verified');
+  assert.equal(await recordMove(db, owner, key, 1, volley), 'no victory');
+  await login(owner);
+  assert.deepEqual(await redeem(key), [receipt]);
+  await db.exec('reset role; set role service_role');
+  assert.equal(await recordMove(db, owner, key, 4, victory[3]), 'verified');
+  const rows = await db.query('select ordinal from private.campaign_moves where attempt_id=$1 order by ordinal', [key]);
+  assert.deepEqual(rows.rows.map(r => r.ordinal), [1, 2, 3, 4]);
+  await login(owner);
+  assert.deepEqual(await redeem(key), [{ ...receipt, replayed: true }]);
+  await checkProgress(2, [75]);
+});
+
+test('an interrupted final approval rolls back its move so an identical retry can finish', async () => {
+  const key = await deal();
+  for (const [i, move] of victory.slice(0, 3).entries()) await recordMove(db, owner, key, i + 1, move);
+  const interrupted = { transaction: fn => db.transaction(async tx => {
+    assert.equal(await fn(tx), 'verified');
+    throw new Error('lost before commit');
+  }) };
+  await assert.rejects(recordMove(interrupted, owner, key, 4, victory[3]), /lost before commit/);
+  await login(owner);
+  await assert.rejects(redeem(key), unavailable);
+  await db.exec('reset role; set role service_role');
+  assert.equal(await recordMove(db, owner, key, 4, victory[3]), 'verified');
+  await login(owner);
+  assert.deepEqual(await redeem(key), [receipt]);
+  await checkProgress(2, [75]);
 });
 
 test('replaying the standard encounter authorises one owner-bound award with the original attempt ID', async () => {

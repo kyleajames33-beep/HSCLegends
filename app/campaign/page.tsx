@@ -54,6 +54,7 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   const run = useRef(0);
   const submittedAttempt = useRef(-1);
   const [mapRevision, setMapRevision] = useState(0);
+  const [mapError, setMapError] = useState('');
   useEffect(() => () => { run.current++; }, []);
   const [victory, setVictory] = useState<DefeatResult | null>(null);
   const [loot, setLoot] = useState<PullCard | null>(null);
@@ -66,7 +67,15 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   useEffect(() => {
     if (!user) return;
     let live = true;
-    getCampaign(sb).then(rows => { if (live) setBosses(rows); }).catch(e => { if (live) setErr(msg(e)); });
+    getCampaign(sb).then(rows => {
+      if (!live) return;
+      if (!Array.isArray(rows) || !rows.length) {
+        setMapError('No arenas were returned. Please reload the map.');
+        return;
+      }
+      setMapError('');
+      setBosses(rows);
+    }).catch(e => { if (live) setMapError(msg(e) || 'Could not load the map.'); });
     return () => { live = false; };
   }, [sb, user, mapRevision]);
 
@@ -84,7 +93,10 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
 
   async function enter(boss: CampaignBoss, demo = false, module?: SyllabusModule) {
     const session = ++run.current;
-    setAttempt(v=>v+1);
+    // Retained callbacks must belong to this run, even after leaving the map
+    // and returning, when the run counter has advanced without a new battle.
+    setAttempt(session);
+    setSaving(false);
     setActive(boss); setPractice(demo); setChapter(module ?? null);
     setVictory(null); setLoot(null); setClears([]); setErr('');
     setDeck(demo && !module ? practiceDeck : []);
@@ -104,14 +116,14 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   }
 
   function record(q: BattleQuestion, correct: boolean) {
-    if (practice || !active || !user || !q.id) return;
+    if (attempt !== run.current || practice || !active || !user || !q.id) return;
     sb.rpc('record_attempt', { p_question_id:q.id, p_subject:active.subject, p_topic:q.topic, p_correct:correct }).then(undefined, () => {});
     sb.rpc('increment_quest', { p_metric:'answer' }).then(undefined, () => {});
     if (correct) sb.rpc('increment_quest', { p_metric:'correct' }).then(undefined, () => {});
   }
 
   async function onBossDefeated(elapsed: number) {
-    if (!active || submittedAttempt.current >= attempt) return;
+    if (!active || attempt !== run.current || submittedAttempt.current >= attempt) return;
     submittedAttempt.current = attempt;
     const subj = active.subject;
     const clearMs = elapsed * 1000;
@@ -139,13 +151,14 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   }
 
   function toMap() {
+    if (attempt !== run.current) return;
     // A lost response may hide a committed win. Read the map again without
     // replaying the award or offering a stale stage while the read is pending.
     if (!practice && submittedAttempt.current === attempt && !victory) {
       setBosses([]);
       setMapRevision(n => n + 1);
     }
-    run.current++; setBusy(false); setPractice(false);
+    run.current++; setBusy(false); setPractice(false); setSaving(false);
     setActive(null); setVictory(null); setDeck([]); setErr('');
   }
 
@@ -209,7 +222,10 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   const nextBoss=active&&victory?{...active,stage:victory.stage,max_hp:victory.max_hp,hp:victory.max_hp}:null;
   if (active) return <Battle key={attempt} moduleCode={unit?.code} saving={saving} boss={active} deck={deck} chapter={chapter?.name ?? 'Biology · Heredity'}
     practice={practice} fighter={fighter} record={record} win={onBossDefeated} exit={toMap}
-    retry={() => enter(active,practice,chapter ?? undefined)}
+    retry={() => {
+      if (attempt !== run.current || (!practice && submittedAttempt.current === attempt)) return;
+      return enter(active,practice,chapter ?? undefined);
+    }}
     nextChapter={next&&(practice||nextBoss)&&<button disabled={saving}
       onClick={()=>enter(nextBoss??active,practice,next)}>Continue to {next.name} →</button>}
     rewards={victory ? <div className="rounded-2xl bg-white p-4 text-ink">
@@ -302,9 +318,15 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
             </div>
           </button>
         ))}
-        {!bosses.length && !err && <p role="status" className="text-sm text-inksoft">Loading arenas…</p>}
+        {!bosses.length && !mapError && <p role="status" className="text-sm text-inksoft">Loading arenas…</p>}
       </div>
-      {err && <Err>{err}</Err>}
+      {mapError && <div>
+        <p role="status" className="mt-3 text-brick text-sm">{mapError}</p>
+        <button className="mt-2 min-h-11 font-bold underline" onClick={() => {
+          setMapError('');
+          setMapRevision(n => n + 1);
+        }}>Retry loading arenas</button>
+      </div>}
       <Home />
     </Shell>
   );

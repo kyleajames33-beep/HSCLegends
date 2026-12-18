@@ -78,22 +78,43 @@ export async function recordMove(db, actorId, attemptId, ordinal, action) {
     const { rows: [attempt] } = await tx.query(
       'select * from private.campaign_attempts where attempt_id=$1 and user_id=$2', [attemptId, actorId]);
     if (!attempt) throw new Error('Unknown attempt');
+    if (!Number.isInteger(ordinal) || ordinal < 1 || ordinal > 64) throw new Error('Unexpected move number');
+    // Serialize only this attempt. At READ COMMITTED the following statement
+    // sees any move committed while this request was waiting for the lock.
+    await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [attempt.attempt_id]);
+    const encoded = JSON.stringify(action);
     const { rows } = await tx.query(
-      'select ordinal, action from private.campaign_moves where attempt_id=$1 order by ordinal', [attemptId]);
+      'select ordinal, action, outcome, action = $2::jsonb as identical from private.campaign_moves where attempt_id=$1 order by ordinal',
+      [attemptId, encoded]);
+    const previous = rows.find(row => row.ordinal === ordinal);
+    if (previous) {
+      if (!previous.identical) throw new Error('Move already recorded');
+      return previous.outcome;
+    }
     if (ordinal !== rows.length + 1 || rows.some((row, i) => row.ordinal !== i + 1)) {
       throw new Error('Unexpected move number');
     }
     const moves = rows.map(row => row.action);
     if (replay(attempt, actorId, moves)) throw new Error('Battle complete');
-    const { rows: [stored] } = await tx.query(
-      'insert into private.campaign_moves values ($1,$2,$3) returning action',
-      [attemptId, ordinal, JSON.stringify(action)]);
-    let win;
-    try { win = replay(attempt, actorId, [...moves, stored.action]); }
-    catch { return 'invalid'; }
-    if (!win) return 'no victory';
-    await tx.query(`insert into private.campaign_wins(attempt_id,user_id,subject,expected_stage)
-      values ($1,$2,$3,$4)`, [win.attempt_id, win.user_id, win.subject, win.expected_stage]);
+    let win, outcome;
+    try {
+      win = replay(attempt, actorId, [...moves, JSON.parse(encoded)]);
+      outcome = win ? 'verified' : 'no victory';
+    } catch (error) {
+      if (!/^(Invalid move|Invalid recharge|Illegal attack|Move after battle ended)$/.test(error.message)) throw error;
+      outcome = 'invalid';
+    }
+    await tx.query(
+      'insert into private.campaign_moves(attempt_id,ordinal,action,outcome) values ($1,$2,$3,$4)',
+      [attemptId, ordinal, encoded, outcome]);
+    if (!win) return outcome;
+    // Clock and original deal time belong to the database. A replay returns
+    // above, preserving the original duration even if the response was lost.
+    await tx.query(`insert into private.campaign_wins(attempt_id,user_id,subject,expected_stage,verified_clear_ms)
+      select attempt_id,user_id,subject,expected_stage,
+        greatest(1,ceil(extract(epoch from (clock_timestamp()-started_at))*1000)::integer)
+      from private.campaign_attempts where attempt_id=$1 and user_id=$2`,
+    [win.attempt_id, win.user_id]);
     return 'verified';
   });
 }
