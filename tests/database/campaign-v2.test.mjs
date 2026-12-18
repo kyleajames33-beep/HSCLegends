@@ -120,12 +120,89 @@ const volley = { skill: 'volley', target: 'core', answers: [] };
 const victory = [volley, { ...volley, answers: answers.slice(0, 2) },
   { ...volley, answers: answers.slice(2, 4) }, { ...volley, skill: 'slash', answers: answers.slice(4) }];
 
+const starter = { weapon: 'sabre', path: 'balance', mastered: false, talent: null };
+const guard = { ...volley, skill: 'guard' };
+const slash = { ...volley, skill: 'slash' };
+const use = move => ({ ...move, useTalent: true });
+const fight = (loadout, moves) => verifyWin({ ...attempt, loadout }, owner, moves);
+
+test('dealer equipment requires mastery for advanced paths and a real setup before a combo', () => {
+  const hammer = { ...starter, weapon: 'hammer', mastered: true, path: 'fury' };
+  // Brace into Fault line and two volleys deal 104 with Fury but only 98 on Balance.
+  const finish = [guard, slash, victory[1], victory[2]];
+  assert.equal(fight(hammer, finish).attempt_id, next);
+  assert.throws(() => fight({ ...hammer, path: 'balance' }, finish), /No victory/);
+  assert.throws(() => fight(hammer, finish.slice(1)), /No victory/);
+  assert.throws(() => fight({ ...hammer, weapon: 'bow' }, finish), /No victory/);
+  for (const delta of [{ mastered: false }, { mastered: 1 }, { weapon: 'constructor' },
+    { path: 'toString' }, { primed: true }, { talent: 'constructor' }, { talent: ['flare'] }]) {
+    assert.throws(() => fight({ ...hammer, ...delta }, finish), /Invalid loadout/);
+  }
+});
+
+test('Shelter reduces exposure on a primed sabre strike enough to survive', () => {
+  const sabre = { ...starter, mastered: true, path: 'shelter' };
+  const moves = [{ ...slash, target: 'arm' }, slash, ...Array(3).fill(guard),
+    victory[1], ...Array(4).fill(guard), victory[2], victory[3]];
+  assert.equal(fight(sabre, moves).attempt_id, next);
+  for (const path of ['balance', 'fury']) {
+    assert.throws(() => fight({ ...sabre, path }, moves), /after battle ended/);
+  }
+});
+
+test('one equipped talent per battle, only Tide on Brace, no move-supplied benefits', () => {
+  const close = victory.slice(0, 3); // 99 damage
+  for (const talent of ['flare', 'eclipse']) {
+    const selected = { ...starter, talent };
+    assert.equal(fight(selected, [use(volley), ...close.slice(1)]).attempt_id, next);
+    assert.throws(() => fight(selected, close), /No victory/);
+    assert.throws(() => fight(selected, [use(volley), use(victory[1])]), /Invalid move/);
+    assert.throws(() => fight(selected, [use(guard)]), /Invalid move/);
+  }
+  const tide = { ...starter, talent: 'tide' };
+  const survive = [...victory.slice(0, 2), guard, guard, use(guard), ...Array(4).fill(guard), ...victory.slice(2)];
+  assert.equal(fight(tide, survive).attempt_id, next);
+  assert.throws(() => fight(tide, survive.with(4, guard)), /after battle ended/);
+  assert.throws(() => fight(starter, [use(volley)]), /Invalid move/);
+  for (const delta of [{ talent: 'flare' }, { useTalent: 'tide' }, { gear: starter },
+    { loadout: starter }, { mastered: true }, { primed: true }, { exposure: 0 }]) {
+    assert.throws(() => fight(tide, [{ ...volley, ...delta }]), /Invalid move/);
+  }
+});
+
 async function deal() {
   await db.exec('set role service_role');
   return (await db.query(`insert into private.campaign_attempts(user_id,subject,expected_stage,deck)
     select user_id,subject,stage,$2 from public.user_campaign
     where user_id=$1 and subject='biology' returning attempt_id`, [owner, JSON.stringify(attempt.deck)])).rows[0].attempt_id;
 }
+
+test('a fixed bow and Eclipse deal survives retries with one 100-damage win and one award', async () => {
+  // Slash primes Thunderhead. Both the +12 combo and +8 talent are needed.
+  const bow = { ...starter, weapon: 'bow', talent: 'eclipse' };
+  const moves = [slash, use(victory[1]), victory[2]];
+  assert.throws(() => fight({ ...starter, talent: 'eclipse' }, moves), /No victory/);
+  assert.throws(() => fight(bow, [slash, ...victory.slice(1, 3)]), /No victory/);
+  await db.exec('set role service_role');
+  const { rows: [{ attempt_id: key }] } = await db.query(`
+    insert into private.campaign_attempts(user_id,subject,expected_stage,deck,loadout)
+    select user_id,subject,stage,$2,$3 from public.user_campaign
+    where user_id=$1 and subject='biology' returning attempt_id`,
+    [owner, JSON.stringify(attempt.deck), JSON.stringify(bow)]);
+  const replace = () => db.query('update private.campaign_attempts set loadout=$1 where attempt_id=$2',
+    [JSON.stringify(starter), key]);
+  await assert.rejects(replace(), { code: '42501' });
+  for (const [i, move] of moves.entries()) {
+    for (let retry = 0; retry < 2; retry++) {
+      assert.equal(await recordMove(db, owner, key, i + 1, move), i === 2 ? 'verified' : 'no victory');
+    }
+  }
+  await login(owner);
+  await assert.rejects(replace(), { code: '42501' });
+  assert.deepEqual(await redeem(key), [receipt]);
+  assert.deepEqual(await redeem(key), [{ ...receipt, replayed: true }]);
+  await checkProgress(2, [75]);
+});
 
 test('server-issued attempt, immutable move sequence and redemption share one identity', async () => {
   const key = await deal();

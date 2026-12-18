@@ -5,6 +5,7 @@
 import { loadSourceModule } from '../support/source-harness.mjs';
 
 const gear = loadSourceModule('lib/campaign-gear.ts');
+const { talents } = loadSourceModule('lib/campaign-legacy.ts');
 const { resolveTurn, evade, skills, stories } = loadSourceModule('lib/campaign-turn.ts', {
   './campaign-gear': gear,
   './campaign-practice': loadSourceModule('lib/campaign-practice.ts'),
@@ -34,13 +35,24 @@ function replay(attempt, actorId, moves) {
     seen.add(card.id);
   }
   if (!Array.isArray(moves) || moves.length > 64) throw new Error('Invalid move log');
+  // Old test deals omit loadout. Only the trusted dealer can supply a different
+  // one, including mastery of the chosen weapon and a single eligible talent.
+  const { loadout = { ...gear.standard, mastered: false, talent: null } } = attempt;
+  if (!exactKeys(loadout, ['weapon', 'path', 'mastered', 'talent']) ||
+      !gear.weapons.includes(loadout.weapon) ||
+      typeof loadout.path !== 'string' || !Object.hasOwn(gear.paths, loadout.path) ||
+      typeof loadout.mastered !== 'boolean' || (!loadout.mastered && loadout.path !== 'balance') ||
+      (loadout.talent !== null && (typeof loadout.talent !== 'string' || !Object.hasOwn(talents, loadout.talent)))) {
+    throw new Error('Invalid loadout');
+  }
+  let available = loadout.talent;
   const max = expected_stage * 100;
   let state = { subject, chapter: 1, hp: 100, enemy: max, energy: 2, streak: 0, round: 1,
-    gear: { ...gear.standard, primed: false, landed: false } };
+    gear: { weapon: loadout.weapon, path: loadout.path, primed: false, landed: false } };
   let cursor = 0;
   for (const move of moves) {
     if (!state.enemy || !state.hp) throw new Error('Move after battle ended');
-    const choices = ['steps', 'bonus', 'tactic'].filter(key => Object.hasOwn(move ?? {}, key));
+    const choices = ['steps', 'bonus', 'tactic', 'useTalent'].filter(key => Object.hasOwn(move ?? {}, key));
     if (!exactKeys(move, ['skill', 'target', 'answers', ...choices]) ||
         typeof move.skill !== 'string' || !Object.hasOwn(skills, move.skill) ||
         !['arm', 'core'].includes(move.target) || !Array.isArray(move.answers) ||
@@ -55,8 +67,15 @@ function replay(attempt, actorId, moves) {
       state.energy += Number(correct);
       state.streak = correct ? state.streak + 1 : 0;
     }
-    // Only inputs from a standard fight. The resolver owns damage, gear and
-    // perfect status. A skipped defence can have a partial lane sequence.
+    // Battle.fire spends the equipped talent once. Only Tide can be armed on Brace.
+    if (Object.hasOwn(move, 'useTalent')) {
+      if (move.useTalent !== true || !available || (move.skill === 'guard' && available !== 'tide')) {
+        throw new Error('Invalid move');
+      }
+      state.talent = available;
+      available = null;
+    }
+    // The resolver owns combo timing, damage, exposure and perfect status.
     let turn = resolveTurn(state, max, move.skill, move.target);
     if (!turn) throw new Error('Illegal attack');
     if (Object.hasOwn(move, 'steps')) {
