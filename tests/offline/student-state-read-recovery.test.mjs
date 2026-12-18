@@ -37,6 +37,69 @@ function fail(request, kind) {
   if (kind === 'unavailable') request.resolve({ data: [], error: null });
   else request.reject(new Error('newest state read failed'));
 }
+
+test('a saved classroom identity stays with its account across switches, sign-out and reload', async () => {
+  const storage = memoryStorage();
+  const auth = { user: { id: 'first' }, loading: false };
+  const sb = liveClientDouble({ status: 'active' });
+  const page = () => pageHarness('app/join/page.tsx', sb, storage, auth);
+  const first = page();
+  await connect(await form(first), 'join');
+  assert.match(textContent(await first.render()), /Question 1/);
+  const key = 'legends_arena_live';
+  const raw = storage.getItem(key);
+  auth.user = { id: 'second' };
+  const switched = await first.render();
+  assert.doesNotMatch(textContent(switched), /LAB001|Test Finch|Rejoin game/);
+  assert.deepEqual(elements(switched).filter(e => e.type === 'input').map(e => e.props.value), ['', '']);
+  first.unmount();
+  for (const user of [null, { id: 'second' }, { id: 'first' }]) {
+    auth.user = user;
+    const current = page();
+    try {
+      const tree = await current.render();
+      if (user?.id === 'first') {
+        assert.match(textContent(tree), /Rejoin game/);
+        await connect(tree, 'rejoin');
+        assert.match(textContent(await current.render()), /Question 1/);
+      } else assert.doesNotMatch(textContent(tree), /LAB001|Test Finch|Rejoin game/);
+      assert.equal(storage.getItem(key), raw);
+    } finally { current.unmount(); }
+  }
+});
+
+test('an out-of-range cached answer cannot fabricate a score or close a live question', async () => {
+  const storage = memoryStorage(); storedStudent(storage);
+  storage.setItem('legends_live_receipt_v1', JSON.stringify({
+    version: 1, sessionId: 'synthetic-room-1', playerId: 'synthetic-player-1', ownerId: null,
+    index: 0, ts: Date.now(), result: { is_correct: true, correct_index: 98, points: 300 },
+  }));
+  const sb = liveClientDouble({ status: 'active' });
+  const page = pageHarness('app/join/page.tsx', sb, storage);
+  try {
+    await connect(await page.render(), 'rejoin');
+    const tree = await page.render();
+    assert.match(textContent(tree), /Saved recovery data could not be read/);
+    assert.doesNotMatch(textContent(tree), /Correct!|300|Last acknowledged/);
+    assert.ok(elements(tree).some(e => e.type === 'AnswerTile'));
+    assert.ok(!sb.calls.some(c => c.name === 'submit_answer'));
+  } finally { page.unmount(); }
+});
+
+test('retained join and rejoin callbacks cannot start a connection for another account', async () => {
+  const storage = memoryStorage(); storedStudent(storage);
+  const sb = liveClientDouble({ status: 'active' });
+  const auth = { user: { id: 'first' }, loading: false };
+  const page = pageHarness('app/join/page.tsx', sb, storage, auth);
+  try {
+    const old = await form(page);
+    auth.user = { id: 'next' };
+    await page.render();
+    await connect(old, 'rejoin');
+    await connect(old, 'join');
+    assert.deepEqual(sb.calls, []);
+  } finally { page.unmount(); }
+});
 function finishOld(request, outcome) {
   if (outcome === 'error') request.reject(new Error('obsolete initial failure'));
   else request.resolve(stateRow());

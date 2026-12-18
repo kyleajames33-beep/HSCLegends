@@ -32,6 +32,7 @@ export type ArenaSession = {
   room: string;   // room/session id
   player: string; // player id
   alias: string;
+  ownerId?: string | null; // Local display binding for live games, never server authorisation.
   team?: 'a' | 'b';
   ts: number;
 };

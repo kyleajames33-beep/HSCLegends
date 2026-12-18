@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { verifyWin, recordMove } from './campaign-verifier.mjs';
 
 const db = new PGlite();
 const id = n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0');
@@ -69,6 +70,9 @@ before(async () => {
     revoke execute on function public.credit_coins(integer,text,jsonb) from public;
   `);
   await db.exec(readFileSync(new URL('./campaign-v2.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('./campaign-log.sql', import.meta.url), 'utf8'));
+  await db.exec('grant select on public.user_campaign to service_role');
+  await db.exec('create policy dealer on public.user_campaign for select to service_role using (true)');
 });
 after(async () => { await db.close(); });
 
@@ -76,7 +80,7 @@ beforeEach(async () => {
   await db.exec(`
     reset role;
     set fixture.interrupt='off';
-    truncate private.campaign_wins, public.user_campaign, public.coin_ledger;
+    truncate private.campaign_moves, private.campaign_attempts, private.campaign_wins, public.user_campaign, public.coin_ledger;
     insert into public.user_campaign(user_id,subject) values ('${owner}','biology');
     set role service_role;
   `);
@@ -106,6 +110,91 @@ test('anonymous callers cannot redeem and learners cannot mint or edit approvals
 
 const receipt = { stage: 2, max_hp: 200, reward: 75, replayed: false };
 const unavailable = { code: 'P0001', message: 'Verified campaign win unavailable' };
+
+// Use "next", which the shared setup has not approved. Each row stands for an
+// action previously appended to the server log, not a client-declared result.
+const attempt = { attempt_id: next, user_id: owner, subject: 'biology', expected_stage: 1,
+  deck: Array.from({ length: 5 }, (_, i) => ({ id: 'q' + i, options: ['A', 'B'], correct_index: i % 2 })) };
+const answers = attempt.deck.map(card => ({ id: card.id, choice: card.correct_index }));
+const volley = { skill: 'volley', target: 'core', answers: [] };
+const victory = [volley, { ...volley, answers: answers.slice(0, 2) },
+  { ...volley, answers: answers.slice(2, 4) }, { ...volley, skill: 'slash', answers: answers.slice(4) }];
+
+async function deal() {
+  await db.exec('set role service_role');
+  return (await db.query(`insert into private.campaign_attempts(user_id,subject,expected_stage,deck)
+    select user_id,subject,stage,$2 from public.user_campaign
+    where user_id=$1 and subject='biology' returning attempt_id`, [owner, JSON.stringify(attempt.deck)])).rows[0].attempt_id;
+}
+
+test('server-issued attempt, immutable move sequence and redemption share one identity', async () => {
+  const key = await deal();
+  await assert.rejects(recordMove(db, other, key, 1, volley), /Unknown attempt/);
+  await assert.rejects(recordMove(db, owner, key, 2, volley), /Unexpected move/);
+  for (const [i, move] of victory.entries()) {
+    assert.equal(await recordMove(db, owner, key, i + 1, move), i === 3 ? 'verified' : 'no victory');
+    await assert.rejects(recordMove(db, owner, key, i + 1, move), /Unexpected move/);
+  }
+  await assert.rejects(recordMove(db, owner, key, 5, volley), /Battle complete/);
+  await assert.rejects(db.exec('delete from private.campaign_moves'), { code: '42501' });
+  await login(owner);
+  await assert.rejects(db.exec('select deck from private.campaign_attempts'), { code: '42501' });
+  assert.deepEqual(await redeem(key), [receipt]);
+  assert.deepEqual(await redeem(key), [{ ...receipt, replayed: true }]);
+  await checkProgress(2, [75]);
+});
+
+test('a rejected attack cannot be rewritten to try the same questions again', async () => {
+  const key = await deal();
+  await recordMove(db, owner, key, 1, volley);
+  const wrong = structuredClone(victory[1]);
+  wrong.answers[0].choice = 1;
+  assert.equal(await recordMove(db, owner, key, 2, wrong), 'invalid');
+  await assert.rejects(recordMove(db, owner, key, 2, victory[1]), /Unexpected move/);
+  await login(owner);
+  await assert.rejects(redeem(key), unavailable);
+  await checkProgress(1, []);
+});
+
+test('replaying the standard encounter authorises one owner-bound award with the original attempt ID', async () => {
+  const win = verifyWin(attempt, owner, victory);
+  assert.deepEqual(win, { attempt_id: next, user_id: owner, subject: 'biology', expected_stage: 1 });
+  await db.exec('set role service_role');
+  await db.query(`insert into private.campaign_wins(attempt_id,user_id,subject,expected_stage)
+    values ($1,$2,$3,$4)`, [win.attempt_id, win.user_id, win.subject, win.expected_stage]);
+  await login(owner);
+  assert.deepEqual(await redeem(next), [receipt]);
+  assert.deepEqual(await redeem(next), [{ ...receipt, replayed: true }]);
+  await checkProgress(2, [75]);
+});
+
+test('unfinished, losing, or edited fights produce no approval', async () => {
+  assert.throws(() => verifyWin(attempt, other, victory), /Invalid attempt/);
+  assert.throws(() => verifyWin(attempt, owner, victory.slice(0, 3)), /No victory/);
+  assert.throws(() => verifyWin(attempt, owner, [...victory, volley]), /after battle ended/);
+  const guards = Array(30).fill({ ...volley, skill: 'guard' });
+  assert.throws(() => verifyWin(attempt, owner, guards), /after battle ended/);
+  assert.throws(() => verifyWin(attempt, owner, [volley, volley]), /Illegal attack/);
+  const wrong = structuredClone(victory);
+  wrong[1].answers[0].choice = 1;
+  assert.throws(() => verifyWin(attempt, owner, wrong), /Illegal attack/);
+  await login(owner);
+  await assert.rejects(redeem(next), unavailable);
+  await checkProgress(1, []);
+});
+
+test('the verifier refuses untrusted combat fields, forged answers and out-of-order recharges', () => {
+  for (const delta of [{ reward: 75 }, { enemy: 0 }, { critical: true }, { skill: 'toString' },
+    { target: 'head' }, { answers: answers.slice(0, 3) }, { answers: [answers[1]] },
+    { answers: [answers[0], answers[0]] }, { answers: [{ ...answers[0], correct: true }] },
+    { answers: [{ ...answers[0], choice: -1 }] }]) {
+    assert.throws(() => verifyWin(attempt, owner, [{ ...volley, ...delta }]), /Invalid (move|recharge)/);
+  }
+  for (const delta of [{ expected_stage: 0 }, { subject: 'constructor' },
+    { deck: [attempt.deck[0], attempt.deck[0]] }]) {
+    assert.throws(() => verifyWin({ ...attempt, ...delta }, owner, victory), /Invalid (deck|attempt)/);
+  }
+});
 
 test('unknown, unsigned and foreign attempts do not expose or consume a win', async () => {
   await login('');

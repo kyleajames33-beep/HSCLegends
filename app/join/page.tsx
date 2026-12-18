@@ -20,6 +20,11 @@ type Phase = 'form' | 'lobby' | 'question' | 'answered' | 'finishing' | 'complet
 type Result = { is_correct: boolean; correct_index: number; points: number };
 type ViewConnection = { epoch: number; ownerId: string | null; sessionId: string; playerId: string };
 
+function canResume(session: ArenaSession, owner: string | null) {
+  // Existing unbound sessions keep their original short-lived recovery behaviour.
+  return session.ownerId === undefined || session.ownerId === owner;
+}
+
 export default function JoinPage() {
   const sb = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -28,6 +33,7 @@ export default function JoinPage() {
   const [phase, setPhase] = useState<Phase>('form');
   const [code, setCode] = useState('');
   const [alias, setAlias] = useState('');
+  const [formOwner, setFormOwner] = useState(user?.id ?? null);
   const [viewConnection, setViewConnection] = useState<ViewConnection | null>(null);
   const [playerId, setPlayerId] = useState('');
   const [q, setQ] = useState<LiveQuestion | null>(null);
@@ -62,12 +68,17 @@ export default function JoinPage() {
     if (userLoading) return;
     const current = context.current;
     const changed = current.known && current.ownerId !== ownerId;
+    // Hide the old form during the render before switch cleanup has settled.
+    if (!current.known) void Promise.resolve().then(() => {
+      if (current.mounted && current.ownerId === ownerId) setFormOwner(ownerId);
+    });
     if (changed) {
       current.epoch++; current.sessionId = ''; current.playerId = ''; current.gameOwner = null;
       pendingClaim.current = null; subRef.current?.(); hbRef.current?.();
       const epoch = current.epoch;
       void Promise.resolve().then(() => {
         if (context.current.mounted && context.current.epoch === epoch) {
+          setCode(''); setAlias(''); setErr(''); setQ(null); setPlayerId(''); setMe(null); setFormOwner(ownerId);
           setPhase('form'); setViewConnection(null); setXp(null); setResult(null); setClaimError(''); setReceiptNotice(''); setBusy(false); setResume(loadArenaSession('live'));
         }
       });
@@ -95,7 +106,7 @@ export default function JoinPage() {
     setResume(loadArenaSession('live'));
   }, []);
   async function rejoin(s: ArenaSession) {
-    if (userLoading) return;
+    if (userLoading || !canResume(s, ownerId) || !context.current.mounted || context.current.ownerId !== ownerId) return;
     const epoch = beginConnection(); const owner = ownerId;
     let stateVersion: number | null = null;
     setBusy(true); setErr('');
@@ -237,7 +248,9 @@ export default function JoinPage() {
     activeQuestion.current = lq.index;
     setQ(lq);
     const cached = readAcknowledgedAnswer({ sessionId: sid, playerId: pid, index: lq.index, ownerId: owner });
-    if (cached.receipt) {
+    if (cached.receipt && cached.receipt.result.correct_index >= (lq.options?.length ?? 0)) {
+      setErr(cacheMessage('malformed'));
+    } else if (cached.receipt) {
       answeredIdx.current = lq.index; setResult(cached.receipt.result); setReceiptNotice('Last acknowledged answer saved on this device.'); setPhase('answered'); return;
     }
     if (cached.error) setErr(cacheMessage(cached.error));
@@ -249,14 +262,15 @@ export default function JoinPage() {
   useEffect(() => { loadRef.current = loadState; });
 
   async function join(e: React.FormEvent) {
-    e.preventDefault(); if (userLoading) return;
+    e.preventDefault();
+    if (userLoading || !context.current.mounted || context.current.ownerId !== ownerId) return;
     const epoch = beginConnection(); const owner = ownerId;
     let stateVersion: number | null = null;
     setBusy(true); setErr('');
     try {
       const j = await joinGame(sb, code, alias);
       if (!currentRequest(epoch, owner)) return;
-      saveArenaSession('live', { code, room: j.session_id, player: j.player_id, alias });
+      saveArenaSession('live', { code, room: j.session_id, player: j.player_id, alias, ownerId: owner });
       connect(j.session_id, j.player_id, epoch, owner);
       const request = loadState(j.session_id, j.player_id, epoch, owner); stateVersion = loadVersion.current;
       await request;
@@ -291,13 +305,14 @@ export default function JoinPage() {
     }
   }
 
-  if (phase === 'form' || (!userLoading && viewOwner !== ownerId)) {
+  if (userLoading || formOwner !== ownerId) return <Shell><p role="status">Loading game…</p></Shell>;
+  if (phase === 'form' || viewOwner !== ownerId) {
     return (
       <Shell>
         <H>Join a game</H>
         <Signal digits={code.length} />
         <p className="mt-3 text-sm text-inksoft">Enter the six-character code from your host.</p>
-        {resume && (
+        {resume && !userLoading && canResume(resume, ownerId) && (
           <button onClick={() => rejoin(resume)} disabled={busy || userLoading}
             className="mt-5 w-full rounded-2xl border border-gold bg-gold/15 px-4 py-3 text-left active:translate-y-0.5 disabled:opacity-40">
             <span className="font-display font-extrabold text-golddeep">↩️ Rejoin game {resume.code}</span>
