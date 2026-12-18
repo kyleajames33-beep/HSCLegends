@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { elements, loadSourceModule, pageHarness, textContent } from '../support/source-harness.mjs';
 
-async function battle(lostReply, interruptedRead) {
+async function battle(lostReply, interruptedRead, pendingDefeat) {
   const auth = { user: { id: 'test' }, loading: false };
   const calls = [];
   let stage = 1;
@@ -17,6 +17,7 @@ async function battle(lostReply, interruptedRead) {
     }
     if (name === 'get_module_questions') return { data: [{}, {}] };
     if (name === 'campaign_defeat') {
+      if (pendingDefeat) return pendingDefeat;
       stage++;
       if (lostReply) throw new Error('Connection interrupted');
       return { data: [{ stage, max_hp: 100, reward: 75 }] };
@@ -164,4 +165,18 @@ test('duplicate win callbacks for one battle submit one defeat, loot and clear',
   await page.render();
   assert.match(textContent(await page.render()), /1 cleared/);
   assert.deepEqual(calls, ['get_campaign', 'get_module_questions', 'campaign_defeat', 'loot', 'campaign_record_clear', 'campaign_leaderboard']);
+});
+
+test('a late victory after auth unmount cannot start loot or clear writes for the next account', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const { page, win, auth, calls } = await battle(false, undefined, pending);
+  const saving = win(30);
+  assert.deepEqual(calls, ['get_campaign', 'get_module_questions', 'campaign_defeat']);
+  // React retires the keyed component on an account switch.
+  page.unmount();
+  auth.user = { id: 'replacement' };
+  release({ data: [{ stage: 2, max_hp: 200, reward: 75 }] });
+  await saving;
+  assert.deepEqual(calls, ['get_campaign', 'get_module_questions', 'campaign_defeat']);
 });

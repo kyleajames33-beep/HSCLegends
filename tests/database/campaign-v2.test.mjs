@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { loadSourceModule } from '../support/source-harness.mjs';
 import { verifyWin, recordMove } from './campaign-verifier.mjs';
 
 const db = new PGlite();
@@ -366,5 +367,33 @@ test('credit interruption rolls back the ledger, stage and receipt, leaving a re
   await login(owner);
   assert.deepEqual(await redeem(first), [receipt]);
   assert.deepEqual(await redeem(first), [{ ...receipt, replayed: true }]);
+  await checkProgress(2, [75]);
+});
+
+// Test-only bridge. The shipping caller supplies a subject, not a verified
+// attempt ID. Bind this transport to a single previously approved attempt.
+// Do not expose a replay as a new victory to the legacy loot/clear chain.
+test('campaign caller loses auth before redemption, then recovers one verified win as the original learner', async () => {
+  const { campaignDefeat } = loadSourceModule('lib/campaign.ts');
+  const requests = [];
+  const sb = { async rpc(name, args) {
+    requests.push([name, args.p_subject]);
+    if (name !== 'campaign_defeat' || args.p_subject !== 'biology') throw new Error('Unexpected RPC');
+    const data = await redeem(first).catch(error => ({ error }));
+    if (data.error) return data;
+    if (data[0]?.replayed) return { error: { message: 'Already credited. Refresh the map.' } };
+    return { data };
+  } };
+  await login('');
+  await assert.rejects(campaignDefeat(sb, 'biology'), /Not signed in/);
+  await login(other);
+  await assert.rejects(campaignDefeat(sb, 'biology'), /Verified campaign win unavailable/);
+  await checkProgress(1, []);
+  await login(owner);
+  assert.deepEqual(await campaignDefeat(sb, 'biology'), receipt);
+  await assert.rejects(campaignDefeat(sb, 'biology'), /Already credited/);
+  await login(other);
+  await assert.rejects(campaignDefeat(sb, 'biology'), /Verified campaign win unavailable/);
+  assert.deepEqual(requests, Array(5).fill(['campaign_defeat', 'biology']));
   await checkProgress(2, [75]);
 });
