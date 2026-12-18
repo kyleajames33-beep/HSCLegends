@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { elements, loadSourceModule, pageHarness, textContent } from '../support/source-harness.mjs';
 
 async function battle(lostReply, interruptedRead) {
+  const auth = { user: { id: 'test' }, loading: false };
   const calls = [];
   let stage = 1;
   let reads = 0;
@@ -11,6 +12,7 @@ async function battle(lostReply, interruptedRead) {
     if (name === 'get_campaign') {
       if (++reads === 2 && interruptedRead === 'offline') throw new Error('Offline');
       if (reads === 2 && interruptedRead === 'empty') return { data: [] };
+      if (reads === 2 && typeof interruptedRead === 'function') return interruptedRead(stage);
       return { data: [{ subject: 'biology', stage, max_hp: 100, defeated_count: stage - 1 }] };
     }
     if (name === 'get_module_questions') return { data: [{}, {}] };
@@ -21,7 +23,7 @@ async function battle(lostReply, interruptedRead) {
     }
     return { data: [] };
   } };
-  const page = pageHarness('app/campaign/page.tsx', sb, undefined, { user: { id: 'test' }, loading: false }, {
+  const page = pageHarness('app/campaign/page.tsx', sb, undefined, auth, {
     dependencies: {
       // Run the keyed auth wrapper's child in the same hook harness.
       'react/jsx-runtime': {
@@ -29,7 +31,7 @@ async function battle(lostReply, interruptedRead) {
         jsxs: (type, props) => ({ type, props }),
       },
       'next/dynamic': { default: () => 'Eclipse' },
-      '@/lib/syllabus': { subjectModules: () => [{ code: 'module-5', year: 12, name: 'Heredity' }] },
+      '@/lib/syllabus': { subjectModules: () => modules },
       './battle': { default: 'Battle' },
       '@/lib/campaign-turn': { orderedDeck: rows => rows },
       '@/lib/campaign-practice': { practiceBoss: { subject: 'biology', stage: 1 }, practiceDeck: [{}, {}] },
@@ -45,6 +47,7 @@ async function battle(lostReply, interruptedRead) {
       '@/lib/boss-lore': { bossLore: () => ({ name: 'Boss' }) },
     },
   });
+  const modules = [{ code: 'module-5', year: 12, name: 'Heredity' }, { code: 'module-6', year: 12, name: 'Genetics' }];
   for (const label of ['Stage 1', 'Heredity']) {
     await page.render();
     const button = elements(await page.render()).find(x => x.type === 'button' && textContent(x).includes(label));
@@ -52,8 +55,39 @@ async function battle(lostReply, interruptedRead) {
   }
   const tree = await page.render();
   assert.equal(tree.type, 'Battle');
-  return { page, calls, win: tree.props.win, controls: tree.props };
+  return { page, calls, win: tree.props.win, controls: tree.props, auth };
 }
+
+test('a same-account session refresh cannot roll a confirmed victory back to the earlier stage', async () => {
+  let finish;
+  const { page, win, auth } = await battle(false, stage => new Promise(resolve => {
+    finish = () => resolve({ data: [{ subject: 'biology', stage, max_hp: 100, defeated_count: 0 }] });
+  }));
+  auth.user = { ...auth.user };
+  await page.render();
+  await win(30);
+  (await page.render()).props.exit();
+  finish?.();
+  await page.render();
+  const map = textContent(await page.render());
+  assert.match(map, /Stage 2/);
+  assert.match(map, /1 cleared/);
+});
+
+test('buttons from an old victory cannot reopen a finished battle or load the next chapter twice', async () => {
+  const { page, calls, win } = await battle(false);
+  await win(30);
+  const report = (await page.render()).props;
+  const choose = elements(report.rewards).find(e => e.type === 'button' && textContent(e).includes('Choose next module'));
+  await report.nextChapter.props.onClick();
+  const before = [...calls];
+  await report.nextChapter.props.onClick();
+  assert.deepEqual(calls, before);
+  await choose.props.onClick();
+  const current = await page.render();
+  assert.equal(current.type, 'Battle');
+  assert.equal(current.props.moduleCode, 'module-6');
+});
 
 test('failed or empty map reconciliation can be retried without resubmitting the victory', async () => {
   for (const interruption of ['offline', 'empty']) {

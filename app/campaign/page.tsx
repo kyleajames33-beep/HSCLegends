@@ -64,8 +64,11 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   const [err, setErr] = useState('');
 
   const [fighter, setFighter] = useState<FighterId>('male-adventurer');
+  // Token refresh can replace the user object while a battle is in progress.
+  // Only reload for a different learner or an explicit reconciliation.
+  const learnerId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    if (!learnerId) return;
     let live = true;
     getCampaign(sb).then(rows => {
       if (!live) return;
@@ -77,7 +80,7 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
       setBosses(rows);
     }).catch(e => { if (live) setMapError(msg(e) || 'Could not load the map.'); });
     return () => { live = false; };
-  }, [sb, user, mapRevision]);
+  }, [sb, learnerId, mapRevision]);
 
   // Remember the player's chosen fighter character.
   useEffect(() => {
@@ -227,7 +230,9 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
       return enter(active,practice,chapter ?? undefined);
     }}
     nextChapter={next&&(practice||nextBoss)&&<button disabled={saving}
-      onClick={()=>enter(nextBoss??active,practice,next)}>Continue to {next.name} →</button>}
+      onClick={() => {
+        if (attempt === run.current) return enter(nextBoss ?? active, practice, next);
+      }}>Continue to {next.name} →</button>}
     rewards={victory ? <div className="rounded-2xl bg-white p-4 text-ink">
             <p className="mt-2 font-display font-extrabold text-ink text-lg">
               {label(active.subject)} boss defeated! +<CountUp to={victory.reward} /> ✨
@@ -269,7 +274,9 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
             )}
 
 
-      <button className="mt-4 w-full !bg-plum !text-white" onClick={() => enter({...active,stage:victory.stage,max_hp:victory.max_hp,hp:victory.max_hp})}>Choose next module →</button>
+      <button className="mt-4 w-full !bg-plum !text-white" onClick={() => {
+        if (attempt === run.current && nextBoss) return enter(nextBoss);
+      }}>Choose next module →</button>
     </div> : <p role="status">{err || 'Saving your victory…'}</p>}
   />;
 

@@ -5,7 +5,7 @@
 import { loadSourceModule } from '../support/source-harness.mjs';
 
 const gear = loadSourceModule('lib/campaign-gear.ts');
-const { resolveTurn, skills, stories } = loadSourceModule('lib/campaign-turn.ts', {
+const { resolveTurn, evade, skills, stories } = loadSourceModule('lib/campaign-turn.ts', {
   './campaign-gear': gear,
   './campaign-practice': loadSourceModule('lib/campaign-practice.ts'),
 });
@@ -40,7 +40,8 @@ function replay(attempt, actorId, moves) {
   let cursor = 0;
   for (const move of moves) {
     if (!state.enemy || !state.hp) throw new Error('Move after battle ended');
-    if (!exactKeys(move, ['skill', 'target', 'answers']) ||
+    const choices = ['steps', 'bonus', 'tactic'].filter(key => Object.hasOwn(move ?? {}, key));
+    if (!exactKeys(move, ['skill', 'target', 'answers', ...choices]) ||
         typeof move.skill !== 'string' || !Object.hasOwn(skills, move.skill) ||
         !['arm', 'core'].includes(move.target) || !Array.isArray(move.answers) ||
         move.answers.length > 2) throw new Error('Invalid move');
@@ -54,11 +55,25 @@ function replay(attempt, actorId, moves) {
       state.energy += Number(correct);
       state.streak = correct ? state.streak + 1 : 0;
     }
-    // Standard gear, no precision, evasion or assists. Only the default breach
-    // tactic is supported. The resolver recomputes every hit and counter.
-    const turn = resolveTurn(state, max, move.skill, move.target);
+    // Only inputs from a standard fight. The resolver owns damage, gear and
+    // perfect status. A skipped defence can have a partial lane sequence.
+    let turn = resolveTurn(state, max, move.skill, move.target);
     if (!turn) throw new Error('Illegal attack');
-    if (state.enemy > max / 2 && turn.after.enemy <= max / 2) turn.after.tactic = 'breach';
+    if (Object.hasOwn(move, 'steps')) {
+      if (!turn.received || !Array.isArray(move.steps)) throw new Error('Invalid move');
+      turn = evade(turn, subject, move.steps);
+      if (!turn) throw new Error('Invalid move');
+    }
+    const continuing = turn.after.hp > 0 && turn.after.enemy > 0;
+    const shifting = continuing && state.enemy > max / 2 && turn.after.enemy <= max / 2;
+    if (Object.hasOwn(move, 'tactic') && (!shifting || !['drain', 'breach'].includes(move.tactic))) {
+      throw new Error('Invalid move');
+    }
+    if (Object.hasOwn(move, 'bonus') && (!continuing || !turn.perfect || !['pierce', 'ward'].includes(move.bonus))) {
+      throw new Error('Invalid move');
+    }
+    if (shifting) turn.after.tactic = move.tactic ?? 'breach';
+    if (continuing && turn.perfect) turn.after.bonus = move.bonus ?? 'pierce';
     state = turn.after;
   }
   return state.enemy === 0 && state.hp > 0 ? { attempt_id, user_id, subject, expected_stage } : null;
