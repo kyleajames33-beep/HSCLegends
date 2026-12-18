@@ -9,11 +9,11 @@ const { FIGHTERS } = loadSourceModule('components/player-fighter.tsx', {
 const { weapons, paths } = loadSourceModule('lib/campaign-gear.ts');
 const { talents } = loadSourceModule('lib/campaign-legacy.ts');
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
-const fields = ['request', 'subject', 'fighter', 'weapon', 'path', 'talent'];
+const fields = ['request', 'subject', 'moduleCode', 'fighter', 'weapon', 'path', 'talent'];
 
 function publicDeal(row) {
   return {
-    id: row.attempt_id, subject: row.subject, stage: row.expected_stage,
+    id: row.attempt_id, subject: row.subject, moduleCode: row.module_code, stage: row.expected_stage,
     fighter: row.fighter, loadout: row.loadout,
     deck: row.deck.map(({ id, stem, options }) => ({ id, stem, options })),
   };
@@ -24,8 +24,9 @@ export async function issueDeal(db, actor, input) {
       Object.keys(input).length !== fields.length || !fields.every(k => Object.hasOwn(input, k))) {
     throw new Error('Invalid deal');
   }
-  const { request, subject, fighter, weapon, path, talent } = input;
+  const { request, subject, moduleCode, fighter, weapon, path, talent } = input;
   if (typeof request !== 'string' || !uuid.test(request) || typeof subject !== 'string' ||
+      typeof moduleCode !== 'string' || !moduleCode.trim() ||
       !FIGHTERS.includes(fighter) || !weapons.includes(weapon) || typeof path !== 'string' ||
       !Object.hasOwn(paths, path) ||
       (talent !== null && (typeof talent !== 'string' || !Object.hasOwn(talents, talent)))) {
@@ -38,7 +39,8 @@ export async function issueDeal(db, actor, input) {
     const { rows: [prior] } = await tx.query(
       'select * from private.campaign_attempts where user_id=$1 and request_id=$2', [actor, request]);
     if (prior) {
-      if (prior.subject !== subject || prior.fighter !== fighter || prior.loadout.weapon !== weapon ||
+      if (prior.subject !== subject || prior.module_code !== moduleCode ||
+          prior.fighter !== fighter || prior.loadout.weapon !== weapon ||
           prior.loadout.path !== path || prior.loadout.talent !== talent) throw new Error('Deal changed');
       return publicDeal(prior);
     }
@@ -48,17 +50,17 @@ export async function issueDeal(db, actor, input) {
                and earned_weapon=$3) as mastered,
         exists(select 1 from private.campaign_unlocks where user_id=$1 and subject=$2
                and fighter=$4 and earned_talent=$5) as unlocked
-      from private.campaign_decks d where d.subject=$2 and d.stage=coalesce(
+      from private.campaign_decks d where d.subject=$2 and d.module_code=$6 and d.stage=coalesce(
         (select stage from private.campaign_stages where user_id=$1 and subject=$2), 1)`,
-    [actor, subject, weapon, fighter, talent]);
+    [actor, subject, weapon, fighter, talent, moduleCode]);
     if (!source || (path !== 'balance' && !source.mastered) || (talent && !source.unlocked)) {
       throw new Error('Deal unavailable');
     }
     const loadout = { weapon, path, mastered: source.mastered, talent };
     const { rows: [row] } = await tx.query(`
-      insert into private.campaign_attempts(user_id,subject,expected_stage,request_id,fighter,loadout,deck)
-      values ($1,$2,$3,$4,$5,$6,$7) returning *`,
-    [actor, subject, source.stage, request, fighter, JSON.stringify(loadout), JSON.stringify(source.deck)]);
+      insert into private.campaign_attempts(user_id,subject,expected_stage,request_id,fighter,loadout,deck,module_code)
+      values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
+    [actor, subject, source.stage, request, fighter, JSON.stringify(loadout), JSON.stringify(source.deck), moduleCode]);
     // Reuse all verifier preconditions. Reject bad source data before commit.
     validateDeal(row, actor);
     if (row.deck.some(q => typeof q.stem !== 'string' || !q.stem.trim())) throw new Error('Invalid deck');

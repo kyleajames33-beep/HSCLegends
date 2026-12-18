@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createClient } from '@supabase/supabase-js';
 import { elements, loadSourceModule, pageHarness, textContent } from '../support/source-harness.mjs';
 import { issueDeal } from './campaign-dealer.mjs';
-import { recordMove } from './campaign-verifier.mjs';
+import { recordAnswer, recordMove } from './campaign-verifier.mjs';
 
 const db = new PGlite();
 const sql = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -76,7 +76,7 @@ async function claim(key, user = owner, subject = 'biology', stage = 1) {
 }
 beforeEach(async () => {
   await db.exec(`reset role; set fixture.fail='off';
-    truncate private.campaign_decks, private.campaign_moves, private.campaign_attempts,
+    truncate private.campaign_answers, private.campaign_decks, private.campaign_moves, private.campaign_attempts,
       private.campaign_wins, ledger, user_campaign, user_cards, campaign_clears`);
   await approve(first, 1, 30000);
 });
@@ -214,7 +214,7 @@ test('stale, incomplete and ambiguous responses cannot confirm a win', async () 
   }
 });
 
-const choice = { request:id(10), subject:'biology', fighter:'robot', weapon:'bow', path:'balance', talent:null };
+const choice = { request:id(10), subject:'biology', moduleCode:'module-5', fighter:'robot', weapon:'bow', path:'balance', talent:null };
 const issue = (changes = {}, user = owner) => issueDeal(db, user, { ...choice, ...changes });
 const dealer = () => db.exec('reset role; set role service_role');
 const cards = Array.from({length:5}, (_,i) => ({
@@ -223,7 +223,7 @@ const cards = Array.from({length:5}, (_,i) => ({
 async function stock(deck = cards) {
   await db.exec('reset role');
   await db.query(`insert into private.campaign_decks values
-    ('biology',1,$1),('biology',2,$1),('chemistry',1,$1)`, [JSON.stringify(deck)]);
+    ('biology','module-5',1,$1),('biology','module-5',2,$1),('chemistry','module-5',1,$1)`, [JSON.stringify(deck)]);
   await dealer();
 }
 
@@ -246,10 +246,89 @@ test('deal retries preserve one snapshot without disclosing keys or taking clien
   await assert.rejects(db.exec('delete from private.campaign_decks'), {code:'42501'});
   for (const role of ['anon','authenticated']) {
     await db.exec('reset role; set role ' + role);
-    for (const table of ['campaign_decks','campaign_unlocks','campaign_stages','campaign_attempts']) {
+    for (const table of ['campaign_answers','campaign_decks','campaign_unlocks','campaign_stages','campaign_attempts']) {
       await assert.rejects(db.exec('select * from private.' + table), {code:'42501'});
     }
   }
+});
+
+test('two modules at the same stage cannot share a deal or change a retry', async () => {
+  await stock();
+  const otherCards = cards.map((q,i) => ({ ...q, id:'genetics'+i, stem:'Genetics '+i }));
+  await db.exec('reset role');
+  await db.query(`insert into private.campaign_decks values
+    ('biology','module-6',1,$1)`, [JSON.stringify(otherCards)]);
+  await dealer();
+  const original = await issue();
+  assert.equal(original.moduleCode, 'module-5');
+  await assert.rejects(issue({moduleCode:'module-6'}), /Deal changed/);
+  const genetics = await issue({request:id(11), moduleCode:'module-6'});
+  assert.notEqual(genetics.id, original.id);
+  assert.equal(genetics.moduleCode, 'module-6');
+  assert.deepEqual(genetics.deck, otherCards.map(({id, stem, options}) => ({id, stem, options})));
+  assert.deepEqual(await issue(), original);
+  await assert.rejects(issue({request:id(12), moduleCode:'module-7'}), /Deal unavailable/);
+  await assert.rejects(issue({request:id(12), moduleCode:'module-6', subject:'chemistry'}), /Deal unavailable/);
+  for (const moduleCode of [undefined, '', '  ', ['module-5']]) {
+    await assert.rejects(issue({moduleCode}), /Invalid deal/);
+  }
+  assert.equal((await db.query('select count(*)::int as n from private.campaign_attempts')).rows[0].n, 2);
+});
+
+const scope = {subject:choice.subject, moduleCode:choice.moduleCode};
+const submit = (key, turn, slot, card, pick) => recordAnswer(db, owner, key,
+  { ...scope, turn, slot, id:card.id, choice:pick });
+const fire = (key, turn, answerCount, skill = 'guard') => recordMove(db, owner, key, turn,
+  { ...scope, skill, target:'core', answerCount });
+
+async function playTurn(key, turn, answers, skill) {
+  for (const [i,answer] of answers.entries()) {
+    assert.deepEqual(await submit(key, turn, i+1, answer, answer.choice), {correct:true});
+  }
+  return fire(key, turn, answers.length, skill);
+}
+
+test('feedback is private, immutable and recoverable across a lost reply and a later move', async () => {
+  await stock();
+  const deal = await issue();
+  const pick = { ...scope, turn:1, slot:1, id:deal.deck[0].id, choice:1 };
+  const send = changes => recordAnswer(db, owner, deal.id, { ...pick, ...changes });
+  await assert.rejects(recordAnswer(db, other, deal.id, pick), /Unknown battle/);
+  await assert.rejects(send({moduleCode:'module-6'}), /Unknown battle/);
+  await assert.rejects(send({subject:'chemistry'}), /Unknown battle/);
+  await assert.rejects(send({correct:true}), /Invalid answer/);
+  await assert.rejects(send({id:deal.deck[1].id}), /Invalid recharge/);
+  await assert.rejects(send({choice:2}), /Invalid recharge/);
+  await assert.rejects(send({turn:2}), /Unexpected answer/);
+  await assert.rejects(send({slot:2}), /Unexpected answer/);
+  const results = await Promise.all(Array.from({length:8}, () => send()));
+  for (const result of results) assert.deepEqual(result, {correct:false});
+  await assert.rejects(send({choice:0}), /Answer already recorded/);
+  await assert.rejects(fire(deal.id,1,0), /Answer count changed/);
+  await assert.rejects(recordMove(db, owner, deal.id, 1,
+    {...scope, answers:[{id:pick.id,choice:0}], answerCount:1, skill:'guard', target:'core'}), /Invalid issued move/);
+  assert.deepEqual(await send({slot:2,id:deal.deck[1].id}), {correct:true});
+  await assert.rejects(send({slot:3}), /Invalid answer/);
+  assert.equal(await fire(deal.id,1,2), 'no victory');
+  assert.deepEqual(await send(), {correct:false});
+  const log = await db.query('select action from private.campaign_moves where attempt_id=$1', [deal.id]);
+  assert.deepEqual(log.rows[0].action.answers, [{id:'q0',choice:1},{id:'q1',choice:1}]);
+  assert.equal((await db.query('select count(*)::int n from private.campaign_answers')).rows[0].n, 2);
+  await assert.rejects(db.exec('delete from private.campaign_answers'), {code:'42501'});
+});
+
+test('the server enforces the energy cap, then resumes the wrapped deck after an attack', async () => {
+  await stock(cards.slice(0,2));
+  const { id:key, deck } = await issue();
+  const correct = (turn, slot, i) => submit(key, turn, slot, deck[i], i);
+  await correct(1,1,0);
+  await correct(1,2,1);
+  await fire(key,1,2);
+  assert.deepEqual(await correct(2,1,0), {correct:true});
+  await assert.rejects(correct(2,2,1), /Invalid recharge/);
+  assert.equal(await fire(key,2,1,'volley'), 'no victory');
+  await assert.rejects(correct(2,2,1), /Unexpected answer/);
+  assert.deepEqual(await correct(3,1,1), {correct:true});
 });
 
 test('awarded combination unlocks paths by weapon and skills by fighter, within one learner and subject', async () => {
@@ -264,9 +343,11 @@ test('awarded combination unlocks paths by weapon and skills by fighter, within 
   const answers = cards.map(q => ({id:q.id, choice:q.correct_index}));
   const moves = [[],answers.slice(0,2),answers.slice(2,4),answers.slice(4)];
   for (const [i,a] of moves.entries()) {
-    const action = { skill:i===0 || i===3 ? 'slash' : 'volley', target:'core', answers:a };
-    assert.equal(await recordMove(db,owner,key,i+1,action), i===3 ? 'verified' : 'no victory');
+    const skill = i===0 || i===3 ? 'slash' : 'volley';
+    assert.equal(await playTurn(key,i+1,a,skill), i===3 ? 'verified' : 'no victory');
   }
+  await assert.rejects(submit(key, 5, 1, cards[0], 0), /Battle complete/);
+  assert.deepEqual(await submit(key, 4, 1, cards[4], 0), {correct:true});
   await block(); // approval alone is insufficient
   await db.exec("set fixture.fail='on'");
   await assert.rejects(claim(key), /Clear interrupted/);
@@ -303,14 +384,18 @@ test('isolated campaign page renders a recovered deal once without any legacy re
   const answers = cards.map(q => ({id:q.id, choice:q.correct_index}));
   const turns = [[],answers.slice(0,2),answers.slice(2,4),answers.slice(4)];
   for (const [i,a] of turns.entries()) {
-    await recordMove(db, owner, deal.id, i+1, {skill:i===3?'slash':'volley', target:'core', answers:a});
+    await playTurn(deal.id, i+1, a, i===3?'slash':'volley');
   }
   await claim(deal.id); // commit succeeded but the original reply was lost
   const calls = [];
   const sb = { rpc: async (name, body) => {
     calls.push(name);
     if (name === 'get_campaign') return {data:[{subject:deal.subject, stage:1, max_hp:100, defeated_count:0}]};
-    if (name === 'get_module_questions') return {data:deal.deck};
+    if (name === 'get_module_questions') {
+      assert.equal(body.p_subject, deal.subject);
+      assert.equal(body.p_module, deal.moduleCode);
+      return {data:deal.deck};
+    }
     if (name === 'campaign_reward_v2') {
       return {data:[await claim(body.p_attempt, owner, body.p_subject, body.p_expected_stage)]};
     }
@@ -375,4 +460,32 @@ test('isolated campaign page renders a recovered deal once without any legacy re
   assert.deepEqual(calls, ['get_campaign','get_module_questions','campaign_reward_v2']);
   assert.deepEqual(await totals(), {receipts:1, clears:1, cards:1, sparks:75, wins:1});
   page.unmount();
+});
+
+test('wrapped correct answers recharge but cannot retroactively earn first-pass mastery', async () => {
+  await stock(cards.slice(0,2));
+  const {id:key, deck} = await issue();
+  await fire(key,1,0,'slash');
+  assert.deepEqual(await submit(key,2,1,deck[0],1), {correct:false});
+  assert.deepEqual(await submit(key,2,2,deck[1],1), {correct:true});
+  await fire(key,2,2,'volley');
+  await submit(key,3,1,deck[0],0);
+  await submit(key,3,2,deck[1],1);
+  await fire(key,3,2,'volley');
+  await submit(key,4,1,deck[0],0);
+  assert.equal(await fire(key,4,1,'slash'), 'verified');
+  await claim(key);
+  await dealer();
+  assert.deepEqual((await db.query('select earned_weapon, earned_talent from private.campaign_unlocks')).rows,
+    [{earned_weapon:null, earned_talent:null}]);
+});
+
+test('issued module determines the attack pattern and cannot be replaced on a move', async () => {
+  await stock();
+  const {id:key} = await issue();
+  const guard = {...scope, skill:'guard', target:'core', answerCount:0, steps:[1]};
+  await assert.rejects(recordMove(db,owner,key,1,{...guard,moduleCode:'module-1'}), /Invalid issued move/);
+  // Module 5 Claw deals 16, leaving 2 damage to dodge after Brace.
+  // The old fixed chapter 1 Bubble jet deals 12 and disallows evasion here.
+  assert.equal(await recordMove(db,owner,key,1,guard), 'no victory');
 });

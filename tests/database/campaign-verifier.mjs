@@ -1,4 +1,4 @@
-// Disposable proof for a direct chapter-one battle. There is no public endpoint.
+// Disposable proof for a direct battle. There is no public endpoint.
 // The server must own the original attempt, ordered deck, answer keys and immutable
 // move log. Replaying a transcript assembled by a client would allow unlimited
 // guesses. Only accept an actor from verified auth, never from the submitted moves.
@@ -47,13 +47,28 @@ export function validateDeal(attempt, actorId) {
   return loadout;
 }
 
-function replay(attempt, actorId, moves) {
+function recharge(attempt, state, cursor, answer) {
+  const { deck } = attempt;
+  const card = deck[attempt.request_id ? cursor % deck.length : cursor];
+  if (!card || state.energy >= 5 || !exactKeys(answer, ['id', 'choice']) ||
+      answer.id !== card.id || !validIndex(answer.choice, card.options.length)) {
+    throw new Error('Invalid recharge');
+  }
+  const correct = card.correct_index === answer.choice;
+  state.energy += Number(correct);
+  state.streak = correct ? state.streak + 1 : 0;
+  return correct;
+}
+
+function simulate(attempt, actorId, moves) {
   const loadout = validateDeal(attempt, actorId);
-  const { attempt_id, user_id, subject, expected_stage, deck } = attempt;
+  const { subject, expected_stage, deck } = attempt;
   if (!Array.isArray(moves) || moves.length > 64) throw new Error('Invalid move log');
   let available = loadout.talent;
   const max = expected_stage * 100;
-  let state = { subject, chapter: 1, hp: 100, enemy: max, energy: 2, streak: 0, round: 1,
+  // The dealer fixes the module. Match Battle's chapter-specific attacks.
+  const chapter = attempt.module_code ? Number(attempt.module_code.split('-')[1]) : 1;
+  let state = { subject, chapter, hp: 100, enemy: max, energy: 2, streak: 0, round: 1,
     gear: { weapon: loadout.weapon, path: loadout.path, primed: false, landed: false } };
   let cursor = 0, firstPass = 0;
   for (const move of moves) {
@@ -64,15 +79,9 @@ function replay(attempt, actorId, moves) {
         !['arm', 'core'].includes(move.target) || !Array.isArray(move.answers) ||
         move.answers.length > 2) throw new Error('Invalid move');
     for (const answer of move.answers) {
-      const card = deck[cursor++];
-      if (!card || state.energy >= 5 || !exactKeys(answer, ['id', 'choice']) ||
-          answer.id !== card.id || !validIndex(answer.choice, card.options.length)) {
-        throw new Error('Invalid recharge');
-      }
-      const correct = card.correct_index === answer.choice;
-      firstPass += Number(correct); // deck IDs are unique and consumed in order
-      state.energy += Number(correct);
-      state.streak = correct ? state.streak + 1 : 0;
+      const correct = recharge(attempt, state, cursor, answer);
+      if (cursor < deck.length && correct) firstPass++;
+      cursor++;
     }
     // Battle.fire spends the equipped talent once. Only Tide can be armed on Brace.
     if (Object.hasOwn(move, 'useTalent')) {
@@ -102,6 +111,12 @@ function replay(attempt, actorId, moves) {
     if (continuing && turn.perfect) turn.after.bonus = move.bonus ?? 'pierce';
     state = turn.after;
   }
+  return { state, cursor, firstPass };
+}
+
+function replay(attempt, actorId, moves) {
+  const { state, firstPass } = simulate(attempt, actorId, moves);
+  const { attempt_id, user_id, subject, expected_stage } = attempt;
   if (state.enemy !== 0 || state.hp <= 0) return null;
   // Direct encounters only. No twin-form promotion until that mode is verified.
   return {
@@ -129,6 +144,14 @@ export async function recordMove(db, actorId, attemptId, ordinal, action) {
     // Serialize only this attempt. At READ COMMITTED the following statement
     // sees any move committed while this request was waiting for the lock.
     await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [attempt.attempt_id]);
+    if (attempt.request_id) {
+      const { subject, moduleCode, answerCount, ...move } = action ?? {};
+      if (moduleCode !== attempt.module_code || subject !== attempt.subject ||
+          Object.hasOwn(move, 'answers')) throw new Error('Invalid issued move');
+      const answers = await savedAnswers(tx, attempt.attempt_id, ordinal);
+      if (answerCount !== answers.length) throw new Error('Answer count changed');
+      action = { ...move, answers: answers.map(({ id, choice }) => ({ id, choice })) };
+    }
     const encoded = JSON.stringify(action);
     const { rows } = await tx.query(
       'select ordinal, action, outcome, action = $2::jsonb as identical from private.campaign_moves where attempt_id=$1 order by ordinal',
@@ -163,5 +186,48 @@ export async function recordMove(db, actorId, attemptId, ordinal, action) {
       from private.campaign_attempts where attempt_id=$1 and user_id=$2`,
     [win.identity.attempt_id, win.identity.user_id, win.weapon, win.talent]);
     return 'verified';
+  });
+}
+
+async function savedAnswers(tx, key, turn) {
+  return (await tx.query(
+    'select card_id as id, choice, correct from private.campaign_answers where attempt_id=$1 and turn=$2 order by slot',
+    [key, turn])).rows;
+}
+
+// Service-side simulation only. Never return the source card or reveal the key.
+// Use the move lock as well so an attack cannot overtake a committed recharge.
+export async function recordAnswer(db, actor, key, input) {
+  if (typeof actor !== 'string' || !uuid.test(actor) || typeof key !== 'string' || !uuid.test(key) ||
+      !exactKeys(input, ['subject', 'moduleCode', 'turn', 'slot', 'id', 'choice'])) {
+    throw new Error('Invalid answer');
+  }
+  const { subject, moduleCode, turn, slot, id, choice } = input;
+  if (!Number.isInteger(turn) || turn < 1 || turn > 64 || ![1, 2].includes(slot)) {
+    throw new Error('Invalid answer');
+  }
+  return db.transaction(async tx => {
+    const { rows:[attempt] } = await tx.query(
+      'select * from private.campaign_attempts where attempt_id=$1 and user_id=$2', [key, actor]);
+    if (!attempt?.request_id || attempt.subject !== subject || attempt.module_code !== moduleCode) {
+      throw new Error('Unknown battle');
+    }
+    await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [attempt.attempt_id]);
+    const saved = await savedAnswers(tx, key, turn);
+    const prior = saved[slot - 1];
+    if (prior) {
+      if (prior.id !== id || prior.choice !== choice) throw new Error('Answer already recorded');
+      return { correct: prior.correct };
+    }
+    const { rows } = await tx.query(
+      'select action from private.campaign_moves where attempt_id=$1 order by ordinal', [key]);
+    if (turn !== rows.length + 1 || slot !== saved.length + 1) throw new Error('Unexpected answer');
+    const { state, cursor } = simulate(attempt, actor, rows.map(row => row.action));
+    if (!state.enemy || !state.hp) throw new Error('Battle complete');
+    for (const [index, answer] of saved.entries()) recharge(attempt, state, cursor + index, { id:answer.id, choice:answer.choice });
+    const correct = recharge(attempt, state, cursor + saved.length, { id, choice });
+    await tx.query('insert into private.campaign_answers(attempt_id,turn,slot,card_id,choice,correct) values ($1,$2,$3,$4,$5,$6)',
+      [key, turn, slot, id, choice, correct]);
+    return { correct };
   });
 }
