@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { PullCard } from './cards';
 import type { Subject } from './questions';
 
 // Candidate for the isolated campaign-effects.sql contract. Keep the legacy
@@ -12,7 +13,7 @@ type Receipt = {
   reward: number;
   replayed: boolean;
   clear_ms: number;
-  loot: { card_id: string; is_dupe: boolean; refund: number };
+  loot: PullCard;
 };
 
 // Retry only with the same server-issued attempt. The receipt already includes
@@ -34,6 +35,10 @@ export async function redeemCampaignReward(
       row.stage !== stage + 1 || typeof row.replayed !== 'boolean' ||
       ![row.max_hp, row.reward, row.clear_ms].every(n => Number.isSafeInteger(n) && n > 0) ||
       typeof card?.card_id !== 'string' || !card.card_id.trim() ||
+      typeof card.name !== 'string' || !card.name.trim() ||
+      !['common','rare','epic','legendary','mythic'].includes(card.rarity) ||
+      !['boss','emoji','dicebear','image'].includes(card.art_kind) ||
+      typeof card.art_ref !== 'string' || !card.art_ref.trim() || typeof card.flavor !== 'string' ||
       typeof card.is_dupe !== 'boolean' || !Number.isSafeInteger(card.refund) ||
       card.refund < 0 || (!card.is_dupe && card.refund !== 0)) {
     throw new Error('Unconfirmed campaign receipt');

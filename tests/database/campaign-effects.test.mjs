@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { createClient } from '@supabase/supabase-js';
-import { loadSourceModule } from '../support/source-harness.mjs';
+import { elements, loadSourceModule, pageHarness, textContent } from '../support/source-harness.mjs';
+import { issueDeal } from './campaign-dealer.mjs';
 import { recordMove } from './campaign-verifier.mjs';
 
 const db = new PGlite();
@@ -31,7 +32,8 @@ before(async () => {
       max_hp int default 100, defeated_count int default 0, updated_at timestamptz, primary key(user_id,subject));
     create table card_catalog(id text primary key, name text, subject text, rarity text,
       art_kind text, art_ref text, flavor text, sort int);
-    insert into card_catalog(id, name, rarity, art_kind) values ('base', 'Test', 'common', 'emoji');
+    insert into card_catalog(id, name, rarity, art_kind, art_ref, flavor)
+      values ('base', 'Test', 'common', 'emoji', '⭐', '');
     create table user_cards(user_id uuid, card_id text, count int default 1, primary key(user_id,card_id));
     create table ledger(user_id uuid, amount int, reason text);
     create function credit_coins(int,text,jsonb) returns bigint language plpgsql as $$
@@ -49,6 +51,7 @@ before(async () => {
   await db.exec(sql('campaign-v2.sql'));
   await db.exec(sql('campaign-log.sql'));
   await db.exec(sql('campaign-effects.sql'));
+  await db.exec(sql('campaign-dealer.sql'));
   await db.exec(`
     create function fail_clear() returns trigger language plpgsql as $$
     begin
@@ -73,7 +76,8 @@ async function claim(key, user = owner, subject = 'biology', stage = 1) {
 }
 beforeEach(async () => {
   await db.exec(`reset role; set fixture.fail='off';
-    truncate private.campaign_wins, ledger, user_campaign, user_cards, campaign_clears`);
+    truncate private.campaign_decks, private.campaign_moves, private.campaign_attempts,
+      private.campaign_wins, ledger, user_campaign, user_cards, campaign_clears`);
   await approve(first, 1, 30000);
 });
 async function totals() {
@@ -203,8 +207,172 @@ test('stale, incomplete and ambiguous responses cannot confirm a win', async () 
   await assert.rejects(redeemCampaignReward({}, { ...attempt, stage: 0 }), /Invalid campaign attempt/);
   for (const data of [[], [row,row], null, ...[
     {attempt_id:next}, {subject:'physics'}, {stage:3}, {clear_ms:0},
-    {loot:null}, {loot:{...row.loot,refund:10}}, {replayed:'false'}, {reward:-1}
+    {loot:null}, {loot:{...row.loot,refund:10}}, {loot:{...row.loot,rarity:'constructor'}},
+    {loot:{...row.loot,name:''}}, {loot:{...row.loot,art_ref:null}}, {loot:{...row.loot,art_kind:'unknown'}}, {replayed:'false'}, {reward:-1}
   ].map(delta => [{ ...row, ...delta }])]) {
     await assert.rejects(read(data), /Unconfirmed campaign receipt/);
   }
+});
+
+const choice = { request:id(10), subject:'biology', fighter:'robot', weapon:'bow', path:'balance', talent:null };
+const issue = (changes = {}, user = owner) => issueDeal(db, user, { ...choice, ...changes });
+const dealer = () => db.exec('reset role; set role service_role');
+const cards = Array.from({length:5}, (_,i) => ({
+  id:'q'+i, stem:'Question '+i, options:['A','B'], correct_index:i%2, explanation:'private',
+}));
+async function stock(deck = cards) {
+  await db.exec('reset role');
+  await db.query(`insert into private.campaign_decks values
+    ('biology',1,$1),('biology',2,$1),('chemistry',1,$1)`, [JSON.stringify(deck)]);
+  await dealer();
+}
+
+test('deal retries preserve one snapshot without disclosing keys or taking client state', async () => {
+  await stock();
+  const deals = await Promise.all(Array.from({length:8}, () => issue()));
+  const [deal] = deals;
+  for (const copy of deals) assert.deepEqual(copy, deal);
+  assert.deepEqual(deal.deck, cards.map(({id, stem, options}) => ({id, stem, options})));
+  assert.equal(deal.loadout.mastered, false);
+  assert.equal((await db.query('select count(*)::int as n from private.campaign_attempts')).rows[0].n, 1);
+  for (const delta of [{fighter:'zombie'}, {subject:'chemistry'}, {weapon:'hammer'},
+    {path:'fury'}, {talent:'flare'}]) await assert.rejects(issue(delta), /Deal changed/);
+  for (const delta of [{stage:2}, {deck:cards}, {mastered:true}, {practice:true}, {user_id:other},
+    {talent:'constructor'}, {path:['balance']}, {fighter:'unknown'}]) {
+    await assert.rejects(issue(delta), /Invalid deal/);
+  }
+  await assert.rejects(issue({}, ''), /Invalid deal/);
+  assert.notEqual((await issue({}, other)).id, deal.id);
+  await assert.rejects(db.exec('delete from private.campaign_decks'), {code:'42501'});
+  for (const role of ['anon','authenticated']) {
+    await db.exec('reset role; set role ' + role);
+    for (const table of ['campaign_decks','campaign_unlocks','campaign_stages','campaign_attempts']) {
+      await assert.rejects(db.exec('select * from private.' + table), {code:'42501'});
+    }
+  }
+});
+
+test('awarded combination unlocks paths by weapon and skills by fighter, within one learner and subject', async () => {
+  await stock();
+  const { id:key } = await issue();
+  const advanced = { request:id(11), path:'fury', talent:'flare' };
+  const block = async () => {
+    await assert.rejects(issue({...advanced, talent:null}), /Deal unavailable/);
+    await assert.rejects(issue({...advanced, path:'balance'}), /Deal unavailable/);
+  };
+  await block();
+  const answers = cards.map(q => ({id:q.id, choice:q.correct_index}));
+  const moves = [[],answers.slice(0,2),answers.slice(2,4),answers.slice(4)];
+  for (const [i,a] of moves.entries()) {
+    const action = { skill:i===0 || i===3 ? 'slash' : 'volley', target:'core', answers:a };
+    assert.equal(await recordMove(db,owner,key,i+1,action), i===3 ? 'verified' : 'no victory');
+  }
+  await block(); // approval alone is insufficient
+  await db.exec("set fixture.fail='on'");
+  await assert.rejects(claim(key), /Clear interrupted/);
+  await dealer();
+  await block();
+  await db.exec("set fixture.fail='off'");
+  assert.equal((await claim(key)).replayed, false);
+  assert.equal((await claim(key)).replayed, true);
+  await dealer();
+  assert.equal((await issue()).id, key);
+  const second = await issue(advanced);
+  assert.equal(second.stage, 2);
+  assert.deepEqual(second.loadout, {weapon:'bow', path:'fury', mastered:true, talent:'flare'});
+  assert.equal((await issue({request:id(12), fighter:'zombie', path:'shelter'})).loadout.mastered, true);
+  assert.equal((await issue({request:id(13), weapon:'hammer', talent:'flare'})).loadout.mastered, false);
+  for (const delta of [{weapon:'sabre'}, {fighter:'zombie'}, {subject:'chemistry'},
+    {talent:'tide'}, {talent:'eclipse'}]) {
+    await assert.rejects(issue({...advanced, ...delta, request:id(14)}), /Deal unavailable/);
+  }
+  await assert.rejects(issue(advanced, other), /Deal unavailable/);
+  assert.deepEqual(await totals(), {receipts:1, clears:1, cards:1, sparks:75, wins:1});
+});
+
+test('invalid source cards roll back issuance and an absent deck cannot start a battle', async () => {
+  await stock([cards[0], cards[0]]);
+  await assert.rejects(issue(), /Invalid deck/);
+  await assert.rejects(issue({subject:'physics'}), /Deal unavailable/);
+  assert.deepEqual((await db.query('select * from private.campaign_attempts')).rows, []);
+});
+
+test('isolated campaign page renders a recovered deal once without any legacy reward writes', async () => {
+  await stock();
+  const deal = await issue({weapon:'sabre', fighter:'male-adventurer'});
+  const answers = cards.map(q => ({id:q.id, choice:q.correct_index}));
+  const turns = [[],answers.slice(0,2),answers.slice(2,4),answers.slice(4)];
+  for (const [i,a] of turns.entries()) {
+    await recordMove(db, owner, deal.id, i+1, {skill:i===3?'slash':'volley', target:'core', answers:a});
+  }
+  await claim(deal.id); // commit succeeded but the original reply was lost
+  const calls = [];
+  const sb = { rpc: async (name, body) => {
+    calls.push(name);
+    if (name === 'get_campaign') return {data:[{subject:deal.subject, stage:1, max_hp:100, defeated_count:0}]};
+    if (name === 'get_module_questions') return {data:deal.deck};
+    if (name === 'campaign_reward_v2') {
+      return {data:[await claim(body.p_attempt, owner, body.p_subject, body.p_expected_stage)]};
+    }
+    throw new Error('Unexpected RPC ' + name);
+  } };
+  // Inject read-only adapters at the existing page boundaries. Never attach
+  // the candidate to the shipping campaignLoot / recordCampaignClear writes.
+  const campaign = loadSourceModule('lib/campaign.ts');
+  const { RARITY } = loadSourceModule('lib/cards.ts', { '@/lib/specimens.mjs': {} });
+  let receipt;
+  const modules = [{code:'module-5',year:12,name:'Heredity'}, {code:'module-6',year:12,name:'Genetics'}];
+  const page = pageHarness('app/campaign/page.tsx', sb, undefined, { user:{id:owner}, loading:false }, {
+    dependencies: {
+      'react/jsx-runtime': {
+        jsx: (type, props) => type.name === 'Campaign' ? type(props) : {type,props},
+        jsxs: (type, props) => ({type,props}),
+      },
+      'next/dynamic': {default:() => 'Eclipse'},
+      '@/lib/syllabus': {subjectModules:() => modules},
+      './battle': {default:'Battle'},
+      '@/lib/campaign-turn': {orderedDeck:rows => rows},
+      '@/lib/campaign-practice': {},
+      '@/components/campaign-landscape': {default:'Landscape'},
+      './arena.module.css': {default:{}},
+      '@/components/boss-art': {default:'Boss'},
+      '@/components/player-fighter': {FIGHTERS:[]},
+      '@/components/count-up': {default:'CountUp'},
+      '@/lib/confetti': {celebrate() {}},
+      '@/components/card-art': {default:'CardArt'},
+      '@/lib/boss-lore': {bossLore:() => ({name:'Boss'})},
+      '@/lib/campaign': {
+        getCampaign:campaign.getCampaign,
+        campaignDefeat:async (client, subject) => {
+          assert.equal(subject, deal.subject);
+          receipt = await redeemCampaignReward(client, deal);
+          return receipt;
+        },
+        recordCampaignClear:async () => receipt.clear_ms,
+        campaignLeaderboard:async () => [],
+      },
+      '@/lib/cards': {RARITY, campaignLoot:async () => receipt.loot},
+    },
+  });
+  for (const label of ['Stage 1', 'Heredity']) {
+    await page.render();
+    const button = elements(await page.render()).find(x => x.type === 'button' && textContent(x).includes(label));
+    await button.props.onClick();
+  }
+  const fight = await page.render();
+  assert.equal(fight.type, 'Battle');
+  await Promise.all([fight.props.win(30), fight.props.win(30)]);
+  assert.equal(receipt.replayed, true);
+  const report = (await page.render()).props;
+  assert.match(textContent(report.rewards), /Stage 2 unlocked/);
+  assert.match(textContent(report.rewards), /COMMON CARDTest/);
+  assert.ok(elements(report.rewards).some(x => x.type === 'CountUp' && x.props.to === 75));
+  report.exit();
+  const map = textContent(await page.render());
+  assert.match(map, /Stage 2/);
+  assert.match(map, /1 cleared/);
+  await fight.props.win(30);
+  assert.deepEqual(calls, ['get_campaign','get_module_questions','campaign_reward_v2']);
+  assert.deepEqual(await totals(), {receipts:1, clears:1, cards:1, sparks:75, wins:1});
+  page.unmount();
 });

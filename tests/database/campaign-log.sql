@@ -1,7 +1,11 @@
 -- Disposable fixture. The trusted dealer supplies the real deck and authenticated
 -- actor, never a browser-selected key, owner, stage or answer key.
 alter table private.campaign_wins add column verified_clear_ms integer check (verified_clear_ms > 0);
-grant insert (verified_clear_ms) on private.campaign_wins to service_role;
+-- Only a committed award can turn these verifier results into eligibility.
+alter table private.campaign_wins
+  add column earned_weapon text check (earned_weapon in ('sabre','bow','hammer')),
+  add column earned_talent text check (earned_talent in ('flare','tide'));
+grant insert (verified_clear_ms, earned_weapon, earned_talent) on private.campaign_wins to service_role;
 create table private.campaign_attempts (
   attempt_id uuid primary key default gen_random_uuid(),
   started_at timestamptz not null default clock_timestamp(),

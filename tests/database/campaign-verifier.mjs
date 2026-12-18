@@ -5,7 +5,7 @@
 import { loadSourceModule } from '../support/source-harness.mjs';
 
 const gear = loadSourceModule('lib/campaign-gear.ts');
-const { talents } = loadSourceModule('lib/campaign-legacy.ts');
+const { talents, promote, fresh } = loadSourceModule('lib/campaign-legacy.ts');
 const { resolveTurn, evade, skills, stories } = loadSourceModule('lib/campaign-turn.ts', {
   './campaign-gear': gear,
   './campaign-practice': loadSourceModule('lib/campaign-practice.ts'),
@@ -17,7 +17,7 @@ function exactKeys(value, keys) {
     Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
 
-function replay(attempt, actorId, moves) {
+export function validateDeal(attempt, actorId) {
   const { attempt_id, user_id, subject, expected_stage, deck } = attempt;
   if (typeof actorId !== 'string' || !uuid.test(actorId) || actorId !== user_id ||
       typeof attempt_id !== 'string' || !uuid.test(attempt_id) ||
@@ -34,7 +34,6 @@ function replay(attempt, actorId, moves) {
         !validIndex(card.correct_index, card.options.length)) throw new Error('Invalid deck');
     seen.add(card.id);
   }
-  if (!Array.isArray(moves) || moves.length > 64) throw new Error('Invalid move log');
   // Old test deals omit loadout. Only the trusted dealer can supply a different
   // one, including mastery of the chosen weapon and a single eligible talent.
   const { loadout = { ...gear.standard, mastered: false, talent: null } } = attempt;
@@ -45,11 +44,18 @@ function replay(attempt, actorId, moves) {
       (loadout.talent !== null && (typeof loadout.talent !== 'string' || !Object.hasOwn(talents, loadout.talent)))) {
     throw new Error('Invalid loadout');
   }
+  return loadout;
+}
+
+function replay(attempt, actorId, moves) {
+  const loadout = validateDeal(attempt, actorId);
+  const { attempt_id, user_id, subject, expected_stage, deck } = attempt;
+  if (!Array.isArray(moves) || moves.length > 64) throw new Error('Invalid move log');
   let available = loadout.talent;
   const max = expected_stage * 100;
   let state = { subject, chapter: 1, hp: 100, enemy: max, energy: 2, streak: 0, round: 1,
     gear: { weapon: loadout.weapon, path: loadout.path, primed: false, landed: false } };
-  let cursor = 0;
+  let cursor = 0, firstPass = 0;
   for (const move of moves) {
     if (!state.enemy || !state.hp) throw new Error('Move after battle ended');
     const choices = ['steps', 'bonus', 'tactic', 'useTalent'].filter(key => Object.hasOwn(move ?? {}, key));
@@ -64,6 +70,7 @@ function replay(attempt, actorId, moves) {
         throw new Error('Invalid recharge');
       }
       const correct = card.correct_index === answer.choice;
+      firstPass += Number(correct); // deck IDs are unique and consumed in order
       state.energy += Number(correct);
       state.streak = correct ? state.streak + 1 : 0;
     }
@@ -95,13 +102,19 @@ function replay(attempt, actorId, moves) {
     if (continuing && turn.perfect) turn.after.bonus = move.bonus ?? 'pierce';
     state = turn.after;
   }
-  return state.enemy === 0 && state.hp > 0 ? { attempt_id, user_id, subject, expected_stage } : null;
+  if (state.enemy !== 0 || state.hp <= 0) return null;
+  // Direct encounters only. No twin-form promotion until that mode is verified.
+  return {
+    identity: { attempt_id, user_id, subject, expected_stage },
+    weapon: gear.earned(state.gear, firstPass, true) ? state.gear.weapon : null,
+    talent: promote(fresh, true, firstPass, state.tactic).skills[0] ?? null,
+  };
 }
 
 export function verifyWin(attempt, actorId, moves) {
   const win = replay(attempt, actorId, moves);
   if (!win) throw new Error('No victory');
-  return win;
+  return win.identity;
 }
 
 // Called only by the simulated server. Persist a move before exposing any outcome.
@@ -144,11 +157,11 @@ export async function recordMove(db, actorId, attemptId, ordinal, action) {
     if (!win) return outcome;
     // Clock and original deal time belong to the database. A replay returns
     // above, preserving the original duration even if the response was lost.
-    await tx.query(`insert into private.campaign_wins(attempt_id,user_id,subject,expected_stage,verified_clear_ms)
+    await tx.query(`insert into private.campaign_wins(attempt_id,user_id,subject,expected_stage,verified_clear_ms,earned_weapon,earned_talent)
       select attempt_id,user_id,subject,expected_stage,
-        greatest(1,ceil(extract(epoch from (clock_timestamp()-started_at))*1000)::integer)
+        greatest(1,ceil(extract(epoch from (clock_timestamp()-started_at))*1000)::integer), $3, $4
       from private.campaign_attempts where attempt_id=$1 and user_id=$2`,
-    [win.attempt_id, win.user_id]);
+    [win.identity.attempt_id, win.identity.user_id, win.weapon, win.talent]);
     return 'verified';
   });
 }
