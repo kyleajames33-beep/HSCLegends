@@ -21,17 +21,23 @@ create trigger finish_campaign_win before update of awarded_stage on private.cam
   for each row when (old.awarded_stage is null and new.awarded_stage is not null)
   execute function private.finish_campaign_win();
 
--- A lost reply returns the same card, including any duplicate refund, without
--- rolling for new loot. The client supplies no stage, subject, card or time.
-create function public.campaign_reward_v2(p_attempt uuid)
-returns table(stage integer, max_hp integer, reward integer, replayed boolean, loot jsonb, clear_ms integer)
+-- Subject and stage are preconditions only. Every effect uses the trusted win.
+-- Keep the inner function inaccessible to clients of this combined fixture.
+revoke execute on function public.campaign_defeat_v2(uuid) from authenticated;
+create function public.campaign_reward_v2(p_attempt uuid, p_subject text, p_expected_stage integer)
+returns table(attempt_id uuid, subject text, stage integer, max_hp integer, reward integer,
+              replayed boolean, loot jsonb, clear_ms integer)
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare outcome record;
 begin
+  perform 1 from private.campaign_wins w
+    where w.attempt_id = p_attempt and w.user_id = auth.uid()
+      and w.subject = p_subject and w.expected_stage = p_expected_stage for update;
+  if not found then raise exception 'Verified campaign win unavailable'; end if;
   select * into strict outcome from public.campaign_defeat_v2(p_attempt);
-  return query select outcome.stage, outcome.max_hp, outcome.reward, outcome.replayed,
-      w.awarded_loot, w.verified_clear_ms
+  return query select w.attempt_id, w.subject, outcome.stage, outcome.max_hp,
+      outcome.reward, outcome.replayed, w.awarded_loot, w.verified_clear_ms
     from private.campaign_wins w where w.attempt_id=p_attempt and w.user_id=auth.uid();
 end $$;
-revoke all on function public.campaign_reward_v2(uuid) from public, anon, authenticated, service_role;
-grant execute on function public.campaign_reward_v2(uuid) to authenticated;
+revoke all on function public.campaign_reward_v2(uuid,text,integer) from public, anon, authenticated, service_role;
+grant execute on function public.campaign_reward_v2(uuid,text,integer) to authenticated;
