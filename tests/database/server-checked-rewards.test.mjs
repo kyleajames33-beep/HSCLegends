@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 // Streak and boss functions are stand-ins. Everything under test is the real migration.
 const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b';
 const rid = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const migration = fs.readFileSync(new URL('../../supabase/migrations/20261220090000_server_checked_rewards.sql', import.meta.url), 'utf8');
+const migration = fs.readFileSync(new URL('../../supabase/migrations/20261219231142_server_checked_rewards.sql', import.meta.url), 'utf8');
 
 async function setup() {
   const db = new PGlite();

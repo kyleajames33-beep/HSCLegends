@@ -1,6 +1,6 @@
 -- Server-checked replacements for the reward calls closed on 16 November 2026
 -- (increment_quest, credit_coins, record_quick_game, record_daily_quiz).
--- Those four stay closed to students. NOT YET APPLIED to the live project.
+-- Those four stay closed to students. Applied to the live project on 20 December 2026.
 --
 -- Quests: counted by triggers on rows the server already writes. No app change.
 -- Solo rounds: the app sends its answers once. The server marks multiple-choice

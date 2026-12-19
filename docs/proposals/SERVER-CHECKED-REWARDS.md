@@ -1,6 +1,6 @@
 # Server-checked rewards
 
-Status: built and tested on a branch, 20 December 2026. **Not on the live database and not released.** The migration is `20261220090000_server_checked_rewards.sql`.
+Status: the migration has been on the live database since 20 December 2026, as `20261219231142_server_checked_rewards.sql`. The app change is released with this file.
 
 ## Why
 
