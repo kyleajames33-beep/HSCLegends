@@ -5,6 +5,7 @@ import { SoloSetup, RoundBar } from '@/components/solo-game';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
+import { newRound, recordSoloRound } from '@/lib/solo-rounds';
 import { getQuizQuestions, type Question, type Subject } from '@/lib/questions';
 import { celebrate } from '@/lib/confetti';
 import MathText from '@/components/math-text';
@@ -46,6 +47,8 @@ export default function MatchGame() {
   const [phase, setPhase] = useState<Phase>('pick');
   const [retry, setRetry] = useState<Question[]>([]);
   const [payment, setPayment] = useState<'guest' | 'pending' | 'paid' | 'unknown'>('guest');
+  const [paid, setPaid] = useState(0);
+  const course = useRef<{ subject: Subject; year: 11 | 12 } | null>(null);
   const runId = useRef(0);
   const finished = useRef(false);
   const [err, setErr] = useState('');
@@ -85,6 +88,7 @@ export default function MatchGame() {
 
   async function start(subject: Subject, year: 11 | 12) {
     const id = ++runId.current;
+    course.current = { subject, year };
     finished.current = false;
     setPayment('guest');
     setPhase('loading');
@@ -167,15 +171,17 @@ export default function MatchGame() {
     if (user) {
       const id = runId.current;
       setPayment('pending');
-      const settle = (paid: boolean) => {
-        if (runId.current === id) setPayment(paid ? 'paid' : 'unknown');
-      };
-      sb.rpc('credit_coins', { p_amount: Math.max(5, 20 - mistakes), p_reason: 'match', p_meta: null })
-        .then(({ error }) => settle(!error), () => settle(false));
+      recordSoloRound(sb, {
+        round: newRound(), mode: 'match', ...course.current!, mistakes,
+        answers: questions.map((q, index) => ({ q: q.id, ok: !missed.current.has(index) })),
+      }).then((r) => {
+        if (runId.current !== id) return;
+        setPaid(r.sparks_awarded);
+        setPayment('paid');
+      }, () => { if (runId.current === id) setPayment('unknown'); });
       for (const [index, q] of questions.entries()) {
         sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: !missed.current.has(index) }).then(undefined, () => {});
       }
-      sb.rpc('increment_quest', { p_metric: 'answer', p_amount: questions.length }).then(undefined, () => {});
     }
   }
 
@@ -220,7 +226,7 @@ export default function MatchGame() {
         </p>
 
         <p role="status" className="lg-card mt-5 px-4 py-4 text-center text-plumdeep font-bold">
-          {payment==='paid' ? `+${Math.max(5,20-mistakes)} Sparks` :
+          {payment==='paid' ? `+${paid} Sparks` :
             payment==='pending' ? 'Confirming Sparks…' :
             payment==='unknown' ? 'Couldn’t confirm Sparks. Check your balance.' : 'Sign in to earn Sparks for matches.'}
         </p>

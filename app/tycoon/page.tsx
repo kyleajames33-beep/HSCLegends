@@ -7,6 +7,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
+import { newRound, recordSoloRound } from '@/lib/solo-rounds';
 import { getQuizQuestions, SUBJECTS, type Subject, type Question } from '@/lib/questions';
 import { answerGrid } from '@/components/answer-grid';
 import AnswerTile from '@/components/answer-tile';
@@ -80,6 +81,7 @@ export default function TycoonPage() {
   const milestoneRef = useRef(0);
 
   const round = useRef(0);
+  const [sparks, setSparks] = useState<number | 'pending' | 'failed'>('pending');
   // Timed runs descend at the first two earnings milestones.
   const depth = Number(earnedTotal >= MILESTONES[0]) + Number(earnedTotal >= MILESTONES[1]);
   const checkpoint = MILESTONES.find(value => earnedTotal < value);
@@ -201,8 +203,6 @@ export default function TycoonPage() {
     }
     if (user) {
       sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: correct }).then(undefined, () => {});
-      sb.rpc('increment_quest', { p_metric: 'answer', p_amount: 1 }).then(undefined, () => {});
-      if (correct) sb.rpc('increment_quest', { p_metric: 'correct', p_amount: 1 }).then(undefined, () => {});
     }
     const run = round.current;
     window.setTimeout(() => {
@@ -270,7 +270,13 @@ export default function TycoonPage() {
     if (isBest) { setBest(balance); try { localStorage.setItem('tycoon_best', String(balance)); } catch { /* ignore */ } }
     celebrate(isBest);
     if (user && correctCount > 0) {
-      sb.rpc('credit_coins', { p_amount: correctCount * 2 + 5, p_reason: 'tycoon', p_meta: null }).then(undefined, () => {});
+      const run = round.current;
+      setSparks('pending');
+      recordSoloRound(sb, {
+        round: newRound(), mode: 'tycoon', ...sel!,
+        answers: log.slice(0, 200).map((row) => ({ q: row.q.id, c: row.choice })),
+      }).then((r) => { if (run === round.current) setSparks(r.sparks_awarded); },
+        () => { if (run === round.current) setSparks('failed'); });
     }
   }
 
@@ -330,7 +336,8 @@ export default function TycoonPage() {
         <div className="lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
           <div className="text-sm text-inksoft">{correctCount} correct · earned {fmt(earnedTotal)} total</div>
           {user && correctCount > 0 && (
-            <div className="text-teal-900 font-display font-extrabold mt-1">+{correctCount * 2 + 5} ✨ Sparks</div>
+            <div className="text-teal-900 font-display font-extrabold mt-1">{sparks === 'pending' ? 'Confirming Sparks…'
+              : sparks === 'failed' ? 'Couldn’t confirm Sparks. Check your balance.' : `+${sparks} ✨ Sparks`}</div>
           )}
         </div>
         <div className="mt-6 space-y-3">

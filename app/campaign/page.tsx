@@ -104,8 +104,6 @@ function Campaign({ user, loading }: ReturnType<typeof useUser>) {
   function record(q: BattleQuestion, correct: boolean) {
     if (practice || !active || !user || !q.id) return;
     sb.rpc('record_attempt', { p_question_id:q.id, p_subject:active.subject, p_topic:q.topic, p_correct:correct }).then(undefined, () => {});
-    sb.rpc('increment_quest', { p_metric:'answer' }).then(undefined, () => {});
-    if (correct) sb.rpc('increment_quest', { p_metric:'correct' }).then(undefined, () => {});
   }
 
   async function onBossDefeated(elapsed: number) {

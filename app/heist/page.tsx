@@ -208,7 +208,6 @@ export default function HeistPage() {
       const r = await heistQuickJoin(sb, subject, year, alias);
       setCode(r.code);
       saveArenaSession('heist', { code: r.code, room: r.room_id, player: r.player_id, alias, team: r.team });
-      sb.rpc('increment_quest', { p_metric: 'arena_game', p_amount: 1 }).then(undefined, () => {});
       await enter(r.room_id, r.player_id, r.team);
     }
     catch (e) { setErr(msg(e)); } finally { setBusy(false); }
@@ -220,7 +219,6 @@ export default function HeistPage() {
       const r = await heistJoin(sb, joinCode, alias);
       setCode(joinCode);
       saveArenaSession('heist', { code: joinCode, room: r.room_id, player: r.player_id, alias, team: r.team });
-      sb.rpc('increment_quest', { p_metric: 'arena_game', p_amount: 1 }).then(undefined, () => {});
       await enter(r.room_id, r.player_id, r.team);
     }
     catch (e) { setErr(msg(e)); } finally { setBusy(false); }

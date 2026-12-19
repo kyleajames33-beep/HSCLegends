@@ -245,7 +245,6 @@ export default function KnockoutPage() {
       const r = await koQuickJoin(sb, subject, year, alias);
       setCode(r.code);
       saveArenaSession('knockout', { code: r.code, room: r.room_id, player: r.player_id, alias });
-      sb.rpc('increment_quest', { p_metric: 'arena_game', p_amount: 1 }).then(undefined, () => {});
       await enter(r.room_id, r.player_id);
     }
     catch (e) { setErr(msg(e)); } finally { setBusy(false); }
@@ -257,7 +256,6 @@ export default function KnockoutPage() {
       const r = await koJoin(sb, joinCode, alias);
       setCode(joinCode);
       saveArenaSession('knockout', { code: joinCode, room: r.room_id, player: r.player_id, alias });
-      sb.rpc('increment_quest', { p_metric: 'arena_game', p_amount: 1 }).then(undefined, () => {});
       await enter(r.room_id, r.player_id);
     }
     catch (e) { setErr(msg(e)); } finally { setBusy(false); }

@@ -5,6 +5,7 @@ import { SoloSetup, RoundBar } from '@/components/solo-game';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
+import { newRound, recordSoloRound } from '@/lib/solo-rounds';
 import { getQuizQuestions, type Question, type Subject } from '@/lib/questions';
 import { gradeRecall } from '@/lib/fuzzy';
 import MathText from '@/components/math-text';
@@ -48,11 +49,14 @@ export default function TypeGame() {
 
   const [original, setOriginal] = useState<{ question: Question; response: string; correct: boolean }[]>([]);
   const [payment, setPayment] = useState<'guest'|'pending'|'confirmed'|'unknown'>('guest');
+  const [paid, setPaid] = useState(0);
+  const course = useRef<{ subject: Subject; year: 11 | 12 } | null>(null);
   const run = useRef(0);
   const locked = useRef(false);
 
   async function start(subject: Subject, year: 11 | 12) {
     const token = ++run.current;
+    course.current = { subject, year };
     setPhase('loading');
     setOriginal([]);
     setPayment('guest');
@@ -98,11 +102,9 @@ export default function TypeGame() {
     if (correct) setScore((s) => s + 1);
     else setMisses(prev => [...prev, q]);
 
-    // Learning + quest hooks (signed-in only, fire-and-forget — never block play).
+    // Learning record (signed-in only, never blocks play). The server also counts quests from it.
     if (user && !retry) {
       sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: correct }).then(undefined, () => {});
-      sb.rpc('increment_quest', { p_metric: 'answer', p_amount: 1 }).then(undefined, () => {});
-      if (correct) sb.rpc('increment_quest', { p_metric: 'correct', p_amount: 1 }).then(undefined, () => {});
     }
   }
 
@@ -127,11 +129,14 @@ export default function TypeGame() {
       if (user && !retry) {
         const token = run.current;
         setPayment('pending');
-        const settle = (ok: boolean) => {
-          if (token === run.current) setPayment(ok ? 'confirmed' : 'unknown');
-        };
-        sb.rpc('credit_coins', { p_amount: score * 3 + 5, p_reason: 'type_game', p_meta: null })
-          .then(({ error }) => settle(!error), () => settle(false));
+        recordSoloRound(sb, {
+          round: newRound(), mode: 'type', ...course.current!,
+          answers: original.map((a) => ({ q: a.question.id, ok: a.correct })),
+        }).then((r) => {
+          if (token !== run.current) return;
+          setPaid(r.sparks_awarded);
+          setPayment('confirmed');
+        }, () => { if (token === run.current) setPayment('unknown'); });
       }
     } else {
       setI((n) => n + 1);
@@ -184,7 +189,7 @@ export default function TypeGame() {
 
         {retry && <p className="text-sm font-bold mt-3">First pass · {firstScore}/{original.length} · Retries are practice only.</p>}
         {payment!=='guest' && <p role="status" className="lg-card mt-4 p-3 font-bold text-center text-plumdeep">
-          {payment==='confirmed' ? `+${firstScore*3+5} Sparks for the first pass` :
+          {payment==='confirmed' ? `+${paid} Sparks for the first pass` :
             payment==='pending' ? 'Confirming Sparks…' : 'Couldn’t confirm Sparks. Check your balance.'}
         </p>}
         <div className="mt-6 space-y-3">

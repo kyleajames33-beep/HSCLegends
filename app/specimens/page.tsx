@@ -89,14 +89,10 @@ function CardLab({ signedIn, loading, trail, census }: { signedIn: boolean; load
 
   function choose(idx: number) {
     if (!set || picked !== null || pending.current || loading) return;
-    const q = set.questions[i];
-    const correct = idx === q.correctIndex;
     setPicked(idx);
     setVerified(false);
     setAnswers(prev => [...prev,idx]);
     if (!signedIn) return;
-    sb.rpc('increment_quest', { p_metric: 'answer', p_amount: 1 }).then(undefined, () => {});
-    if (correct) sb.rpc('increment_quest', { p_metric: 'correct', p_amount: 1 }).then(undefined, () => {});
     save(idx);
   }
 
