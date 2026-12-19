@@ -203,7 +203,7 @@ begin
 end $function$;
 
 GRANT EXECUTE ON FUNCTION public.campaign_loot() TO authenticated;
-revoke execute on function public.campaign_defeat(text) from authenticated;
+revoke execute on function public.campaign_defeat(text) from public, anon, authenticated;
 reset role; select set_config('request.jwt.claims','{"sub":"aaaaaaaa-0000-4000-8000-00000000000a","role":"authenticated"}',true), set_config('request.jwt.claim.sub','aaaaaaaa-0000-4000-8000-00000000000a',true); set local role authenticated;
 do $t$ begin begin perform public.campaign_defeat('biology'); exception when others then if sqlerrm ~ 'permission denied' then return; end if; raise exception 'FAIL live state reproduces: %', sqlerrm; end; raise exception 'FAIL live state reproduces: allowed'; end $t$;
 reset role;
