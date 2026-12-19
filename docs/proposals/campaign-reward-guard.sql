@@ -1,5 +1,5 @@
 -- PROPOSAL ONLY. Not a migration: do not move into supabase/migrations or run on
--- a live project without Kyle's approval and a rehearsal on staging.
+-- a live project without Kyle's approval. Rehearsed on staging 20 December 2026.
 --
 -- Interim guard for the campaign reward RPCs. It limits how fast rewards can be
 -- forged. It does NOT prove a battle was won: that needs the issued-attempt
