@@ -16,7 +16,7 @@ npm run test:all
 Dependency installation uses the npm registry. The test commands themselves are offline and preload a network-refusal guard. They need no environment variables or `.env.local` file.
 
 - `npm test`: offline harness, client-wrapper and synthetic-model checks. A passing result means only these checks passed.
-- `npm run test:regressions`: five real assertions against current application source and migrations. **Expected to exit 1 with two passes and three remaining failures**: uncached server answer-receipt recovery has no verified existing API, and the two campaign reward checks in `regressions/campaign-rewards.test.mjs` show that `campaign_defeat` banks Sparks on every call and `campaign_attack` takes its damage from the client. These are neither skipped nor inverted into passing tests.
+- `npm run test:regressions`: five real assertions against current application source and migrations. **Expected to exit 1 with four passes and one remaining failure**: uncached server answer-receipt recovery has no verified existing API. It is neither skipped nor inverted into a passing test.
 - `npm run test:all`: the aggregate gate. **Expected to fail today** because it includes the remaining product regression. Do not advertise an `npm test` pass as an all-green product gate.
 
 Optional build check with a non-production placeholder target:

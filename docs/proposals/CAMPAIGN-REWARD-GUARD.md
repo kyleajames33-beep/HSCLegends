@@ -1,10 +1,10 @@
 # Campaign reward guard
 
-Status: proposal, 20 December 2026. Not deployed. The SQL is in `campaign-reward-guard.sql`.
+Status: applied to the live database on 20 December 2026 as `20261219222523_campaign_reward_guard`.
 
 ## Problem
 
-The live database and the repository differ. Checked read-only on 20 December 2026:
+Before this change, checked on 20 December 2026:
 
 - `campaign_defeat` has been closed to signed-in students since 16 November (migration `20261116090441_revoke_unused_reward_rpc_execute`). Forged wins are blocked, but so are genuine ones. The last recorded Campaign reward was in June.
 - `campaign_attack` is still open and trusts the damage the browser sends. It can pay Sparks for an invented win. No page uses it.
@@ -24,7 +24,7 @@ The same migration also closed `credit_coins`, `increment_quest`, `record_daily_
 
 It does not prove that a battle was won. A student could still claim 30 false wins a day. The full fix is the issued-attempt design on `work/legends-reconcile-20261218-5875c106`. Speed leaderboard times are also still sent by the browser.
 
-The two campaign checks in `tests/regressions` stay red until a fix is deployed.
+The two campaign checks in `tests/regressions` now include this migration and pass.
 
 ## Evidence
 
@@ -33,7 +33,6 @@ The two campaign checks in `tests/regressions` stay red until a fix is deployed.
 - Not tested: the app itself, real sign-ins, or two requests arriving at the same moment.
 - Kyle approved the 30-second and 30-a-day limits on 20 December.
 
-## Before deploying
+## After deploying
 
-1. Kyle approves the change to the live database.
-2. Run it as a migration, then check one real Campaign win and its card.
+Live permissions were checked: signed-in students can record a win and claim its card; the attack function, the raw card draw and direct Spark credits are closed. A real Campaign win in the app has not been checked yet.

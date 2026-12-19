@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
-// Covers docs/proposals/campaign-reward-guard.sql against the real campaign
-// migrations. The proposal is not deployed, so tests/regressions stays red.
+// Covers the campaign reward guard against the earlier campaign migrations.
 const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const A = '00000000-0000-0000-0000-000000000001';
 const B = '00000000-0000-0000-0000-000000000002';
@@ -29,7 +28,7 @@ async function setup({ guard = true, twice = false } = {}) {
   `);
   for (const f of ['20260614_campaign', '20260616062519_campaign_defeat_unlock', '20260616085738_campaign_loot_card'])
     await db.exec(read(`supabase/migrations/${f}.sql`));
-  const sql = read('docs/proposals/campaign-reward-guard.sql');
+  const sql = read('supabase/migrations/20261219222523_campaign_reward_guard.sql');
   if (guard) await db.exec(sql);
   if (twice) await db.exec(sql);
   const as = (u, role = 'authenticated') =>

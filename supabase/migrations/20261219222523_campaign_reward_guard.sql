@@ -1,6 +1,4 @@
--- PROPOSAL ONLY. Not a migration: do not move into supabase/migrations or run on
--- a live project without Kyle's approval. Rehearsed on staging 20 December 2026.
---
+-- Applied to the live project on 20 December 2026 with Kyle's approval.
 -- Interim guard for the campaign reward RPCs. It limits how fast rewards can be
 -- forged. It does NOT prove a battle was won: that needs the issued-attempt
 -- design on work/legends-reconcile-20261218-5875c106 (campaign_defeat_v2).
@@ -9,7 +7,6 @@
 --                     counted per learner across all subjects.
 --   campaign_loot   : one card per recorded win, claimed within 10 minutes.
 --   campaign_attack : no longer callable. No page uses it.
-begin;
 
 create schema if not exists private;
 create table if not exists private.campaign_reward_log (
@@ -101,4 +98,3 @@ grant execute on function public.campaign_loot() to authenticated;
 
 revoke all on function public.campaign_attack(text, boolean, int) from public, anon, authenticated;
 
-commit;
