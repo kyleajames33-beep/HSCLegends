@@ -8,24 +8,6 @@ export type QuickResult = {
   streak_event: 'started' | 'extended' | 'freeze_used' | 'reset' | 'already';
 };
 
-// Save a finished solo Quick Game (signed-in only): XP + streak update.
-export async function recordQuickGame(
-  sb: SupabaseClient,
-  subject: Subject,
-  year: 11 | 12,
-  correct: number,
-  total: number
-): Promise<QuickResult> {
-  const { data, error } = await sb.rpc('record_quick_game', {
-    p_subject: subject,
-    p_year: year,
-    p_correct: correct,
-    p_total: total,
-  });
-  if (error) throw new Error(error.message);
-  return data[0];
-}
-
 export type LeaderRow = { rank: number; name: string; xp: number; is_me: boolean };
 
 export async function getWeeklyLeaderboard(

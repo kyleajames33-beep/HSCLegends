@@ -13,8 +13,9 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/lib/use-user';
 import { getQuizQuestions, SUBJECTS, type Question, type Subject } from '@/lib/questions';
-import { recordQuickGame, STREAK_MSG, type QuickResult } from '@/lib/progress';
-import { recordDailyQuiz, getSubjectLeaderboard, type BoardRow } from '@/lib/daily';
+import { STREAK_MSG } from '@/lib/progress';
+import { newRound, recordSoloRound, type SoloAnswer, type SoloResult } from '@/lib/solo-rounds';
+import { getSubjectLeaderboard, type BoardRow } from '@/lib/daily';
 import { celebrate } from '@/lib/confetti';
 import CelebrateLottie from '@/components/celebrate-lottie';
 import CountUp from '@/components/count-up';
@@ -59,7 +60,9 @@ export default function QuickGame() {
   const [score, setScore] = useState(0);
   const [total, setTotal] = useState(10);
   const [sel, setSel] = useState<Sel | null>(null);
-  const [result, setResult] = useState<QuickResult | null>(null);
+  const [result, setResult] = useState<SoloResult | null>(null);
+  const roundId = useRef('');
+  const answers = useRef<SoloAnswer[]>([]);
   const [dailyCounted, setDailyCounted] = useState(true);
   const [saveErr, setSaveErr] = useState('');
   const [err, setErr] = useState('');
@@ -68,7 +71,6 @@ export default function QuickGame() {
   const [eliminated, setEliminated] = useState<number[]>([]);
   const [hintShown, setHintShown] = useState(false);
   const [doubleActive, setDoubleActive] = useState(false);
-  const [bonusSparks, setBonusSparks] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [energy, setEnergy] = useState(0);
@@ -109,6 +111,8 @@ export default function QuickGame() {
     try {
       const qs = await getQuizQuestions(sb, { subject, year, count: 10 });
       if (!qs.length) throw new Error('No questions found for that selection.');
+      roundId.current = newRound();
+      answers.current = [];
       setQuestions(qs);
       setDestination(null);
       setFeedback(null);
@@ -121,7 +125,7 @@ export default function QuickGame() {
       setCombo(0); setMaxCombo(0); setEnergy(0);
       setResult(null);
       setPicked(null);
-      setEliminated([]); setHintShown(false); setDoubleActive(false); setBonusSparks(0);
+      setEliminated([]); setHintShown(false); setDoubleActive(false);
       if (user) getPowerups(sb).then(setPowerups, () => {});
       setPhase('play');
     } catch (e) {
@@ -131,25 +135,15 @@ export default function QuickGame() {
   }
 
   // Save result for a signed-in player (auto on finish, or resumed after login).
-  async function save(subject: Subject, year: 11 | 12, correct: number, tot: number) {
+  async function save(subject: Subject, year: 11 | 12) {
     setSaveErr('');
     try {
-      // Whether this round earns Sparks/quest credit. Daily replays that don't re-count
-      // must not re-credit, or students could farm Sparks by replaying the daily quiz.
-      let earns = true;
-      if (daily) {
-        const r = await recordDailyQuiz(sb, subject, year, correct, tot);
-        setDailyCounted(r.counted);
-        setResult({ xp_awarded: r.xp_awarded, total_xp: r.total_xp, streak: r.streak, streak_event: r.streak_event });
-        earns = r.counted;
-      } else {
-        setResult(await recordQuickGame(sb, subject, year, correct, tot));
-      }
-      // Earn Sparks for the round (+ any Double Sparks bonus) + advance the daily-quiz quest.
-      if (earns) {
-        sb.rpc('credit_coins', { p_amount: correct * 2 + 5 + bonusSparks, p_reason: 'quick_game', p_meta: null }).then(undefined, () => {});
-        if (daily) sb.rpc('increment_quest', { p_metric: 'daily_quiz', p_amount: 1 }).then(undefined, () => {});
-      }
+      // The server marks the answers and sets the XP, Sparks, streak and daily quest.
+      const r = await recordSoloRound(sb, {
+        round: roundId.current, mode: daily ? 'daily' : 'quick', subject, year, answers: answers.current,
+      });
+      if (daily) setDailyCounted(r.counted);
+      setResult(r);
     } catch (e) {
       setSaveErr(e instanceof Error ? e.message : 'Could not save.');
     }
@@ -158,7 +152,7 @@ export default function QuickGame() {
   // Auto-save the moment a signed-in player finishes.
   useEffect(() => {
     if (phase !== 'done' || !user || !sel || result) return;
-    const pending = window.setTimeout(() => save(sel.subject, sel.year, score, total), 0);
+    const pending = window.setTimeout(() => save(sel.subject, sel.year), 0);
     return () => window.clearTimeout(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, user]);
@@ -170,9 +164,13 @@ export default function QuickGame() {
     if (!raw || result) return;
     localStorage.removeItem(PENDING_KEY);
     try {
-      const p = JSON.parse(raw) as Sel & { correct: number; total: number };
+      const p = JSON.parse(raw) as Sel & { correct: number; total: number; round: string; answers: SoloAnswer[]; daily?: boolean };
+      if (!p.round || !p.answers?.length) return;
       // Only restore the round. Entering 'done' triggers the single auto-save above.
+      roundId.current = p.round;
+      answers.current = p.answers;
       queueMicrotask(() => {
+        if (p.daily) setDaily({ subject: p.subject, year: p.year });
         setScore(p.correct); setTotal(p.total); setSel({ subject: p.subject, year: p.year });
         setPhase('done');
       });
@@ -182,7 +180,9 @@ export default function QuickGame() {
 
   function saveAfterLogin() {
     if (!sel) return;
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ ...sel, correct: score, total }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({
+      ...sel, correct: score, total, round: roundId.current, answers: answers.current, daily: !!daily,
+    }));
     router.push('/login?next=/play');
   }
 
@@ -210,6 +210,7 @@ export default function QuickGame() {
     setPicked(idx);
     const q = questions[i];
     const correct = idx === q.correct_index;
+    answers.current.push(doubleActive ? { q: q.id, c: idx, x: true } : { q: q.id, c: idx });
     if (watching && route >= 0) {
       const updated = transmit(power, i, route, correct);
       setDestination(route);
@@ -224,19 +225,15 @@ export default function QuickGame() {
       setCombo(nc);
       setMaxCombo((m) => Math.max(m, nc));
       setEnergy((e) => Math.min(MAX_ENERGY, e + 1));
-      if (doubleActive) setBonusSparks((b) => b + 2); // doubled question's extra Sparks
-      if (nc >= 3) setBonusSparks((b) => b + 1); // combo bonus: +1 Spark per 3+ streak
       juice.correct(nc >= 2 ? `+1 · x${nc}` : '+1', lastTap.current);
     } else {
       setCombo(0);
       juice.flash('red'); // AnswerTile shakes itself; keep solo mode gentler than arena modes
       juice.buzz(60);
     }
-    // Learning + quest hooks (signed-in only, fire-and-forget — never block gameplay).
+    // Learning record (signed-in only, never blocks play). The server also counts quests from it.
     if (user) {
       sb.rpc('record_attempt', { p_question_id: q.id, p_subject: q.subject, p_topic: q.topic, p_correct: correct }).then(undefined, () => {});
-      sb.rpc('increment_quest', { p_metric: 'answer', p_amount: 1 }).then(undefined, () => {});
-      if (correct) sb.rpc('increment_quest', { p_metric: 'correct', p_amount: 1 }).then(undefined, () => {});
     }
   }
 
@@ -327,7 +324,7 @@ export default function QuickGame() {
           <div className="lg-pop lg-card mt-5 px-4 py-4 text-center" style={{ boxShadow: '0 4px 0 #6b9b7c' }}>
             <div className="text-leaf font-display font-extrabold text-lg">+<CountUp to={result.xp_awarded} /> XP</div>
             {(!daily || dailyCounted) && (
-              <div className="text-golddeep font-display font-extrabold text-sm mt-0.5">+<CountUp to={score * 2 + 5 + bonusSparks} /> ✨ Sparks</div>
+              <div className="text-golddeep font-display font-extrabold text-sm mt-0.5">+<CountUp to={result.sparks_awarded} /> ✨ Sparks</div>
             )}
             {maxCombo >= 3 && (
               <div className="lg-pop text-coraldeep font-display font-bold text-sm">🔥 {maxCombo} best streak this round</div>
@@ -347,9 +344,9 @@ export default function QuickGame() {
                   : myRank.rank === 1 ? ' · top of the board! 👑' : ''}
               </div>
             )}
-            {score > 0 && sel && (!daily || dailyCounted) && (
+            {result.xp_awarded > 0 && sel && (
               <Link href="/boss" className="mt-3 block rounded-xl border border-plum/30 bg-plum/10 px-3 py-2 text-sm font-display font-bold text-plumdeep active:translate-y-0.5 transition">
-                💥 Dealt {score} damage to the {SUBJECTS.find((s) => s.id === sel.subject)?.label} boss →
+                💥 See your damage to the {SUBJECTS.find((s) => s.id === sel.subject)?.label} boss →
               </Link>
             )}
             <div className="mt-3"><ShareButton streak={result.streak} className="text-sm text-berrydeep font-semibold underline" /></div>
@@ -358,7 +355,7 @@ export default function QuickGame() {
           <div className="mt-5 text-center">
             <p className="text-brick text-sm">Couldn’t save: {saveErr}</p>
             {sel && (
-              <button onClick={() => save(sel.subject, sel.year, score, total)}
+              <button onClick={() => save(sel.subject, sel.year)}
                 className="lg-btn lg-btn-primary mt-2 px-4 py-2">
                 Try again
               </button>

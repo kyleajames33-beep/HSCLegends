@@ -65,7 +65,6 @@ export default function DuelPage() {
     if (!result || result.outcome === 'pending') return;
     if (result.outcome === 'win') {
       celebrate(true);
-      sb.rpc('increment_quest', { p_metric: 'duel_win', p_amount: 1 }).then(undefined, () => {});
     }
     // promotion to a new division is worth its own celebration even on a draw
     if (ranked && result.my_delta != null && result.outcome !== 'win') {
@@ -80,7 +79,6 @@ export default function DuelPage() {
     try {
       // If loading the first prompt failed, retry that match without rejoining.
       const m = duel ?? await duelFindOrCreate(sb, subject, year, ranked);
-      if (!duel) sb.rpc('increment_quest', { p_metric: 'arena_game', p_amount: 1 }).then(undefined, () => {});
       setDuel(m); setResult(null); setRounds([]); setIndex(0); setAnswered(null); setPicked(null);
       const first = await duelQuestion(sb, m.duel_id, 0);
       if (!first) throw new Error('Question unavailable. Please retry.');
