@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b';
 const rid = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const migration = fs.readFileSync(new URL('../../supabase/migrations/20261219231142_server_checked_rewards.sql', import.meta.url), 'utf8');
-const repeatGuard = fs.readFileSync(new URL('../../supabase/migrations/20261220101000_solo_round_repeat_guard.sql', import.meta.url), 'utf8');
+const repeatGuard = fs.readFileSync(new URL('../../supabase/migrations/20261219232941_solo_round_repeat_guard.sql', import.meta.url), 'utf8');
 
 async function setup({ guard = true } = {}) {
   const db = new PGlite();

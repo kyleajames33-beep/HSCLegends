@@ -1,4 +1,4 @@
--- NOT YET APPLIED to the live project. Follows the review of #13.
+-- Applied to the live project on 20 December 2026. Follows the review of #13.
 -- Replaces record_solo_round from 20261219231142 with two changes: repeated
 -- all-wrong rounds stop paying, and a question with no exclusion flag is accepted.
 -- p_answers, in the order answered:
