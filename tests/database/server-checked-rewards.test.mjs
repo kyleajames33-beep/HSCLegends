@@ -7,8 +7,9 @@ import { PGlite } from '@electric-sql/pglite';
 const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b';
 const rid = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const migration = fs.readFileSync(new URL('../../supabase/migrations/20261219231142_server_checked_rewards.sql', import.meta.url), 'utf8');
+const repeatGuard = fs.readFileSync(new URL('../../supabase/migrations/20261219232941_solo_round_repeat_guard.sql', import.meta.url), 'utf8');
 
-async function setup() {
+async function setup({ guard = true } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon; create role authenticated;
@@ -44,6 +45,7 @@ async function setup() {
     grant insert on question_attempts to authenticated; grant select, update on duel_challenges to authenticated;
   `);
   await db.exec(migration); await db.exec(migration); // also proves it can be re-applied
+  if (guard) await db.exec(repeatGuard);
   const as = (u) => db.exec(`reset role; select set_config('request.jwt.claim.sub', '${u}', false); set role authenticated;`);
   const admin = async (q) => { await db.exec('reset role'); const r = await db.query(q); await db.exec('set role authenticated'); return r.rows; };
   await as(A);
@@ -94,6 +96,26 @@ test('rapid rounds are refused, and repeated questions do not pay twice in a day
   await wait();
   const again = await play('quick', mc(1, 10));
   assert.deepEqual([again.correct, again.xp_awarded, again.sparks_awarded], [10, 0, 0]);
+  await db.close();
+});
+
+test('an all-wrong round pays its base once a day', async () => {
+  const wrong = (from) => mc(from, 10, [0,1,2,3,4,5,6,7,8,9]);
+  for (const [guard, expected] of [[false, [5, 5]], [true, [5, 0]]]) {
+    const { db, play, wait } = await setup({ guard });
+    const first = await play('quick', wrong(1)); await wait();
+    const second = await play('quick', wrong(1));
+    assert.deepEqual([first.sparks_awarded, second.sparks_awarded], expected);
+    await wait();
+    assert.equal((await play('quick', mc(21, 10))).sparks_awarded, 33); // a real round still pays
+    await db.close();
+  }
+});
+
+test('a question with no exclusion flag is accepted', async () => {
+  const { db, admin, play } = await setup();
+  await admin(`update questions set excluded = null where id = 'b1'`);
+  assert.equal((await play('quick', mc(1, 10))).correct, 10);
   await db.close();
 });
 
