@@ -24,7 +24,7 @@ Since 16 November the live database has refused four calls the app relied on, be
 - Correct answers can still be read by the browser before answering, because the question table is public. That is unchanged.
 - Wrong Specimen answers no longer count towards the "answer questions" quest. Correct ones count once.
 - Rounds played since 16 November were never stored, so they cannot be restored.
-- `duel_answers` and `duel_challenges` still let a browser write to them directly. Direct writes do not move quests, but a student could still alter a duel score. That needs its own fix.
+- Closed 20 December 2026: a browser could write duel scores directly. Only the server functions can now (`20261220002514_duel_score_integrity.sql`).
 
 ## Release order
 

@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 // Tables and policies copy the live project as read on 20 December 2026.
 const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', C = '00000000-0000-0000-0000-00000000000c';
 const D = '20000000-0000-4000-8000-000000000001';
-const sql = fs.readFileSync(new URL('../../supabase/migrations/20261220100000_duel_score_integrity.sql', import.meta.url), 'utf8');
+const sql = fs.readFileSync(new URL('../../supabase/migrations/20261220002514_duel_score_integrity.sql', import.meta.url), 'utf8');
 async function setup({ fix = true, status = 'active', ranked = true } = {}) {
   const db = new PGlite();
   await db.exec(`

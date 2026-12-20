@@ -1,5 +1,3 @@
--- NOT YET APPLIED to the live project.
---
 -- 1. Only the server functions may write duels, answers and ratings. A signed-in
 --    student could previously edit their own score, rating or the winner directly.
 -- 2. A duel is decided only when both players have answered every question. Before,
